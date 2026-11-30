@@ -276,17 +276,14 @@ class RescueView(discord.ui.View):
     someone's reserve (or the clicker's own), but only once per roll, and
     only by the roller during the first ROLL_PROTECTION_SECONDS."""
 
-    def __init__(
-        self, animal: Animal, guild_id: int, appeal: int, roller_id: int, *, protected: bool = True
-    ):
+    def __init__(self, animal: Animal, guild_id: int, appeal: int, roller_id: int):
         super().__init__(timeout=ROLL_TIMEOUT_SECONDS)
         self.animal = animal
         self.guild_id = guild_id
         self.appeal = appeal
         self.roller_id = roller_id
-        # Until then, only the roller can rescue. A card opened by someone else
-        # from a multi-roll is already past the roller's protection.
-        self.protected_until = int(time.time()) + (ROLL_PROTECTION_SECONDS if protected else 0)
+        # Until then, only the roller can rescue.
+        self.protected_until = int(time.time()) + ROLL_PROTECTION_SECONDS
         self.message: discord.Message | None = None
         self.rescued = False
 
@@ -398,16 +395,21 @@ class RolledAnimal:
     collection_wishers: dict[int, list[str]] = field(default_factory=dict)
 
 
-def roll_embed(roll: RolledAnimal, species: list[Animal]) -> discord.Embed:
-    """A roll's card: short description, photo, aura, collections, copies."""
+def roll_embed(roll: RolledAnimal, species: list[Animal], *, compact: bool = False) -> discord.Embed:
+    """A roll's card: short description, photo, aura, collections, copies.
+    `compact` (each card of a multi-roll) keeps only the header's first line,
+    without the description and the IUCN status, and a shorter aura line."""
     animal = roll.animal
     embed = animal_embed(animal, full=False)
+    if compact:
+        embed.description = animal_header(animal).split("\n")[0]
     milestone = milestones.milestone_of(animal)
     if milestone is not None:
         embed.title = f"{milestone.badge} {embed.title}"
     embed.add_field(
         name="Aura",
-        value=f"{format_appeal(roll.appeal)} · {reserve_income(animal.rarity, roll.appeal)} {CURRENCY_NAME}/h comme animal-totem",
+        value=f"{format_appeal(roll.appeal)} · {reserve_income(animal.rarity, roll.appeal)} {CURRENCY_NAME}/h"
+        + ("" if compact else " comme animal-totem"),
         inline=False,
     )
     # The collection groups this animal counts for, with the roller's
@@ -443,100 +445,6 @@ def _wish_lines(roll: RolledAnimal, roller_id: int, protected_until: int) -> tup
     if roller_id in roll.wishers:
         lines.insert(0, f"⭐ {roll.animal.name} est dans ta wishlist !")
     return lines, [*others, *collectors]
-
-
-def multi_roll_embed(rolled: list[RolledAnimal], roller: discord.abc.User) -> discord.Embed:
-    """The list of a multi-roll, numbered like its buttons."""
-    lines = []
-    for index, roll in enumerate(rolled, 1):
-        milestone = milestones.milestone_of(roll.animal)
-        badge = f"{milestone.badge} " if milestone else ""
-        line = (
-            f"**{index}.** {badge}**{roll.animal.name}** · {rarity_initials(roll.animal.rarity)}"
-            f" · {format_appeal(roll.appeal)}"
-        )
-        if roll.owned:
-            line += f" · déjà ×{len(roll.owned)}"
-        else:
-            line += " · 🆕"
-        if roller.id in roll.wishers:
-            line += " · ⭐"
-        lines.append(line)
-    rarest = max(rolled, key=lambda r: list(RARITY_ODDS).index(r.animal.rarity)).animal.rarity
-    embed = discord.Embed(
-        title=f"{len(rolled)} rolls de {roller.display_name}",
-        description="\n".join(lines),
-        color=RARITY_COLOR[rarest],
-    )
-    embed.set_footer(text="Clique sur un numéro pour voir l'animal et le sauver.")
-    return embed
-
-
-class MultiRollView(discord.ui.View):
-    """Numbered buttons under a multi-roll: each posts that animal's regular
-    roll card (photo, details, Sauver button), once. During the first
-    ROLL_PROTECTION_SECONDS only the roller can open them, like a rescue."""
-
-    def __init__(self, rolled: list[RolledAnimal], species: list[Animal], guild_id: int, roller: discord.abc.User):
-        super().__init__(timeout=ROLL_TIMEOUT_SECONDS)
-        self.rolled = rolled
-        self.species = species
-        self.guild_id = guild_id
-        self.roller = roller
-        self.protected_until = int(time.time()) + ROLL_PROTECTION_SECONDS
-        self.message: discord.Message | None = None
-        for index, roll in enumerate(rolled):
-            button = discord.ui.Button(
-                label=f"{index + 1}. {roll.animal.name}"[:80],
-                style=discord.ButtonStyle.primary,
-                row=index // 5,
-            )
-            button.callback = self._opener(index, button)
-            self.add_item(button)
-
-    def _opener(self, index: int, button: discord.ui.Button):
-        async def callback(interaction: discord.Interaction):
-            is_roller = interaction.user.id == self.roller.id
-            if not is_roller and time.time() < self.protected_until:
-                await interaction.response.send_message(
-                    f"Ces animaux sont réservés à {self.roller.mention} pour l'instant. "
-                    f"Tu pourras les voir <t:{self.protected_until}:R>.",
-                    ephemeral=True,
-                )
-                return
-            # Disabled before any await: one card per animal, so one rescue.
-            if button.disabled:
-                await interaction.response.send_message("Cet animal est déjà affiché !", ephemeral=True)
-                return
-            button.disabled = True
-            button.style = discord.ButtonStyle.secondary
-            roll = self.rolled[index]
-            view = RescueView(roll.animal, self.guild_id, roll.appeal, self.roller.id, protected=is_roller)
-            lines, _ = _wish_lines(roll, self.roller.id, view.protected_until)
-            lines.append(f"-# Roll {index + 1}/{len(self.rolled)} de {self.roller.mention}")
-            await interaction.response.send_message(
-                "\n".join(lines),
-                embed=roll_embed(roll, self.species),
-                view=view,
-                allowed_mentions=discord.AllowedMentions.none(),
-            )
-            view.message = await interaction.original_response()
-            if self.message is not None:
-                try:
-                    await self.message.edit(view=self)
-                except discord.HTTPException:
-                    pass
-
-        return callback
-
-    async def on_timeout(self) -> None:
-        for item in self.children:
-            item.disabled = True
-        if self.message is not None:
-            try:
-                await self.message.edit(view=self)
-            except discord.HTTPException:
-                pass
 
 
 PAGE_SIZE = 20
@@ -944,22 +852,22 @@ class Rolls(commands.Cog):
             )
             return
 
-        view = MultiRollView(rolled, species, ctx.guild.id, ctx.author)
         if len(rolled) < count:
             counters += f" · plus assez de rolls : {len(rolled)} sur {count}"
-        # Wishers are pinged here, once per animal; the cards opened from the
-        # buttons show the same lines without pinging again.
-        content, pinged = [], []
+        # One compact card per animal, one after the other, each with its own
+        # rescue button and wish pings; the counters go under the last one.
         for index, roll in enumerate(rolled, 1):
-            lines, users = _wish_lines(roll, ctx.author.id, view.protected_until)
-            content += [f"**{index}.** {line}" for line in lines]
-            pinged += [u for u in users if u not in pinged]
-        view.message = await ctx.send(
-            "\n".join([*content, counters]),
-            embed=multi_roll_embed(rolled, ctx.author),
-            view=view,
-            allowed_mentions=discord.AllowedMentions(users=[discord.Object(u) for u in pinged]),
-        )
+            view = RescueView(roll.animal, ctx.guild.id, roll.appeal, ctx.author.id)
+            lines, pinged = _wish_lines(roll, ctx.author.id, view.protected_until)
+            lines.append(f"-# Roll {index}/{len(rolled)}")
+            if index == len(rolled):
+                lines.append(counters)
+            view.message = await ctx.send(
+                "\n".join(lines),
+                embed=roll_embed(roll, species, compact=True),
+                view=view,
+                allowed_mentions=discord.AllowedMentions(users=[discord.Object(u) for u in pinged]),
+            )
 
     @app_commands.command(
         name="rc", description="Raccourci pour /rescue.", extras={"hidden_params": ["group"]}
