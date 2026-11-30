@@ -171,6 +171,25 @@ async def owned_dino_bonus(session: AsyncSession, guild_id: int, user_id: int) -
     return DinoBonus(**counts, trex=TREX in names)
 
 
+def perk_changes(before, after) -> tuple[list[str], list[str]]:
+    """The dinosaur perks gained and lost between two lists of a player's
+    species (a trade), as lines like "🦕 **Sauropodes 2/3** : +1 place de totem"."""
+    old, new = dino_bonus(before), dino_bonus(after)
+    gained: list[str] = []
+    lost: list[str] = []
+    for group in DINO_GROUPS:
+        size = len(group.species)
+        for level in range(old.count(group) + 1, new.count(group) + 1):
+            gained.append(f"{group.badge} **{group.label} {level}/{size}** : {group.perks[level - 1]}")
+        for level in range(new.count(group) + 1, old.count(group) + 1):
+            lost.append(f"{group.badge} **{group.label} {level}/{size}** : {group.perks[level - 1]}")
+    if new.all_nine and not old.all_nine:
+        gained.append(f"{TREX_BADGE} les neuf dinosaures réunis : le dixième peut apparaître dans ses rolls")
+    if old.all_nine and not new.all_nine:
+        lost.append(f"{TREX_BADGE} les neuf dinosaures réunis : le dixième ne peut plus apparaître dans ses rolls")
+    return gained, lost
+
+
 def rollable(pool: list, bonus: DinoBonus) -> list:
     """The pool without the Tyrannosaure until the player owns the nine."""
     return pool if bonus.all_nine else [a for a in pool if not is_trex(a)]

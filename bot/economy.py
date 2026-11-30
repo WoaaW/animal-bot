@@ -12,7 +12,7 @@ from sqlalchemy.orm import aliased
 from .species_collections import Collection, completed, rescued_species, total_bonus
 from . import milestones
 from .milestones import Milestone
-from .dinosaurs import DINO_GROUPS, FOSSIL_PRICE, FOSSILS_PER_DINO, NO_DINOS, DinoBonus, owned_dino_bonus
+from .dinosaurs import DINO_GROUPS, FOSSIL_PRICE, FOSSILS_PER_DINO, NO_DINOS, DinoBonus, owned_dino_bonus, perk_changes
 from .models import Animal, PlayerState, Rescue
 
 # Display name of the currency — the only place to change when it gets renamed.
@@ -605,6 +605,33 @@ async def remove_from_reserve(session: AsyncSession, guild_id: int, user_id: int
     return result.rowcount == 1
 
 
+async def trim_totems(session: AsyncSession, guild_id: int, user_id: int) -> list[str]:
+    """Take totems out of the reserve, the least income first, while there are
+    more than the player's slots (a Sauropode traded away can take its slot
+    with it). Returns the names taken out. Bank the reserve first. Doesn't
+    commit."""
+    extra = (await owned_dino_bonus(session, guild_id, user_id)).extra_slots
+    bought = await session.scalar(select(PlayerState.reserve_slots).where(*_player(guild_id, user_id))) or 0
+    slots = BASE_RESERVE_SLOTS + bought + extra
+    totems = (
+        await session.execute(
+            select(Rescue.id, Animal.name, Animal.rarity, Rescue.appeal)
+            .join(Animal, Animal.id == Rescue.animal_id)
+            .where(*_in_reserve(guild_id, user_id))
+        )
+    ).all()
+    if len(totems) <= slots:
+        return []
+    weakest = sorted(totems, key=lambda t: reserve_income(t.rarity, t.appeal))[: len(totems) - slots]
+    await session.execute(
+        update(Rescue)
+        .where(Rescue.id.in_([t.id for t in weakest]))
+        .values(in_reserve=False)
+        .execution_options(synchronize_session=False)
+    )
+    return [t.name for t in weakest]
+
+
 async def refresh_rolls(session: AsyncSession, guild_id: int, user_id: int) -> PlayerStatus | None:
     """The Cuirassés' daily refresh: this window's regular rolls come back.
     None if it isn't unlocked or was used today. Doesn't commit."""
@@ -696,6 +723,11 @@ class TradeResult:
     lost: dict[int, list[Collection]] = field(default_factory=dict)
     milestones_unlocked: dict[int, list[Milestone]] = field(default_factory=dict)
     milestones_lost: dict[int, list[Milestone]] = field(default_factory=dict)
+    # Dinosaur perks gained or lost (lines from perk_changes), and the totems
+    # taken out because a Sauropode traded away took a totem slot with it.
+    dino_gained: dict[int, list[str]] = field(default_factory=dict)
+    dino_lost: dict[int, list[str]] = field(default_factory=dict)
+    totems_removed: dict[int, list[str]] = field(default_factory=dict)
 
 
 async def _give_rescue(session: AsyncSession, guild_id: int, rescue_id: int, from_id: int, to_id: int) -> str | None:
@@ -758,6 +790,11 @@ async def execute_trade(session: AsyncSession, guild_id: int, a: TradeSide, b: T
         reached_after = milestones.completed(species_after, pool)
         result.milestones_unlocked[side.user_id] = [x for x in reached_after if x not in reached_before]
         result.milestones_lost[side.user_id] = [x for x in reached_before if x not in reached_after]
+        gained, lost = perk_changes(species_before[side.user_id], species_after)
+        result.dino_gained[side.user_id] = gained
+        result.dino_lost[side.user_id] = lost
+        # Already banked above, at this same moment: no income is lost or doubled.
+        result.totems_removed[side.user_id] = await trim_totems(session, guild_id, side.user_id)
     return result
 
 

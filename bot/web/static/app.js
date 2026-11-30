@@ -2,7 +2,7 @@
 
 // Everything comes from /api/guilds/<id> (bot/web/data.py) in one JSON, and
 // every view below is rendered from it in the browser. Routes live in the
-// URL hash: #/classement, #/joueur/<id>, #/echanges/<id>, #/animaux.
+// URL hash: #/classement, #/joueur/<id>, #/echanges/<id>, #/animaux, #/nouveautes.
 
 const state = {
   guilds: [],
@@ -197,7 +197,9 @@ function render() {
   for (const link of document.querySelectorAll(".tabs a")) {
     link.classList.toggle("active", link.dataset.tab === tab);
   }
-  const views = { classement: viewRanking, joueur: viewPlayer, echanges: viewTrades, animaux: viewAnimals };
+  const views = {
+    classement: viewRanking, joueur: viewPlayer, echanges: viewTrades, animaux: viewAnimals, nouveautes: viewPatchNotes,
+  };
   main().innerHTML = (views[tab] || viewRanking)(arg);
   for (const select of main().querySelectorAll(".player-select")) {
     select.addEventListener("change", () => { location.hash = `#/${select.dataset.route}/${select.value}`; });
@@ -663,6 +665,28 @@ function duplicatesTable() {
 }
 
 // ---------- Animaux ----------
+
+// ---------- Nouveautés ----------
+
+// **gras** and `code` in a patch note, everything else escaped.
+function noteMarkup(text) {
+  return esc(text)
+    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+    .replace(/`(.+?)`/g, "<code>$1</code>");
+}
+
+function viewPatchNotes() {
+  const notes = typeof PATCH_NOTES === "undefined" ? [] : PATCH_NOTES;
+  const date = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+  return `<h2>Nouveautés</h2>
+    <div class="patch-notes">
+      ${notes.map((n) => `<article class="card patch-note">
+        <p class="muted patch-date">${esc(date.format(new Date(`${n.date}T12:00:00Z`)))}</p>
+        <h3>${esc(n.title)}</h3>
+        <ul>${n.items.map((item) => `<li>${noteMarkup(item)}</li>`).join("")}</ul>
+      </article>`).join("") || `<p class="empty">Rien pour l'instant.</p>`}
+    </div>`;
+}
 
 function viewAnimals() {
   const d = state.data;

@@ -96,6 +96,12 @@ class TradeView(discord.ui.View):
                 message += f"\n{member.mention} complète le milestone {milestone.badge} **{milestone.label}** !"
             for milestone in result.milestones_lost[member.id]:
                 message += f"\n{member.mention} perd le milestone **{milestone.label}**"
+            for perk in result.dino_gained[member.id]:
+                message += f"\n{member.mention} gagne {perk}"
+            for perk in result.dino_lost[member.id]:
+                message += f"\n{member.mention} perd {perk}"
+            for name in result.totems_removed[member.id]:
+                message += f"\n{member.mention} n'a plus assez de places de totem : **{name}** n'est plus un totem"
         return message
 
     def _failure_text(self, result: TradeResult) -> str:
