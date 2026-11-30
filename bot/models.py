@@ -156,3 +156,12 @@ class PlayerState(Base):
     # Multi-roll (/rescue <n>) was a 50 000 shop unlock; it's free now. Only
     # read by init_db to refund it, then set back to 0 (see bot/db.py).
     multi_roll: Mapped[int] = mapped_column(default=0, server_default="0")
+    # Dinosaur perks (bot/dinosaurs.py). The animal hunted with /hunt
+    # (Théropodes 2/3), kept until changed; no foreign key, an id that's gone
+    # from the pool just matches nothing.
+    hunt_animal_id: Mapped[int | None] = mapped_column(nullable=True)
+    # Day index (like special_roll_period) of the last /refresh (Cuirassés 2/3).
+    refresh_period: Mapped[int] = mapped_column(default=0, server_default="0")
+    # Fossil fragments held, and the day the last one was bought (Cuirassés 3/3).
+    fossils: Mapped[int] = mapped_column(default=0, server_default="0")
+    fossil_period: Mapped[int] = mapped_column(default=0, server_default="0")

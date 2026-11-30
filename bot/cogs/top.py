@@ -6,6 +6,7 @@ from sqlalchemy import select
 
 from .. import milestones
 from ..db import SessionLocal
+from ..dinosaurs import dino_bonus
 from ..economy import CURRENCY_NAME, animal_score, milestone_bonus, reserve_income, reserve_rate
 from ..models import Animal, Rescue
 from ..species_collections import COLLECTIONS, completed, total_bonus
@@ -102,6 +103,7 @@ class Top(commands.Cog):
 
         score: dict[int, int] = defaultdict(int)
         base: dict[int, int] = defaultdict(int)
+        others: dict[int, int] = defaultdict(int)  # income of non-totem copies, for the herd
         species: dict[int, set[int]] = defaultdict(set)
         for user_id, animal_id, appeal, in_reserve in rows:
             animal = animals[animal_id]
@@ -109,15 +111,21 @@ class Top(commands.Cog):
             species[user_id].add(animal_id)
             if in_reserve:
                 base[user_id] += reserve_income(animal.rarity, appeal)
+            else:
+                others[user_id] += reserve_income(animal.rarity, appeal)
 
         income: dict[int, float] = {}
         collections: dict[int, int] = {}
         for user_id, ids in species.items():
             owned = [animals[i] for i in ids]
             collections[user_id] = len(completed(owned))
-            if base[user_id]:
+            dinos = dino_bonus(owned)
+            herd = others[user_id] * dinos.herd_pct
+            if base[user_id] or herd:
                 reached = milestones.completed(owned, pool)
-                income[user_id] = reserve_rate(base[user_id], total_bonus(owned), milestone_bonus(len(reached)))
+                income[user_id] = reserve_rate(
+                    base[user_id], total_bonus(owned) + dinos.income_pct, milestone_bonus(len(reached)), herd
+                )
 
         # One page per ranking. Mentions inside embeds show names without pinging.
         rankings = [

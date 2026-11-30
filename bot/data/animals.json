@@ -959,5 +959,15 @@
   {"name": "Pigeon des lauriers", "scientific_name": "Columba junoniae"},
   {"name": "Chouette tachetée", "scientific_name": "Strix occidentalis"},
   {"name": "Faisan de Swinhoe", "scientific_name": "Lophura swinhoii"},
-  {"name": "Harpie huppée", "scientific_name": "Morphnus guianensis"}
+  {"name": "Harpie huppée", "scientific_name": "Morphnus guianensis"},
+  {"name": "Vélociraptor", "scientific_name": "Velociraptor mongoliensis", "rarity": "dinosaur"},
+  {"name": "Spinosaure", "scientific_name": "Spinosaurus aegyptiacus", "rarity": "dinosaur"},
+  {"name": "Allosaure", "scientific_name": "Allosaurus fragilis", "rarity": "dinosaur"},
+  {"name": "Diplodocus", "scientific_name": "Diplodocus hallorum", "rarity": "dinosaur"},
+  {"name": "Brachiosaure", "scientific_name": "Brachiosaurus altithorax", "rarity": "dinosaur"},
+  {"name": "Argentinosaure", "scientific_name": "Argentinosaurus huinculensis", "rarity": "dinosaur"},
+  {"name": "Tricératops", "scientific_name": "Triceratops horridus", "rarity": "dinosaur"},
+  {"name": "Stégosaure", "scientific_name": "Stegosaurus stenops", "rarity": "dinosaur"},
+  {"name": "Ankylosaure", "scientific_name": "Ankylosaurus magniventris", "rarity": "dinosaur"},
+  {"name": "Tyrannosaure", "scientific_name": "Tyrannosaurus rex", "rarity": "dinosaur"}
 ]

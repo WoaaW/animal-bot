@@ -10,7 +10,7 @@ from discord import app_commands
 from discord.ext import commands
 from sqlalchemy import select
 
-from .. import milestones
+from .. import dinosaurs, milestones
 from ..species_collections import COLLECTION_TARGET, COLLECTIONS, Collection, completed, progress, rescued_species
 from ..db import SessionLocal
 from ..economy import (
@@ -38,7 +38,10 @@ from ..models import Animal, CollectionWish, Rescue, Roll, Wish
 # first, then an animal uniformly within it, so the odds don't depend on how
 # many animals a tier holds. rarity_odds() turns these into a player's odds.
 # "mythic" is the hidden tier above legendary, reserved for extinct species.
-RARITY_ODDS = {"common": 60, "uncommon": 25, "rare": 10, "epic": 4, "legendary": 0.7, "mythic": 0.1}
+# "dinosaur" is above it (bot/dinosaurs.py), rollable at luck 10 only, where
+# luck's multiplier (×4) and the other tiers' growth make 0.0065 come out at
+# about 0.02 % per roll.
+RARITY_ODDS = {"common": 60, "uncommon": 25, "rare": 10, "epic": 4, "legendary": 0.7, "mythic": 0.1, "dinosaur": 0.0065}
 RARITY_COLOR = {
     "common": discord.Color.light_grey(),
     "uncommon": discord.Color.green(),
@@ -46,6 +49,7 @@ RARITY_COLOR = {
     "epic": discord.Color.purple(),
     "legendary": discord.Color.gold(),
     "mythic": discord.Color.dark_red(),
+    "dinosaur": discord.Color(0xA0522D),  # sienna, the color of fossils
 }
 # Shop, profile, rankings, collections, milestones, wishlist: turquoise blue,
 # a color no rarity uses (gold would read as legendary).
@@ -58,13 +62,14 @@ RARITY_LABEL = {
     "epic": "épique",
     "legendary": "légendaire",
     "mythic": "mythique",
+    "dinosaur": "dinosaure",
 }
 assert RARITY_LABEL.keys() == RARITY_ODDS.keys(), "every rarity needs a label"
 assert RARITY_POINTS.keys() == RARITY_ODDS.keys(), "every rarity needs a point value"
 assert RESERVE_BASE_INCOME.keys() == RARITY_ODDS.keys(), "every rarity needs a reserve income"
 # Shop luck level needed to roll each tier: everything but the hidden mythic
-# tier is rollable from the start.
-RARITY_UNLOCK_LEVEL = {"common": 0, "uncommon": 0, "rare": 0, "epic": 0, "legendary": 0, "mythic": 5}
+# and dinosaur tiers is rollable from the start.
+RARITY_UNLOCK_LEVEL = {"common": 0, "uncommon": 0, "rare": 0, "epic": 0, "legendary": 0, "mythic": 5, "dinosaur": 10}
 # Each luck level adds LUCK_STEP × rank to a tier's weight multiplier, so the
 # rarer the tier, the faster it grows: at level 10, legendary is ×3 and
 # mythic ×3.5, while common never moves (its share shrinks as others grow).
@@ -120,7 +125,16 @@ def rarity_odds(luck_level: int) -> dict[str, float]:
     return {tier: w / total * 100 for tier, w in weights.items()}
 
 
-def _weighted_pick(animals: list[Animal], odds: dict[str, float]) -> Animal:
+def animal_badge(animal: Animal) -> str | None:
+    """The badge shown before an animal's name: its milestone's, or its
+    dinosaur group's (dinosaurs belong to no milestone)."""
+    milestone = milestones.milestone_of(animal)
+    return milestone.badge if milestone else dinosaurs.badge_of(animal)
+
+
+def _weighted_pick(animals: list[Animal], odds: dict[str, float], hunted_id: int | None = None) -> Animal:
+    """A tier by `odds`, then an animal within it, uniformly except the hunted
+    one (Théropodes 2/3, /hunt), which weighs HUNT_WEIGHT."""
     # Tiers that are locked (absent from odds) or hold no animal are left
     # out, so their share spreads over the others.
     by_rarity: dict[str, list[Animal]] = {}
@@ -130,7 +144,11 @@ def _weighted_pick(animals: list[Animal], odds: dict[str, float]) -> Animal:
     tiers = list(by_rarity)
     weights = [odds[r] for r in tiers]
     tier = random.choices(tiers, weights=weights, k=1)[0]
-    return random.choice(by_rarity[tier])
+    candidates = by_rarity[tier]
+    if hunted_id is None:
+        return random.choice(candidates)
+    hunt_weights = [dinosaurs.HUNT_WEIGHT if a.id == hunted_id else 1 for a in candidates]
+    return random.choices(candidates, weights=hunt_weights, k=1)[0]
 
 
 def _first_sentences(text: str, count: int = 2) -> str:
@@ -271,6 +289,23 @@ async def _collection_wishers(session, guild_id: int, animal: Animal) -> dict[in
     return wishers
 
 
+def new_dino_perks(before: list[Animal], animal: Animal) -> str:
+    """Lines announcing what a new dinosaur unlocks, to add to a rescue's
+    message; empty for anything else, or a dinosaur already owned."""
+    if any(a.id == animal.id for a in before):
+        return ""
+    if dinosaurs.is_trex(animal):
+        return f"\n{dinosaurs.TREX_BADGE} **Le roi des dinosaures est à toi !**"
+    group = dinosaurs.group_of(animal)
+    if group is None:
+        return ""
+    count = dinosaurs.dino_bonus([*before, animal]).count(group)
+    text = f"\n{group.badge} **{group.label} {count}/{len(group.species)}** : {group.perks[count - 1]} !"
+    if dinosaurs.dino_bonus([*before, animal]).all_nine and not dinosaurs.dino_bonus(before).all_nine:
+        text += f"\n{dinosaurs.TREX_BADGE} Les neuf dinosaures sont réunis… le **Tyrannosaure** peut maintenant apparaître dans tes rolls !"
+    return text
+
+
 class RescueView(discord.ui.View):
     """Buttons under a roll. Any animal can be rescued, even one already in
     someone's reserve (or the clicker's own), but only once per roll, and
@@ -339,6 +374,12 @@ class RescueView(discord.ui.View):
                     appeal=self.appeal,
                 )
             )
+            # Cuirassés 1/3: a species already owned pays some totem income.
+            duplicate_reward = 0
+            dinos_before = dinosaurs.dino_bonus(before)
+            if dinos_before.duplicate_reward and any(a.id == self.animal.id for a in before):
+                duplicate_reward = dinosaurs.DUPLICATE_HOURS * reserve_income(self.animal.rarity, self.appeal)
+                await add_points(session, self.guild_id, interaction.user.id, duplicate_reward)
             await session.commit()
         # A duplicate adds no species, so it can't complete anything.
         if any(a.id == self.animal.id for a in before):
@@ -366,6 +407,9 @@ class RescueView(discord.ui.View):
                 f"\nMilestone complété : {milestone.badge} **{milestone.label}** "
                 f"(+{MILESTONE_POINTS_BONUS} % de {CURRENCY_NAME}) !"
             )
+        if duplicate_reward:
+            message += f"\n🛡️ Doublon : +{duplicate_reward} {CURRENCY_NAME}"
+        message += new_dino_perks(before, self.animal)
         await interaction.followup.send(message, allowed_mentions=discord.AllowedMentions.none())
 
     @discord.ui.button(label="En savoir plus", style=discord.ButtonStyle.secondary)
@@ -396,15 +440,16 @@ class RolledAnimal:
     owned: list[int] = field(default_factory=list)  # the roller's copies' appeal, best first
     wishers: list[int] = field(default_factory=list)
     collection_wishers: dict[int, list[str]] = field(default_factory=dict)
+    pack: bool = False  # the Théropodes' free 6th animal
 
 
 def roll_embed(roll: RolledAnimal, species: list[Animal]) -> discord.Embed:
     """A roll's card: short description, photo, aura, collections, copies."""
     animal = roll.animal
     embed = animal_embed(animal, full=False)
-    milestone = milestones.milestone_of(animal)
-    if milestone is not None:
-        embed.title = f"{milestone.badge} {embed.title}"
+    badge = animal_badge(animal)
+    if badge:
+        embed.title = f"{badge} {embed.title}"
     embed.add_field(
         name="Aura",
         value=f"{format_appeal(roll.appeal)} · {reserve_income(animal.rarity, roll.appeal)} {CURRENCY_NAME}/h comme animal-totem",
@@ -449,8 +494,8 @@ def multi_roll_embed(rolled: list[RolledAnimal], roller: discord.abc.User) -> di
     """The list of a multi-roll, numbered like its buttons."""
     lines = []
     for index, roll in enumerate(rolled, 1):
-        milestone = milestones.milestone_of(roll.animal)
-        badge = f"{milestone.badge} " if milestone else ""
+        badge = animal_badge(roll.animal)
+        badge = f"{badge} " if badge else ""
         line = (
             f"**{index}.** {badge}**{roll.animal.name}** · {rarity_initials(roll.animal.rarity)}"
             f" · {format_appeal(roll.appeal)}"
@@ -461,10 +506,12 @@ def multi_roll_embed(rolled: list[RolledAnimal], roller: discord.abc.User) -> di
             line += " · 🆕"
         if roller.id in roll.wishers:
             line += " · ⭐"
+        if roll.pack:
+            line += " · 🐺 chasse en meute"
         lines.append(line)
     rarest = max(rolled, key=lambda r: list(RARITY_ODDS).index(r.animal.rarity)).animal.rarity
     embed = discord.Embed(
-        title=f"{len(rolled)} rolls de {roller.display_name}",
+        title=f"{len(rolled)} animaux de {roller.display_name}",
         description="\n".join(lines),
         color=RARITY_COLOR[rarest],
     )
@@ -839,18 +886,17 @@ class Rolls(commands.Cog):
             # The rolls don't change them; read before so the bonus is known.
             species = await rescued_species(session, ctx.guild.id, ctx.author.id)
             reached = milestones.completed(species, animals)
+            # The Tyrannosaure only comes once the nine other dinosaurs are owned.
+            dinos = dinosaurs.dino_bonus(species)
+            pool = dinosaurs.rollable(pool, dinos)
             # An empty pool (seed never run) mustn't cost a roll.
             status = None
             consume = consume_special_roll if special else consume_roll
-            for _ in range(count if pool else 0):
-                # Stops at the first refusal: as many rolls as are left.
-                current = await consume(session, ctx.guild.id, ctx.author.id)
-                if current is None:
-                    break
-                status = current
-                # Locked tiers stay locked in a special roll too; the luck
-                # odds apply among the milestone's tiers.
-                animal = _weighted_pick(pool, rarity_odds(status.luck_level))
+
+            def draw(odds: dict[str, float], pack: bool = False) -> RolledAnimal:
+                """One animal, logged and paid, as the roll it was spent on."""
+                hunted = status.hunt_animal_id if dinos.hunt else None
+                animal = _weighted_pick(pool, odds, hunted)
                 # Rolled per roll, not per animal: the same species can come back
                 # with a better appeal, which makes rescuing it again worthwhile.
                 appeal = roll_appeal(status.appeal_level)
@@ -867,10 +913,26 @@ class Rolls(commands.Cog):
                     )
                 )
                 # Every roll pays its rarity's points, in the same transaction
-                # as the roll it was spent on.
+                # as the roll it was spent on (added by the caller).
                 points = milestone_points(RARITY_POINTS[animal.rarity], len(reached))
-                await add_points(session, ctx.guild.id, ctx.author.id, points)
-                rolled.append(RolledAnimal(animal, appeal, points))
+                return RolledAnimal(animal, appeal, points, pack=pack)
+
+            for _ in range(count if pool else 0):
+                # Stops at the first refusal: as many rolls as are left.
+                current = await consume(session, ctx.guild.id, ctx.author.id)
+                if current is None:
+                    break
+                status = current
+                # Locked tiers stay locked in a special roll too; the luck
+                # odds apply among the milestone's tiers.
+                rolled.append(draw(rarity_odds(status.luck_level)))
+            # Théropodes 3/3: a full multi-roll brings a free 6th animal, rare or better.
+            if dinos.pack and special is None and count == MAX_MULTI_ROLLS and len(rolled) == count:
+                floor = list(RARITY_ODDS).index(dinosaurs.PACK_MIN_RARITY)
+                odds = {t: p for t, p in rarity_odds(status.luck_level).items() if list(RARITY_ODDS).index(t) >= floor}
+                rolled.append(draw(odds, pack=True))
+            for roll in rolled:
+                await add_points(session, ctx.guild.id, ctx.author.id, roll.points)
             await session.commit()
             for roll in rolled:
                 # The roller's own copies of this animal, best appeal first.
@@ -1175,9 +1237,9 @@ class Rolls(commands.Cog):
         cards = []
         for number, a in enumerate(animals, 1):
             card = animal_embed(a, full=False)
-            milestone = milestones.milestone_of(a)
-            if milestone is not None:
-                card.title = f"{milestone.badge} {card.title}"
+            badge = animal_badge(a)
+            if badge:
+                card.title = f"{badge} {card.title}"
             add_collections_field(card, a, species)
             rescuers = owners.get(a.id)
             if rescuers:

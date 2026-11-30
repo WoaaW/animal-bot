@@ -9,6 +9,7 @@ from datetime import timezone
 from sqlalchemy import select
 
 from .. import milestones
+from ..dinosaurs import dino_bonus
 from ..economy import (
     BASE_RESERVE_SLOTS,
     BASE_ROLLS,
@@ -27,7 +28,7 @@ from ..species_collections import COLLECTION_TARGET, COLLECTIONS, DIFFICULTY, co
 
 # Copied rather than imported from bot.cogs.rolls, which pulls in the whole
 # Discord cog: the web server doesn't need it.
-RARITY_ORDER = ["common", "uncommon", "rare", "epic", "legendary", "mythic"]
+RARITY_ORDER = ["common", "uncommon", "rare", "epic", "legendary", "mythic", "dinosaur"]
 RARITY_LABEL = {
     "common": "commun",
     "uncommon": "peu commun",
@@ -35,6 +36,7 @@ RARITY_LABEL = {
     "epic": "épique",
     "legendary": "légendaire",
     "mythic": "mythique",
+    "dinosaur": "dinosaure",
 }
 UPGRADE_LABEL = {
     "luck": "Chance",
@@ -90,10 +92,14 @@ async def guild_data(session, guild_id: int) -> dict:
         done = completed(species)
         reached = milestones.completed(species, pool)
         base = sum(reserve_income(animals[r.animal_id].rarity, r.appeal) for r in owned if r.in_reserve)
-        bonus = total_bonus(species)
+        dinos = dino_bonus(species)
+        herd = dinos.herd_pct * sum(
+            reserve_income(animals[r.animal_id].rarity, r.appeal) for r in owned if not r.in_reserve
+        )
+        bonus = total_bonus(species) + dinos.income_pct
         milestone_pct = milestone_bonus(len(reached))
         state = states.get(user_id)
-        status = _status(state) if state is not None else None
+        status = _status(state, dinos) if state is not None else None
         players.append(
             {
                 "id": str(user_id),  # 64-bit: too big for a JS number
@@ -102,7 +108,7 @@ async def guild_data(session, guild_id: int) -> dict:
                 "score": sum(animal_score(animals[r.animal_id].rarity, r.appeal) for r in owned),
                 "species": len(species),
                 "rescues": len(owned),
-                "income": reserve_rate(base, bonus, milestone_pct),
+                "income": reserve_rate(base, bonus, milestone_pct, herd),
                 "incomeBase": base,
                 "collectionBonus": bonus,
                 "milestoneBonus": milestone_pct,
@@ -130,8 +136,8 @@ async def guild_data(session, guild_id: int) -> dict:
                 "upgrades": {
                     key: getattr(state, column.key) if state else 0 for key, (column, *_rest) in UPGRADES.items()
                 },
-                "totemSlots": BASE_RESERVE_SLOTS + (state.reserve_slots if state else 0),
-                "maxRolls": BASE_ROLLS + (state.extra_rolls if state else 0),
+                "totemSlots": BASE_RESERVE_SLOTS + (state.reserve_slots if state else 0) + dinos.extra_slots,
+                "maxRolls": BASE_ROLLS + (state.extra_rolls if state else 0) + dinos.extra_rolls,
                 "maxClaims": BASE_CLAIMS + (state.claim_slots if state else 0),
                 "tradesLeft": status.trades_left if status else None,
             }

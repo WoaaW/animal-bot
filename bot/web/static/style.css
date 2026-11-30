@@ -19,6 +19,7 @@
   --r-epic: #8e44c9;
   --r-legendary: #c99a06;
   --r-mythic: #b3261e;
+  --r-dinosaur: #a0522d;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -42,6 +43,7 @@
     --r-epic: #b57be6;
     --r-legendary: #e6bd3c;
     --r-mythic: #ef6b62;
+    --r-dinosaur: #d2875a;
   }
 }
 
@@ -164,6 +166,7 @@ tbody tr.clickable:hover { background: var(--surface-2); }
 .rarity.epic { color: var(--r-epic); }
 .rarity.legendary { color: var(--r-legendary); }
 .rarity.mythic { color: var(--r-mythic); }
+.rarity.dinosaur { color: var(--r-dinosaur); }
 .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
 .dot.common { background: var(--r-common); }
 .dot.uncommon { background: var(--r-uncommon); }
@@ -171,6 +174,7 @@ tbody tr.clickable:hover { background: var(--surface-2); }
 .dot.epic { background: var(--r-epic); }
 .dot.legendary { background: var(--r-legendary); }
 .dot.mythic { background: var(--r-mythic); }
+.dot.dinosaur { background: var(--r-dinosaur); }
 
 .stars { color: var(--gold); letter-spacing: 1px; white-space: nowrap; }
 

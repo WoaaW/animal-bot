@@ -12,6 +12,7 @@ from sqlalchemy.orm import aliased
 from .species_collections import Collection, completed, rescued_species, total_bonus
 from . import milestones
 from .milestones import Milestone
+from .dinosaurs import DINO_GROUPS, FOSSIL_PRICE, FOSSILS_PER_DINO, NO_DINOS, DinoBonus, owned_dino_bonus
 from .models import Animal, PlayerState, Rescue
 
 # Display name of the currency — the only place to change when it gets renamed.
@@ -21,7 +22,7 @@ CURRENCY_WORD = "baies"
 CURRENCY_NAME = f"{CURRENCY_WORD} 🫐"
 
 # Points earned by the roller on every roll, by the rolled animal's rarity. Keys must match RARITY_ODDS.
-RARITY_POINTS = {"common": 10, "uncommon": 25, "rare": 50, "epic": 100, "legendary": 250, "mythic": 500}
+RARITY_POINTS = {"common": 10, "uncommon": 25, "rare": 50, "epic": 100, "legendary": 250, "mythic": 500, "dinosaur": 2000}
 
 # Rolls per reset window, before shop upgrades (PlayerState.extra_rolls).
 BASE_ROLLS = 10
@@ -37,7 +38,7 @@ CLAIM_REGEN_SECONDS = 3600
 
 # A player's score, shown on their profile: each animal they own, copies included,
 # is worth its rarity's score plus its appeal's. Keys must match RARITY_ODDS and APPEAL.
-RARITY_SCORE = {"common": 1, "uncommon": 2, "rare": 5, "epic": 10, "legendary": 25, "mythic": 50}
+RARITY_SCORE = {"common": 1, "uncommon": 2, "rare": 5, "epic": 10, "legendary": 25, "mythic": 50, "dinosaur": 150}
 APPEAL_SCORE = {1: 1, 2: 2, 3: 3, 4: 5, 5: 8}
 
 # Each completed milestone adds this % to the points a player earns, from rolls
@@ -60,7 +61,7 @@ SPECIAL_ROLL_RESET_SECONDS = TRADE_RESET_SECONDS
 # The reserve: rescued animals put on show earn points per hour while the
 # player is away: a base by rarity (keys must match RARITY_ODDS) times a
 # multiplier for their appeal, a 1-5 star stat rolled with each roll.
-RESERVE_BASE_INCOME = {"common": 3, "uncommon": 6, "rare": 9, "epic": 15, "legendary": 24, "mythic": 60}
+RESERVE_BASE_INCOME = {"common": 3, "uncommon": 6, "rare": 9, "epic": 15, "legendary": 24, "mythic": 60, "dinosaur": 150}
 # Appeal stars → (chance in %, income multiplier).
 APPEAL = {1: (45, 1), 2: (30, 1.5), 3: (15, 2), 4: (8, 3), 5: (2, 5)}
 # Each shop appeal level adds APPEAL_STEP × (stars - 1) to a star count's
@@ -171,6 +172,18 @@ class PlayerStatus:
     prestige_level: int
     special_roll: int  # special rolls per day (shop level)
     special_rolls_left: int  # today
+    # What the player's dinosaurs give (already counted in max_rolls and
+    # max_reserve), and the state of their dinosaur perks.
+    dinos: DinoBonus = NO_DINOS
+    hunt_animal_id: int | None = None
+    refresh_ready: bool = False  # /refresh unlocked and not used today
+    fossils: int = 0  # fragments held
+    fossil_ready: bool = False  # the fossil shop is unlocked and today's fragment not bought
+
+    @property
+    def shop_extra_rolls(self) -> int:
+        """Rolls bought in the shop, without the dinosaurs' ones."""
+        return self.max_rolls - BASE_ROLLS - self.dinos.extra_rolls
 
 
 def _current_period() -> int:
@@ -203,9 +216,10 @@ def seconds_until_special_reset() -> int:
     return int(SPECIAL_ROLL_RESET_SECONDS - time.time() % SPECIAL_ROLL_RESET_SECONDS)
 
 
-def _status(state: PlayerState) -> PlayerStatus:
+def _status(state: PlayerState, dinos: DinoBonus = NO_DINOS) -> PlayerStatus:
     now = int(time.time())
-    max_rolls = BASE_ROLLS + state.extra_rolls
+    today = _current_special_period()
+    max_rolls = BASE_ROLLS + state.extra_rolls + dinos.extra_rolls
     used = state.rolls_used if state.rolls_period == _current_period() else 0
     max_claims = BASE_CLAIMS + state.claim_slots
     claims = min(max_claims, (_claim_tick(now) - state.claims_anchor) // CLAIM_REGEN_SECONDS)
@@ -224,13 +238,18 @@ def _status(state: PlayerState) -> PlayerStatus:
         appeal_level=state.appeal_level,
         claim_slots=state.claim_slots,
         reserve_slots=state.reserve_slots,
-        max_reserve=BASE_RESERVE_SLOTS + state.reserve_slots,
+        max_reserve=BASE_RESERVE_SLOTS + state.reserve_slots + dinos.extra_slots,
         next_claim_in=next_claim_in,
         trades_left=MAX_TRADES_PER_DAY - (state.trades_used if state.trades_period == _current_trade_period() else 0),
         prestige_level=state.prestige_level,
         special_roll=state.special_roll,
         special_rolls_left=state.special_roll
         - (state.special_rolls_used if state.special_roll_period == _current_special_period() else 0),
+        dinos=dinos,
+        hunt_animal_id=state.hunt_animal_id,
+        refresh_ready=dinos.refresh and state.refresh_period != today,
+        fossils=state.fossils,
+        fossil_ready=dinos.fossils and state.fossil_period != today,
     )
 
 
@@ -258,7 +277,9 @@ async def _update_player(session: AsyncSession, guild_id: int, user_id: int, *wh
         .execution_options(synchronize_session=False)
     )
     state = (await session.execute(stmt)).scalar_one_or_none()
-    return None if state is None else _status(state)
+    if state is None:
+        return None
+    return _status(state, await owned_dino_bonus(session, guild_id, user_id))
 
 
 async def add_points(session: AsyncSession, guild_id: int, user_id: int, amount: int) -> None:
@@ -280,13 +301,14 @@ async def consume_roll(session: AsyncSession, guild_id: int, user_id: int) -> Pl
     Doesn't commit."""
     period = _current_period()
     await _ensure_player(session, guild_id, user_id)
+    dinos = await owned_dino_bonus(session, guild_id, user_id)
     # The WHERE refuses the roll when the window is used up, and the CASE
     # starts the count over when a new window began.
     status = await _update_player(
         session, guild_id, user_id,
         or_(
             PlayerState.rolls_period != period,
-            PlayerState.rolls_used < BASE_ROLLS + PlayerState.extra_rolls,
+            PlayerState.rolls_used < BASE_ROLLS + PlayerState.extra_rolls + dinos.extra_rolls,
         ),
         rolls_used=case((PlayerState.rolls_period == period, PlayerState.rolls_used + 1), else_=1),
         rolls_period=period,
@@ -388,7 +410,8 @@ async def get_status(session: AsyncSession, guild_id: int, user_id: int) -> Play
         claims_anchor=0, bonus_rolls=0, bonus_claims=0, extra_rolls=0, luck_level=0, claim_slots=0,
         reserve_slots=0, appeal_level=0, trades_used=0, trades_period=0, prestige_level=0,
         special_roll=0, special_roll_period=0, special_rolls_used=0,
-    ))
+        hunt_animal_id=None, refresh_period=0, fossils=0, fossil_period=0,
+    ), await owned_dino_bonus(session, guild_id, user_id))
 
 
 @dataclass
@@ -401,26 +424,34 @@ class ReserveStatus:
     max_slots: int
 
 
-def _reserve_segment(base: int, bonus: int, milestone_pct: int, anchor: int, elapsed: int, now: int) -> tuple[int, int]:
+def _reserve_segment(
+    base: int, bonus: int, milestone_pct: int, anchor: int, elapsed: int, now: int, herd: int = 0
+) -> tuple[int, int]:
     """(point-seconds earned, seconds of production counted) between anchor
-    and now. The reserve produces for RESERVE_CAP_SECONDS at most between two
-    payouts (`elapsed` already counted). An empty reserve produces nothing, so
-    it doesn't use up that time either. Counting in point-seconds keeps the
-    fraction of a point, and applying the bonus % there (not to the hourly
-    rate) keeps a small bonus on a small reserve from rounding away."""
-    if base == 0:
+    and now. `herd` is the Sauropodes' herd income, in hundredths of a point
+    per hour (see _reserve_rate). The reserve produces for RESERVE_CAP_SECONDS
+    at most between two payouts (`elapsed` already counted). An empty reserve
+    produces nothing, so it doesn't use up that time either. Counting in
+    point-seconds keeps the fraction of a point, and applying the bonus %
+    there (not to the hourly rate) keeps a small bonus on a small reserve from
+    rounding away."""
+    total = base * 100 + herd
+    if total == 0:
         return 0, 0
     seconds = max(0, min(now - anchor, RESERVE_CAP_SECONDS - elapsed))
-    return base * (100 + bonus) * (100 + milestone_pct) * seconds // 10000, seconds
+    return total * (100 + bonus) * (100 + milestone_pct) * seconds // 1_000_000, seconds
 
 
 def _in_reserve(guild_id: int, user_id: int, rescue=Rescue):
     return (rescue.guild_id == guild_id, rescue.user_id == user_id, rescue.in_reserve)
 
 
-async def _reserve_rate(session: AsyncSession, guild_id: int, user_id: int) -> tuple[int, int, int]:
+async def _reserve_rate(session: AsyncSession, guild_id: int, user_id: int) -> tuple[int, int, int, int]:
     """(points per hour before bonus, collection bonus in %, number of
-    animals) of a player's reserve."""
+    animals, herd income) of a player's reserve. The collection bonus includes
+    the Sauropodes' one; the herd income is what the copies that aren't totems
+    earn with the Sauropodes' herd, in hundredths of a point per hour (an
+    integer, so it stays exact in point-seconds)."""
     income = case(
         *[
             (and_(Animal.rarity == rarity, Rescue.appeal == appeal), reserve_income(rarity, appeal))
@@ -436,15 +467,27 @@ async def _reserve_rate(session: AsyncSession, guild_id: int, user_id: int) -> t
         .where(*_in_reserve(guild_id, user_id))
     )
     base, used = (await session.execute(stmt)).one()
-    bonus = total_bonus(await rescued_species(session, guild_id, user_id))
-    return base, bonus, used
+    dinos = await owned_dino_bonus(session, guild_id, user_id)
+    bonus = total_bonus(await rescued_species(session, guild_id, user_id)) + dinos.income_pct
+    herd = 0
+    if dinos.herd_pct:
+        others = (
+            await session.execute(
+                select(func.coalesce(func.sum(income), 0))
+                .select_from(Rescue)
+                .join(Animal, Animal.id == Rescue.animal_id)
+                .where(Rescue.guild_id == guild_id, Rescue.user_id == user_id, ~Rescue.in_reserve)
+            )
+        ).scalar_one()
+        herd = others * dinos.herd_pct
+    return base, bonus, used, herd
 
 
-async def _reserve_state(session: AsyncSession, guild_id: int, user_id: int) -> tuple[int, int, int, int, int, int, int, int]:
+async def _reserve_state(session: AsyncSession, guild_id: int, user_id: int) -> tuple[int, int, int, int, int, int, int, int, int]:
     """(base rate, collection bonus %, animals placed, milestone bonus %,
-    anchor, banked point-seconds, elapsed seconds, extra slots) of a player's
-    reserve. Read-only: a player without a row gets zeros."""
-    base, bonus, used = await _reserve_rate(session, guild_id, user_id)
+    anchor, banked point-seconds, elapsed seconds, extra slots, herd income)
+    of a player's reserve. Read-only: a player without a row gets zeros."""
+    base, bonus, used, herd = await _reserve_rate(session, guild_id, user_id)
     milestone_pct = milestone_bonus(len(await completed_milestones(session, guild_id, user_id)))
     row = (
         await session.execute(
@@ -455,20 +498,22 @@ async def _reserve_state(session: AsyncSession, guild_id: int, user_id: int) -> 
         )
     ).one_or_none()
     anchor, banked, elapsed, slots = row or (0, 0, 0, 0)
-    return base, bonus, used, milestone_pct, anchor, banked, elapsed, slots
+    slots += (await owned_dino_bonus(session, guild_id, user_id)).extra_slots
+    return base, bonus, used, milestone_pct, anchor, banked, elapsed, slots, herd
 
 
-def reserve_rate(base: int, bonus: int, milestone_pct: int) -> float:
-    """Points per hour of a reserve: its base rate with the collection and
-    milestone bonuses (in %), as _reserve_segment applies them."""
-    return base * (100 + bonus) * (100 + milestone_pct) / 10000
+def reserve_rate(base: int, bonus: int, milestone_pct: int, herd: int = 0) -> float:
+    """Points per hour of a reserve: its base rate (plus the herd income, in
+    hundredths of a point) with the collection and milestone bonuses (in %),
+    as _reserve_segment applies them."""
+    return (base * 100 + herd) * (100 + bonus) * (100 + milestone_pct) / 1_000_000
 
 
 async def get_reserve_status(session: AsyncSession, guild_id: int, user_id: int) -> ReserveStatus:
-    base, bonus, used, milestone_pct, anchor, banked, elapsed, slots = await _reserve_state(session, guild_id, user_id)
-    earned, _ = _reserve_segment(base, bonus, milestone_pct, anchor, elapsed, int(time.time()))
+    base, bonus, used, milestone_pct, anchor, banked, elapsed, slots, herd = await _reserve_state(session, guild_id, user_id)
+    earned, _ = _reserve_segment(base, bonus, milestone_pct, anchor, elapsed, int(time.time()), herd)
     return ReserveStatus(
-        rate=reserve_rate(base, bonus, milestone_pct),
+        rate=reserve_rate(base, bonus, milestone_pct, herd),
         bonus=bonus,
         milestones=milestone_pct,
         pending=(banked + earned) // 3600,
@@ -486,8 +531,8 @@ async def bank_reserve(session: AsyncSession, guild_id: int, user_id: int) -> No
     players see everything they earned there. Doesn't commit."""
     now = int(time.time())
     await _ensure_player(session, guild_id, user_id)
-    base, bonus, _, milestone_pct, anchor, banked, elapsed, _ = await _reserve_state(session, guild_id, user_id)
-    earned, seconds = _reserve_segment(base, bonus, milestone_pct, anchor, elapsed, now)
+    base, bonus, _, milestone_pct, anchor, banked, elapsed, _, herd = await _reserve_state(session, guild_id, user_id)
+    earned, seconds = _reserve_segment(base, bonus, milestone_pct, anchor, elapsed, now, herd)
     # Only applies if nobody banked in between (same idea as buy_upgrade's
     # from_level): a concurrent call already counted this time.
     await _update_player(
@@ -506,8 +551,8 @@ async def collect_reserve(session: AsyncSession, guild_id: int, user_id: int) ->
     RESERVE_CAP_SECONDS window. Returns the points paid. Doesn't commit."""
     now = int(time.time())
     await _ensure_player(session, guild_id, user_id)
-    base, bonus, _, milestone_pct, anchor, banked, elapsed, _ = await _reserve_state(session, guild_id, user_id)
-    earned, _ = _reserve_segment(base, bonus, milestone_pct, anchor, elapsed, now)
+    base, bonus, _, milestone_pct, anchor, banked, elapsed, _, herd = await _reserve_state(session, guild_id, user_id)
+    earned, _ = _reserve_segment(base, bonus, milestone_pct, anchor, elapsed, now, herd)
     paid, left = divmod(banked + earned, 3600)
     status = await _update_player(
         session, guild_id, user_id,
@@ -530,7 +575,8 @@ async def place_in_reserve(session: AsyncSession, guild_id: int, user_id: int, r
     # UPDATE's own table and stop counting.
     placed = aliased(Rescue)
     used = select(func.count()).select_from(placed).where(*_in_reserve(guild_id, user_id, placed))
-    slots = select(BASE_RESERVE_SLOTS + PlayerState.reserve_slots).where(*_player(guild_id, user_id))
+    extra = (await owned_dino_bonus(session, guild_id, user_id)).extra_slots
+    slots = select(BASE_RESERVE_SLOTS + extra + PlayerState.reserve_slots).where(*_player(guild_id, user_id))
     result = await session.execute(
         update(Rescue)
         .where(
@@ -557,6 +603,73 @@ async def remove_from_reserve(session: AsyncSession, guild_id: int, user_id: int
         .execution_options(synchronize_session=False)
     )
     return result.rowcount == 1
+
+
+async def refresh_rolls(session: AsyncSession, guild_id: int, user_id: int) -> PlayerStatus | None:
+    """The Cuirassés' daily refresh: this window's regular rolls come back.
+    None if it isn't unlocked or was used today. Doesn't commit."""
+    if not (await owned_dino_bonus(session, guild_id, user_id)).refresh:
+        return None
+    today = _current_special_period()
+    await _ensure_player(session, guild_id, user_id)
+    return await _update_player(
+        session, guild_id, user_id,
+        PlayerState.refresh_period != today,
+        rolls_used=0,
+        rolls_period=_current_period(),
+        refresh_period=today,
+    )
+
+
+async def set_hunt(session: AsyncSession, guild_id: int, user_id: int, animal_id: int | None) -> None:
+    """The animal a player hunts (/hunt), kept until changed. Doesn't commit."""
+    await _ensure_player(session, guild_id, user_id)
+    await _update_player(session, guild_id, user_id, hunt_animal_id=animal_id)
+
+
+async def buy_fossil(session: AsyncSession, guild_id: int, user_id: int) -> PlayerStatus | None:
+    """Buy today's fossil fragment (Cuirassés 3/3). None if it isn't unlocked,
+    was bought today, the player can't afford it or already holds enough for a
+    dinosaur. Doesn't commit."""
+    if not (await owned_dino_bonus(session, guild_id, user_id)).fossils:
+        return None
+    today = _current_special_period()
+    await _ensure_player(session, guild_id, user_id)
+    return await _update_player(
+        session, guild_id, user_id,
+        PlayerState.fossil_period != today,
+        PlayerState.points >= FOSSIL_PRICE,
+        PlayerState.fossils < FOSSILS_PER_DINO,
+        points=PlayerState.points - FOSSIL_PRICE,
+        fossils=PlayerState.fossils + 1,
+        fossil_period=today,
+    )
+
+
+async def hatch_fossils(session: AsyncSession, guild_id: int, user_id: int, group_key: str) -> Rescue | None:
+    """Turn FOSSILS_PER_DINO fragments into a dinosaur of the chosen group:
+    one the player doesn't own if any, else any of the three, with an appeal
+    rolled at the player's level. None if they don't have the fragments.
+    Doesn't commit."""
+    group = next(g for g in DINO_GROUPS if g.key == group_key)
+    status = await _update_player(
+        session, guild_id, user_id,
+        PlayerState.fossils >= FOSSILS_PER_DINO,
+        fossils=PlayerState.fossils - FOSSILS_PER_DINO,
+    )
+    if status is None:
+        return None
+    dinos = (
+        await session.execute(select(Animal).where(Animal.scientific_name.in_(group.species)))
+    ).scalars().all()
+    owned = {a.id for a in await rescued_species(session, guild_id, user_id)}
+    choices = [a for a in dinos if a.id not in owned] or list(dinos)
+    animal = random.choice(choices)
+    # A new species can complete a collection or a dinosaur bonus.
+    await bank_reserve(session, guild_id, user_id)
+    rescue = Rescue(guild_id=guild_id, user_id=user_id, animal=animal, appeal=roll_appeal(status.appeal_level))
+    session.add(rescue)
+    return rescue
 
 
 @dataclass(frozen=True)

@@ -65,6 +65,7 @@ async def main():
         await bot.load_extension("bot.cogs.totems")
         await bot.load_extension("bot.cogs.species_collections")
         await bot.load_extension("bot.cogs.milestones")
+        await bot.load_extension("bot.cogs.dinos")
         # Prestige is shelved: milestones give their badge and bonus directly.
         # Its code stays in bot/cogs/prestige.py, load it here to bring it back.
         await bot.load_extension("bot.cogs.profile")

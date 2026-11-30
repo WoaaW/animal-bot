@@ -30,11 +30,11 @@ def _every(seconds: int) -> str:
 def _pages() -> list[discord.Embed]:
     """The tutorial, one embed per topic. Numbers come from the game's
     constants so the text follows any rebalancing."""
-    # The mythic tier stays a surprise, as in the shop.
+    # The mythic and dinosaur tiers stay a surprise, as in the shop.
     rarities = "\n".join(
         f"· **{RARITY_LABEL[tier].capitalize()}** : {points} {CURRENCY_NAME}"
         for tier, points in RARITY_POINTS.items()
-        if tier != "mythic"
+        if tier not in ("mythic", "dinosaur")
     )
     bonuses = [bonus for _, bonus in DIFFICULTY.values()]
     badges = " ".join(m.badge for m in MILESTONES)

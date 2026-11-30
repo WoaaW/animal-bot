@@ -22,7 +22,7 @@ const state = {
 
 const nf = new Intl.NumberFormat("fr-FR");
 const nf1 = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
-const RARITY_RANK = { common: 0, uncommon: 1, rare: 2, epic: 3, legendary: 4, mythic: 5 };
+const RARITY_RANK = { common: 0, uncommon: 1, rare: 2, epic: 3, legendary: 4, mythic: 5, dinosaur: 6 };
 const IUCN_LABEL = {
   LC: "Préoccupation mineure", NT: "Quasi menacée", VU: "Vulnérable", EN: "En danger",
   CR: "En danger critique", EW: "Éteinte à l'état sauvage", EX: "Éteinte", DD: "Données insuffisantes",

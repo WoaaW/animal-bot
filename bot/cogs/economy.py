@@ -1,6 +1,7 @@
 import discord
 from discord.ext import commands
 
+from .. import dinosaurs
 from ..db import SessionLocal
 from ..economy import (
     BASE_ROLLS,
@@ -10,20 +11,34 @@ from ..economy import (
     UPGRADES,
     PlayerStatus,
     appeal_odds,
+    buy_fossil,
     buy_upgrade,
     collect_reserve,
     get_reserve_status,
     get_status,
+    hatch_fossils,
     seconds_until_reset,
     seconds_until_special_reset,
     upgrade_max_level,
     upgrade_maxed,
     upgrade_price,
 )
-from .rolls import MENU_COLOR, RARITY_LABEL, RARITY_UNLOCK_LEVEL, format_rate, format_reserve_bonus, format_wait, rarity_odds
+from ..species_collections import rescued_species
+from .rolls import (
+    MENU_COLOR,
+    RARITY_LABEL,
+    RARITY_UNLOCK_LEVEL,
+    format_appeal,
+    format_rate,
+    format_reserve_bonus,
+    format_wait,
+    new_dino_perks,
+    rarity_initials,
+    rarity_odds,
+)
 
-# The top tier stays a surprise until a player unlocks it.
-HIDDEN_TIER = "mythic"
+# The top tiers stay a surprise until a player unlocks them.
+HIDDEN_TIERS = ("mythic", "dinosaur")
 
 
 def _percent(pct: float) -> str:
@@ -35,7 +50,7 @@ def _format_odds(odds: dict[str, float], luck_level: int) -> str:
     # The hidden tier keeps its "???" until the player has unlocked it, even
     # in the next level's preview.
     def label(tier: str) -> str:
-        hidden = tier == HIDDEN_TIER and luck_level < RARITY_UNLOCK_LEVEL[tier]
+        hidden = tier in HIDDEN_TIERS and luck_level < RARITY_UNLOCK_LEVEL[tier]
         return "???" if hidden else RARITY_LABEL[tier]
 
     return " · ".join(f"{label(tier)} {_percent(pct)}" for tier, pct in odds.items())
@@ -47,7 +62,7 @@ def _format_appeal_odds(odds: dict[int, float]) -> str:
 
 def _level(status: PlayerStatus, upgrade: str) -> int:
     return {
-        "rolls": status.max_rolls - BASE_ROLLS,
+        "rolls": status.shop_extra_rolls,
         "luck": status.luck_level,
         "claims": status.claim_slots,
         "reserve": status.reserve_slots,
@@ -91,7 +106,7 @@ def visible_upgrades(status: PlayerStatus) -> list[str]:
 def shop_embed(status: PlayerStatus) -> discord.Embed:
     next_luck = status.luck_level + 1
     unlocks = [
-        "???" if tier == HIDDEN_TIER else f"**{RARITY_LABEL[tier]}**"
+        "???" if tier in HIDDEN_TIERS else f"**{RARITY_LABEL[tier]}**"
         for tier, level in RARITY_UNLOCK_LEVEL.items()
         if level == next_luck
     ]
@@ -150,7 +165,24 @@ def shop_embed(status: PlayerStatus) -> discord.Embed:
     for upgrade in visible_upgrades(status):
         name, value = fields[upgrade]
         embed.add_field(name=name, value=f"{_progress(status, upgrade)}\n{value}", inline=False)
+    if status.dinos.fossils:
+        embed.add_field(name=f"⛏️ Fouilles — {dinosaurs.FOSSIL_PRICE} {CURRENCY_NAME}", value=_fossil_text(status), inline=False)
     return embed
+
+
+def _fossil_text(status: PlayerStatus) -> str:
+    """The fossil shop's field (Cuirassés 3/3)."""
+    total = dinosaurs.FOSSILS_PER_DINO
+    held = min(status.fossils, total)
+    text = (
+        f"`|{'*' * held}{'-' * (total - held)}|` {status.fossils}/{total} fragments de fossile\n"
+        f"Un fragment par jour. Avec {total} fragments, tu réveilles un dinosaure de la famille de ton choix."
+    )
+    if status.fossils >= total:
+        text += "\n**Choisis sa famille avec les boutons !**"
+    elif not status.fossil_ready:
+        text += f"\nProchain fragment dans {format_wait(seconds_until_special_reset())}."
+    return text
 
 
 def _special_line(status: PlayerStatus) -> str:
@@ -161,6 +193,18 @@ def _special_line(status: PlayerStatus) -> str:
     if status.special_rolls_left < status.special_roll:
         line += f" (recharge dans {format_wait(seconds_until_special_reset())})"
     return line
+
+
+def _dino_lines(status: PlayerStatus) -> str:
+    """/balance's lines on the dinosaurs' daily perks, once unlocked."""
+    lines = ""
+    if status.dinos.refresh:
+        lines += "\nRefresh des rolls (`/refresh`) : " + (
+            "**prêt**" if status.refresh_ready else f"recharge dans {format_wait(seconds_until_special_reset())}"
+        )
+    if status.dinos.fossils:
+        lines += f"\nFragments de fossile : **{status.fossils}/{dinosaurs.FOSSILS_PER_DINO}**"
+    return lines
 
 
 class ShopView(discord.ui.View):
@@ -188,6 +232,59 @@ class ShopView(discord.ui.View):
             button = buttons[upgrade]
             button.disabled = upgrade_maxed(upgrade, _level(self.status, upgrade))
             self.add_item(button)
+        # Cuirassés 3/3: the fossil dig, then one button per family once
+        # there are enough fragments.
+        if self.status.dinos.fossils:
+            dig = discord.ui.Button(emoji="⛏️", label="Fouiller", style=discord.ButtonStyle.primary, row=2)
+            dig.disabled = not self.status.fossil_ready or self.status.fossils >= dinosaurs.FOSSILS_PER_DINO
+            dig.callback = self._dig
+            self.add_item(dig)
+            if self.status.fossils >= dinosaurs.FOSSILS_PER_DINO:
+                for group in dinosaurs.DINO_GROUPS:
+                    button = discord.ui.Button(
+                        emoji=group.badge, label=group.label, style=discord.ButtonStyle.success, row=3
+                    )
+                    button.callback = self._hatcher(group.key)
+                    self.add_item(button)
+
+    async def _dig(self, interaction: discord.Interaction) -> None:
+        async with SessionLocal() as session:
+            bought = await buy_fossil(session, self.guild_id, self.owner_id)
+            await session.commit()
+            self.status = bought or await get_status(session, self.guild_id, self.owner_id)
+        self._sync_buttons()
+        await interaction.response.edit_message(embed=shop_embed(self.status), view=self)
+        if bought is None:
+            if not self.status.fossil_ready:
+                message = "Tu as déjà fouillé aujourd'hui !"
+            else:
+                message = (
+                    f"Pas assez de {CURRENCY_NAME} : un fragment coûte {dinosaurs.FOSSIL_PRICE}, "
+                    f"tu en as {self.status.points}."
+                )
+            await interaction.followup.send(message, ephemeral=True)
+
+    def _hatcher(self, group_key: str):
+        async def callback(interaction: discord.Interaction) -> None:
+            async with SessionLocal() as session:
+                before = await rescued_species(session, self.guild_id, self.owner_id)
+                rescue = await hatch_fossils(session, self.guild_id, self.owner_id, group_key)
+                await session.commit()
+                self.status = await get_status(session, self.guild_id, self.owner_id)
+            self._sync_buttons()
+            await interaction.response.edit_message(embed=shop_embed(self.status), view=self)
+            if rescue is None:
+                await interaction.followup.send("Tu n'as plus assez de fragments.", ephemeral=True)
+                return
+            animal = rescue.animal
+            message = (
+                f"⛏️ {interaction.user.mention} a réveillé **{animal.name}** · "
+                f"{rarity_initials(animal.rarity)} ({format_appeal(rescue.appeal)}) grâce aux fouilles !"
+                + new_dino_perks(before, animal)
+            )
+            await interaction.followup.send(message, allowed_mentions=discord.AllowedMentions.none())
+
+        return callback
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         # With !shop the message is public, so others could click it.
@@ -282,7 +379,8 @@ class Economy(commands.Cog):
             f"**{reserve.pending}** à récolter (avec `/totem` ou `/shop`).\n"
             f"Niveau de chance : **{status.luck_level}** · niveau d'aura : **{status.appeal_level}**\n"
             f"Échanges restants aujourd'hui : **{status.trades_left}**"
-            + _special_line(status),
+            + _special_line(status)
+            + _dino_lines(status),
         )
 
     @commands.hybrid_command(name="shop", description=f"Dépense tes {CURRENCY_WORD} en améliorations.")

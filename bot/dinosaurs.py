@@ -1,0 +1,176 @@
+"""Dinosaurs: the tier above mythic, with bonuses of their own.
+
+Nine dinosaurs in three groups of three, plus the Tyrannosaure, which only
+enters a player's rolls once they own the other nine. Each group gives
+bonuses by how many of its species the player owns (1, 2 or all 3). Like
+collections, nothing is stored: bonuses follow the species currently owned,
+so trading a dinosaur away hands its bonus over too.
+"""
+
+from dataclasses import dataclass
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from .models import Animal, Rescue
+
+# Rarity key of the tier (see RARITY_ODDS in cogs/rolls.py).
+DINO_TIER = "dinosaur"
+
+
+@dataclass(frozen=True)
+class DinoGroup:
+    key: str
+    label: str
+    badge: str
+    # Scientific names, as in animals.json.
+    species: tuple[str, ...]
+    # What owning 1, 2 and 3 of its species gives, as players read it.
+    perks: tuple[str, str, str]
+
+    def includes(self, animal) -> bool:
+        return animal.scientific_name in self.species
+
+
+# Bonuses. Théropodes: rolls.
+THEROPOD_ROLLS = 5        # 1+: extra rolls per window, past the shop's cap
+HUNT_WEIGHT = 10          # 2+: the hunted animal's weight within its tier (/hunt)
+PACK_MIN_RARITY = "rare"  # 3: a full /rc 5 gets a free 6th animal, at least this rare
+# Sauropodes: totems.
+SAUROPOD_INCOME_PCT = 15  # 1+: added to the collection bonus
+SAUROPOD_SLOTS = 1        # 2+: extra totem slots, past the shop's cap
+HERD_PCT = 1              # 3: every non-totem copy earns this % of its totem income
+# Cuirassés: their own perks, not shop upgrades.
+DUPLICATE_HOURS = 10      # 1+: rescuing a species you own pays its totem income for this long
+FOSSIL_PRICE = 50_000     # 3: one fossil fragment in the shop, once a day
+FOSSILS_PER_DINO = 10     # fragments that make a dinosaur of the chosen group
+
+DINO_GROUPS = (
+    DinoGroup(
+        "theropods", "Théropodes", "🦖",
+        ("Velociraptor mongoliensis", "Spinosaurus aegyptiacus", "Allosaurus fragilis"),
+        (
+            f"+{THEROPOD_ROLLS} rolls par heure",
+            f"`/hunt` : l'animal chassé sort ×{HUNT_WEIGHT} plus souvent dans sa rareté",
+            "Chasse en meute : un `/rc 5` complet tire un 6ᵉ animal gratuit, rare ou mieux",
+        ),
+    ),
+    DinoGroup(
+        "sauropods", "Sauropodes", "🦕",
+        ("Diplodocus hallorum", "Brachiosaurus altithorax", "Argentinosaurus huinculensis"),
+        (
+            f"+{SAUROPOD_INCOME_PCT} % de revenu des totems",
+            f"+{SAUROPOD_SLOTS} place de totem",
+            f"Le troupeau : chaque animal de ta réserve qui n'est pas totem rapporte {HERD_PCT} % de son revenu de totem",
+        ),
+    ),
+    DinoGroup(
+        "armored", "Cuirassés", "🛡️",
+        ("Triceratops horridus", "Stegosaurus stenops", "Ankylosaurus magniventris"),
+        (
+            f"Sauver un animal que tu as déjà rapporte {DUPLICATE_HOURS} h de son revenu de totem",
+            "`/refresh` : recharge tes rolls une fois par jour",
+            f"Fouilles au `/shop` : {FOSSILS_PER_DINO} fragments de fossile font un dinosaure",
+        ),
+    ),
+)
+TREX = "Tyrannosaurus rex"
+TREX_BADGE = "👑"
+
+
+def group_of(animal) -> DinoGroup | None:
+    return next((g for g in DINO_GROUPS if g.includes(animal)), None)
+
+
+def is_trex(animal) -> bool:
+    return animal.scientific_name == TREX
+
+
+def badge_of(animal) -> str | None:
+    if is_trex(animal):
+        return TREX_BADGE
+    group = group_of(animal)
+    return group.badge if group else None
+
+
+@dataclass(frozen=True)
+class DinoBonus:
+    """What a player's dinosaurs give them, from the species they own."""
+
+    theropods: int = 0
+    sauropods: int = 0
+    armored: int = 0
+    trex: bool = False
+
+    def count(self, group: DinoGroup) -> int:
+        return getattr(self, group.key)
+
+    @property
+    def all_nine(self) -> bool:
+        return all(self.count(g) == len(g.species) for g in DINO_GROUPS)
+
+    @property
+    def extra_rolls(self) -> int:
+        return THEROPOD_ROLLS if self.theropods >= 1 else 0
+
+    @property
+    def hunt(self) -> bool:
+        return self.theropods >= 2
+
+    @property
+    def pack(self) -> bool:
+        return self.theropods >= 3
+
+    @property
+    def income_pct(self) -> int:
+        return SAUROPOD_INCOME_PCT if self.sauropods >= 1 else 0
+
+    @property
+    def extra_slots(self) -> int:
+        return SAUROPOD_SLOTS if self.sauropods >= 2 else 0
+
+    @property
+    def herd_pct(self) -> int:
+        return HERD_PCT if self.sauropods >= 3 else 0
+
+    @property
+    def duplicate_reward(self) -> bool:
+        return self.armored >= 1
+
+    @property
+    def refresh(self) -> bool:
+        return self.armored >= 2
+
+    @property
+    def fossils(self) -> bool:
+        return self.armored >= 3
+
+
+NO_DINOS = DinoBonus()
+
+
+def dino_bonus(species) -> DinoBonus:
+    """From a player's distinct species (anything with scientific_name)."""
+    names = {a.scientific_name for a in species}
+    counts = {g.key: sum(s in names for s in g.species) for g in DINO_GROUPS}
+    return DinoBonus(**counts, trex=TREX in names)
+
+
+async def owned_dino_bonus(session: AsyncSession, guild_id: int, user_id: int) -> DinoBonus:
+    """dino_bonus with a light query: only the player's dinosaurs."""
+    names = (
+        await session.execute(
+            select(Animal.scientific_name)
+            .join(Rescue, Rescue.animal_id == Animal.id)
+            .where(Rescue.guild_id == guild_id, Rescue.user_id == user_id, Animal.rarity == DINO_TIER)
+            .distinct()
+        )
+    ).scalars()
+    names = set(names)
+    counts = {g.key: sum(s in names for s in g.species) for g in DINO_GROUPS}
+    return DinoBonus(**counts, trex=TREX in names)
+
+
+def rollable(pool: list, bonus: DinoBonus) -> list:
+    """The pool without the Tyrannosaure until the player owns the nine."""
+    return pool if bonus.all_nine else [a for a in pool if not is_trex(a)]

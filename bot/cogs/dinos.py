@@ -1,0 +1,142 @@
+"""/dinos, /hunt and /refresh: the dinosaurs and the perks they unlock
+(bot/dinosaurs.py). The fossil shop lives in /shop (cogs/economy.py)."""
+
+import discord
+from discord import app_commands
+from discord.ext import commands
+from sqlalchemy import select
+
+from .. import dinosaurs
+from ..db import SessionLocal
+from ..economy import get_status, refresh_rolls, seconds_until_special_reset, set_hunt
+from ..models import Animal
+from ..species_collections import rescued_species
+from .rolls import MENU_COLOR, RARITY_LABEL, RARITY_UNLOCK_LEVEL, _fold, format_wait
+
+
+def dinos_embed(species: list[Animal], pool: list[Animal], member: discord.abc.User) -> discord.Embed:
+    """Each group with the member's dinosaurs and the perks they've unlocked."""
+    owned = {a.scientific_name for a in species}
+    names = {a.scientific_name: a.name for a in pool}
+    bonus = dinosaurs.dino_bonus(species)
+    embed = discord.Embed(
+        title=f"Dinosaures de {member.display_name}",
+        description=(
+            f"Les dinosaures sont plus rares que les mythiques : ils apparaissent dans les rolls à partir du "
+            f"niveau {RARITY_UNLOCK_LEVEL[dinosaurs.DINO_TIER]} de chance. Chaque famille donne un bonus "
+            "selon le nombre de ses espèces que tu possèdes."
+        ),
+        color=MENU_COLOR,
+    )
+    for group in dinosaurs.DINO_GROUPS:
+        count = bonus.count(group)
+        species_line = " · ".join(
+            f"✅ {names.get(s, s)}" if s in owned else f"▫️ {names.get(s, s)}" for s in group.species
+        )
+        perks = "\n".join(
+            f"{'✅' if count > i else '🔒'} **{i + 1}/{len(group.species)}** : {perk}"
+            for i, perk in enumerate(group.perks)
+        )
+        embed.add_field(
+            name=f"{group.badge} {group.label} · {count}/{len(group.species)}",
+            value=f"{species_line}\n{perks}",
+            inline=False,
+        )
+    if bonus.trex:
+        trex = f"{dinosaurs.TREX_BADGE} Le **{names.get(dinosaurs.TREX, 'Tyrannosaure')}** est dans ta réserve !"
+    elif bonus.all_nine:
+        trex = "Les neuf sont réunis : le roi des dinosaures peut maintenant apparaître dans tes rolls…"
+    else:
+        trex = "Réunis les neuf dinosaures pour que le dixième puisse apparaître…"
+    embed.add_field(name=f"{dinosaurs.TREX_BADGE} Le dixième", value=trex, inline=False)
+    return embed
+
+
+class Dinos(commands.Cog):
+    def __init__(self, bot: commands.Bot):
+        self.bot = bot
+
+    @commands.hybrid_command(name="dinos", description="Tes dinosaures et les bonus qu'ils te donnent.")
+    @app_commands.describe(member="Le joueur dont voir les dinosaures (toi par défaut)")
+    async def dinos(self, ctx: commands.Context, member: discord.Member | None = None):
+        if ctx.guild is None:
+            await ctx.send("Utilise cette commande dans un serveur.")
+            return
+        await ctx.defer()
+        target = member or ctx.author
+        async with SessionLocal() as session:
+            species = await rescued_species(session, ctx.guild.id, target.id)
+            pool = list(
+                (await session.execute(select(Animal).where(Animal.rarity == dinosaurs.DINO_TIER))).scalars()
+            )
+        await ctx.send(embed=dinos_embed(species, pool, target))
+
+    @commands.hybrid_command(name="hunt", description="Choisis l'animal que tu chasses (2 Théropodes).")
+    @app_commands.describe(animal="L'animal à chasser (vide : voir ta proie actuelle)")
+    async def hunt(self, ctx: commands.Context, *, animal: str | None = None):
+        if ctx.guild is None:
+            await ctx.send("Utilise cette commande dans un serveur.")
+            return
+        await ctx.defer()
+        async with SessionLocal() as session:
+            status = await get_status(session, ctx.guild.id, ctx.author.id)
+            if not status.dinos.hunt:
+                await ctx.send(
+                    "La chasse se débloque avec **2 Théropodes** 🦖 (voir `/dinos`). "
+                    f"L'animal chassé sort alors ×{dinosaurs.HUNT_WEIGHT} plus souvent dans sa rareté."
+                )
+                return
+            pool = list((await session.execute(select(Animal))).scalars())
+            if animal is None:
+                current = next((a for a in pool if a.id == status.hunt_animal_id), None)
+                if current is None:
+                    await ctx.send("Tu ne chasses rien pour l'instant. Choisis une proie avec `/hunt <animal>`.")
+                else:
+                    await ctx.send(
+                        f"🎯 Tu chasses **{current.name}** ({RARITY_LABEL[current.rarity]}) : il sort "
+                        f"×{dinosaurs.HUNT_WEIGHT} plus souvent quand tu tires un animal de sa rareté."
+                    )
+                return
+            needle = _fold(animal)
+            found = next((a for a in pool if _fold(a.name) == needle), None)
+            if found is None:
+                await ctx.send(f"Aucun animal ne s'appelle « {animal} ».")
+                return
+            await set_hunt(session, ctx.guild.id, ctx.author.id, found.id)
+            await session.commit()
+        await ctx.send(
+            f"🎯 Tu chasses maintenant **{found.name}** ({RARITY_LABEL[found.rarity]}) : il sortira "
+            f"×{dinosaurs.HUNT_WEIGHT} plus souvent quand tu tires un animal de sa rareté, jusqu'à ce que tu changes de proie."
+        )
+
+    @hunt.autocomplete("animal")
+    async def hunt_autocomplete(self, interaction: discord.Interaction, current: str):
+        async with SessionLocal() as session:
+            names = (await session.execute(select(Animal.name).order_by(Animal.name))).scalars().all()
+        needle = _fold(current)
+        return [app_commands.Choice(name=n, value=n) for n in names if needle in _fold(n)][:25]
+
+    @commands.hybrid_command(name="refresh", description="Recharge tes rolls, une fois par jour (2 Cuirassés).")
+    async def refresh(self, ctx: commands.Context):
+        if ctx.guild is None:
+            await ctx.send("Utilise cette commande dans un serveur.")
+            return
+        await ctx.defer()
+        async with SessionLocal() as session:
+            status = await refresh_rolls(session, ctx.guild.id, ctx.author.id)
+            await session.commit()
+            if status is None:
+                current = await get_status(session, ctx.guild.id, ctx.author.id)
+        if status is not None:
+            await ctx.send(f"🛡️ Tes rolls sont rechargés : **{status.rolls_left}/{status.max_rolls}** !")
+        elif not current.dinos.refresh:
+            await ctx.send("Le refresh des rolls se débloque avec **2 Cuirassés** 🛡️ (voir `/dinos`).")
+        else:
+            await ctx.send(
+                f"Tu as déjà rechargé tes rolls aujourd'hui ! Le refresh revient dans "
+                f"{format_wait(seconds_until_special_reset())}."
+            )
+
+
+async def setup(bot: commands.Bot):
+    await bot.add_cog(Dinos(bot))
