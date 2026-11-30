@@ -3,7 +3,10 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from .config import DATABASE_URL
 from .economy import roll_appeal
-from .models import Base, Rescue
+from .models import Base, PlayerState, Rescue
+
+# What the multi-roll cost when it was a shop unlock (refunded, it's free now).
+MULTI_ROLL_REFUND = 50000
 
 engine = create_async_engine(DATABASE_URL)
 SessionLocal = async_sessionmaker(engine, expire_on_commit=False)
@@ -55,9 +58,20 @@ def _roll_missing_appeal(conn) -> None:
         conn.execute(update(Rescue).where(Rescue.id == rescue_id).values(appeal=roll_appeal()))
 
 
+def _refund_multi_roll(conn) -> None:
+    # The multi-roll was bought in the shop before it became free: give the
+    # berries back. Resetting the flag in the same UPDATE makes it run once.
+    conn.execute(
+        update(PlayerState)
+        .where(PlayerState.multi_roll > 0)
+        .values(points=PlayerState.points + MULTI_ROLL_REFUND * PlayerState.multi_roll, multi_roll=0)
+    )
+
+
 async def init_db() -> None:
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
         await conn.run_sync(_drop_removed_unique_constraints)
         await conn.run_sync(_add_missing_columns)
         await conn.run_sync(_roll_missing_appeal)
+        await conn.run_sync(_refund_multi_roll)
