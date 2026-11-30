@@ -19,7 +19,7 @@
   --r-epic: #8e44c9;
   --r-legendary: #c99a06;
   --r-mythic: #b3261e;
-  --r-dinosaur: #a0522d;
+  --r-dinosaur: #d97706;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -43,7 +43,7 @@
     --r-epic: #b57be6;
     --r-legendary: #e6bd3c;
     --r-mythic: #ef6b62;
-    --r-dinosaur: #d2875a;
+    --r-dinosaur: #f59e0b;
   }
 }
 

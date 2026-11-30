@@ -56,8 +56,8 @@ def _pages() -> list[discord.Embed]:
             "2) Les rolls",
             f"`/rescue` (ou `/rc`) tire un animal au hasard. Tu as **{BASE_ROLLS} rolls**, rechargés "
             f"{_every(ROLL_RESET_SECONDS)}, au même moment pour tout le monde.\n"
-            f"`/rc {MAX_MULTI_ROLLS}` en fait jusqu'à {MAX_MULTI_ROLLS} d'un coup : tu vois la liste, et chaque "
-            "bouton numéroté affiche l'animal avec son bouton pour le sauver.\n\n"
+            f"`/rc {MAX_MULTI_ROLLS}` en fait jusqu'à {MAX_MULTI_ROLLS} d'un coup, affichés les uns après les "
+            "autres, chacun avec son bouton pour le sauver.\n\n"
             "La rareté suit le **statut de conservation UICN** de l'espèce : plus elle est menacée dans la nature, "
             f"plus elle est rare. Chaque roll te rapporte des {CURRENCY_NAME}, même si tu ne sauves pas l'animal :\n"
             f"{rarities}\n \n"
