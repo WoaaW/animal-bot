@@ -4,7 +4,6 @@ from discord.ext import commands
 from .. import dinosaurs
 from ..db import SessionLocal
 from ..economy import (
-    BASE_ROLLS,
     CLAIM_REGEN_SECONDS,
     CURRENCY_NAME,
     CURRENCY_WORD,

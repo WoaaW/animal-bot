@@ -131,6 +131,11 @@ class Dinos(commands.Cog):
             await ctx.send(f"🛡️ Tes rolls sont rechargés : **{status.rolls_left}/{status.max_rolls}** !")
         elif not current.dinos.refresh:
             await ctx.send("Le refresh des rolls se débloque avec **2 Cuirassés** 🛡️ (voir `/dinos`).")
+        elif current.refresh_ready:
+            await ctx.send(
+                f"Tes rolls sont déjà pleins (**{current.rolls_left}/{current.max_rolls}**) : "
+                "garde ton refresh pour quand tu les auras utilisés !"
+            )
         else:
             await ctx.send(
                 f"Tu as déjà rechargé tes rolls aujourd'hui ! Le refresh revient dans "

@@ -612,9 +612,13 @@ async def refresh_rolls(session: AsyncSession, guild_id: int, user_id: int) -> P
         return None
     today = _current_special_period()
     await _ensure_player(session, guild_id, user_id)
+    # Only when some of this window's rolls are used: a refresh on full rolls
+    # would waste the day's one.
     return await _update_player(
         session, guild_id, user_id,
         PlayerState.refresh_period != today,
+        PlayerState.rolls_period == _current_period(),
+        PlayerState.rolls_used > 0,
         rolls_used=0,
         rolls_period=_current_period(),
         refresh_period=today,
