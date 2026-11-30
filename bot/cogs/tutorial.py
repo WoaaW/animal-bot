@@ -124,6 +124,7 @@ def _pages() -> list[discord.Embed]:
             "8) Pour aller plus loin",
             "· `/animals` : tous les animaux du jeu, filtrables par rareté, collection, milestone ou joueur qui les a sauvés. "
             "Le bouton **Fiches** les montre un par un, avec photo.\n"
+            "· `/doubles` : tes espèces en plusieurs exemplaires, à échanger ou à garder pour l'aura.\n"
             "· `/missing` : les animaux qu'il te manque, dans une rareté, une collection ou un milestone, "
             "avec qui les possède pour proposer un échange.\n"
             "· `/info <animal>` : la fiche complète d'un animal.\n"

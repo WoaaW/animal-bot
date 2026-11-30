@@ -673,9 +673,11 @@ def _parse_animals_filter(text: str) -> tuple[str | None, str | None]:
     return None, text or None
 
 
-def reserve_pages(rows: list[tuple[Animal, Rescue]], member: discord.abc.User) -> list[discord.Embed]:
+def reserve_pages(
+    rows: list[tuple[Animal, Rescue]], member: discord.abc.User, title: str | None = None
+) -> list[discord.Embed]:
     """/reserve's pages for `member`'s rescues (sorted by rescue date).
-    Shared with /profile's "Réserve" tab."""
+    Shared with /profile's "Réserve" tab and /doubles (with its own title)."""
     # One section per rarity, rarest first; in each, one line per species,
     # best appeal first (then by first rescue: rows come sorted by date
     # and the sorts are stable). Each line has its first rescue date, each
@@ -707,7 +709,8 @@ def reserve_pages(rows: list[tuple[Animal, Rescue]], member: discord.abc.User) -
         (f"__**{RARITY_LABEL[tier].capitalize()}**__ ({len(lines)})", lines)
         for tier, lines in sections.items()
     ]
-    pages = paginate_sections(f"Réserve de {member.display_name} ({total})", headers, discord.Color.green())
+    title = title or f"Réserve de {member.display_name} ({total})"
+    pages = paginate_sections(title, headers, discord.Color.green())
     for page in pages:
         # display_avatar: the server avatar, else the account's, else
         # Discord's default one, so it's never missing.
@@ -982,6 +985,38 @@ class Rolls(commands.Cog):
 
         pages = reserve_pages(rows, target)
         await send_pages(ctx, pages)
+
+    @commands.hybrid_command(name="doubles", description="Affiche tes doublons (ou ceux d'un joueur) : les espèces en plusieurs exemplaires.")
+    @app_commands.describe(member="Le joueur dont voir les doublons (toi par défaut)")
+    async def doubles(self, ctx: commands.Context, member: discord.Member | None = None):
+        if ctx.guild is None:
+            await ctx.send("Utilise cette commande dans un serveur.")
+            return
+        target = member or ctx.author
+        await ctx.defer()
+
+        async with SessionLocal() as session:
+            rows = (
+                await session.execute(
+                    select(Animal, Rescue)
+                    .join(Rescue, Rescue.animal_id == Animal.id)
+                    .where(Rescue.guild_id == ctx.guild.id, Rescue.user_id == target.id)
+                    .order_by(Rescue.rescued_at)
+                )
+            ).all()
+        counts: dict[int, int] = {}
+        for animal, _ in rows:
+            counts[animal.id] = counts.get(animal.id, 0) + 1
+        rows = [(a, r) for a, r in rows if counts[a.id] > 1]
+
+        if not rows:
+            who = "Tu n'as" if target == ctx.author else f"{target.mention} n'a"
+            await ctx.send(f"{who} aucun doublon pour l'instant.", allowed_mentions=discord.AllowedMentions.none())
+            return
+        species = len({a.id for a, _ in rows})
+        spare = len(rows) - species
+        title = f"Doublons de {target.display_name} ({species} espèces, {spare} en trop)"
+        await send_pages(ctx, reserve_pages(rows, target, title))
 
     @commands.hybrid_command(name="animals", description="Liste tous les animaux, des plus communs aux plus rares.")
     @app_commands.describe(
