@@ -899,11 +899,12 @@ class Rolls(commands.Cog):
             counters = f"-# +{total} {CURRENCY_NAME} · {status.rolls_left}/{status.max_rolls} rolls restants"
             if status.bonus_rolls:
                 counters += f" (+{status.bonus_rolls} bonus)"
-        counters += f" · {status.claims}/{status.max_claims} claims"
-        if status.bonus_claims:
-            counters += f" (+{status.bonus_claims} bonus)"
+        def claims_text(status) -> str:
+            text = f"{status.claims}/{status.max_claims} claims"
+            return text + (f" (+{status.bonus_claims} bonus)" if status.bonus_claims else "")
 
         if len(rolled) == 1:
+            counters += f" · {claims_text(status)}"
             roll = rolled[0]
             view = RescueView(roll.animal, ctx.guild.id, roll.appeal, ctx.author.id)
             lines, pinged = _wish_lines(roll, ctx.author.id, view.protected_until)
@@ -918,11 +919,18 @@ class Rolls(commands.Cog):
         if len(rolled) < count:
             counters += f" · plus assez de rolls : {len(rolled)} sur {count}"
         # One compact card per animal, one after the other, each with its own
-        # rescue button and wish pings; the counters go under the last one.
+        # rescue button and wish pings, whose roll it is and the roller's
+        # claims (read again for each card: they may rescue while the next
+        # ones are being posted); the counters go under the last one.
         for index, roll in enumerate(rolled, 1):
             view = RescueView(roll.animal, ctx.guild.id, roll.appeal, ctx.author.id)
             lines, pinged = _wish_lines(roll, ctx.author.id, view.protected_until)
-            lines.append(f"-# Roll {index}/{len(rolled)}" + (" · 🐺 chasse en meute" if roll.pack else ""))
+            async with SessionLocal() as session:
+                claims = claims_text(await get_status(session, ctx.guild.id, ctx.author.id))
+            lines.append(
+                f"-# Roll {index}/{len(rolled)} de {ctx.author.mention} · {claims}"
+                + (" · 🐺 chasse en meute" if roll.pack else "")
+            )
             if index == len(rolled):
                 lines.append(counters)
             view.message = await ctx.send(
