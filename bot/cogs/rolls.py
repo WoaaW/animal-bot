@@ -438,6 +438,9 @@ class RolledAnimal:
     wishers: list[int] = field(default_factory=list)
     collection_wishers: dict[int, list[str]] = field(default_factory=dict)
     pack: bool = False  # the Théropodes' free 6th animal
+    # The roller's rolls left right after this one (regular, then bonus).
+    rolls_left: int = 0
+    bonus_rolls: int = 0
 
 
 def roll_embed(roll: RolledAnimal, species: list[Animal], *, compact: bool = False) -> discord.Embed:
@@ -835,11 +838,13 @@ class Rolls(commands.Cog):
                 # Locked tiers stay locked in a special roll too; the luck
                 # odds apply among the milestone's tiers.
                 rolled.append(draw(rarity_odds(status.luck_level)))
+                rolled[-1].rolls_left, rolled[-1].bonus_rolls = status.rolls_left, status.bonus_rolls
             # Théropodes 3/3: a full multi-roll brings a free 6th animal, rare or better.
             if dinos.pack and special is None and count == MAX_MULTI_ROLLS and len(rolled) == count:
                 floor = list(RARITY_ODDS).index(dinosaurs.PACK_MIN_RARITY)
                 odds = {t: p for t, p in rarity_odds(status.luck_level).items() if list(RARITY_ODDS).index(t) >= floor}
                 rolled.append(draw(odds, pack=True))
+                rolled[-1].rolls_left, rolled[-1].bonus_rolls = status.rolls_left, status.bonus_rolls
             for roll in rolled:
                 await add_points(session, ctx.guild.id, ctx.author.id, roll.points)
             await session.commit()
@@ -916,23 +921,24 @@ class Rolls(commands.Cog):
             )
             return
 
-        if len(rolled) < count:
-            counters += f" · plus assez de rolls : {len(rolled)} sur {count}"
         # One compact card per animal, one after the other, each with its own
-        # rescue button and wish pings, whose roll it is and the roller's
-        # claims (read again for each card: they may rescue while the next
-        # ones are being posted); the counters go under the last one.
+        # rescue button and wish pings, whose roll it is, its berries, the
+        # rolls left after it and the roller's claims (read again for each
+        # card: they may rescue while the next ones are being posted).
         for index, roll in enumerate(rolled, 1):
             view = RescueView(roll.animal, ctx.guild.id, roll.appeal, ctx.author.id)
             lines, pinged = _wish_lines(roll, ctx.author.id, view.protected_until)
             async with SessionLocal() as session:
                 claims = claims_text(await get_status(session, ctx.guild.id, ctx.author.id))
-            lines.append(
-                f"-# Roll {index}/{len(rolled)} de {ctx.author.mention} · {claims}"
-                + (" · 🐺 chasse en meute" if roll.pack else "")
-            )
-            if index == len(rolled):
-                lines.append(counters)
+            rolls = f"{roll.rolls_left}/{status.max_rolls} rolls restants"
+            if roll.bonus_rolls:
+                rolls += f" (+{roll.bonus_rolls} bonus)"
+            line = f"-# Roll de {ctx.author.mention} · +{roll.points} {CURRENCY_NAME} · {rolls} · {claims}"
+            if roll.pack:
+                line += " · 🐺 chasse en meute (gratuit)"
+            if index == len(rolled) and len(rolled) < count:
+                line += f" · plus assez de rolls : {len(rolled)} sur {count}"
+            lines.append(line)
             view.message = await ctx.send(
                 "\n".join(lines),
                 embed=roll_embed(roll, species, compact=True),
