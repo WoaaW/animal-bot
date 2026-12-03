@@ -73,6 +73,7 @@ async def main():
         await bot.load_extension("bot.cogs.wishes")
         await bot.load_extension("bot.cogs.trades")
         await bot.load_extension("bot.cogs.tutorial")
+        await bot.load_extension("bot.cogs.settings")
         await bot.load_extension("bot.cogs.image_review")  # temporary: /newimages
         await bot.load_extension("bot.cogs.chat")  # answers when mentioned (Ollama)
         await bot.load_extension("bot.cogs.help")

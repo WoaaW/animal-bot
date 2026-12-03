@@ -3,6 +3,17 @@
 // interpreted (app.js escapes the rest).
 const PATCH_NOTES = [
   {
+    date: "2026-12-03",
+    title: "Tes réglages ⚙️",
+    items: [
+      "Nouvelle commande `/settings` pour régler le bot à ta façon, sur chaque serveur.",
+      "Wishes et collection souhaitée : être **mentionné**, recevoir un **message privé** avec le lien du roll, ou ne pas être prévenu du tout. Les deux se règlent séparément.",
+      "Rolls par défaut : choisis combien de rolls fait `/rc` sans nombre (de 1 à 5). `/rc 2` reste possible à tout moment.",
+      "Affichage des multi-rolls : fiches courtes (comme maintenant), fiches complètes avec la description, ou le **tableau** avec un bouton par animal.",
+      "Cadeaux reçus : te demander (comme avant), les **accepter automatiquement**, ou les refuser.",
+    ],
+  },
+  {
     date: "2026-11-30",
     title: "Les dinosaures 🦖",
     items: [

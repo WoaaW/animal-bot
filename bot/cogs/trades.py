@@ -13,6 +13,7 @@ from ..economy import (
     seconds_until_trade_reset,
 )
 from ..models import Animal, Rescue
+from ..settings import get_settings
 from .totems import _choices, _income, _label, _rescues
 from .rolls import _fold, format_wait
 
@@ -199,9 +200,19 @@ class Trades(commands.Cog):
             return
         await ctx.defer()
 
+        # A gift: the member receives without giving. Their /settings may
+        # refuse it, or accept it at once.
+        is_gift = not offer.wants()
         async with SessionLocal() as session:
             author_status = await get_status(session, ctx.guild.id, ctx.author.id)
             member_status = await get_status(session, ctx.guild.id, member.id)
+            gifts = (await get_settings(session, ctx.guild.id, member.id))["gifts"] if is_gift else "ask"
+        if gifts == "refuse":
+            await ctx.send(
+                f"{member.mention} n'accepte pas les cadeaux (réglable dans `/settings`).",
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
+            return
         if author_status.trades_left <= 0 or member_status.trades_left <= 0:
             who = "Tu as" if author_status.trades_left <= 0 else f"{member.mention} a"
             await ctx.send(
@@ -244,6 +255,28 @@ class Trades(commands.Cog):
                     return
                 wanted.append(row)
 
+        give_side = TradeSide(ctx.author.id, tuple(r.id for r, _ in given))
+        want_side = TradeSide(member.id, tuple(r.id for r, _ in wanted))
+        if gifts == "accept":
+            # Done right away, like an offer accepted at once.
+            view = TradeView(ctx.guild.id, ctx.author, member, give_side, want_side)
+            async with SessionLocal() as session:
+                result = await execute_trade(session, ctx.guild.id, give_side, want_side)
+                if result.failure is None:
+                    await session.commit()
+            if result.failure is not None:
+                await ctx.send(
+                    view._failure_text(result).replace(" L'offre reste ouverte.", ""),
+                    allowed_mentions=discord.AllowedMentions.none(),
+                )
+                return
+            await ctx.send(
+                f"🎁 {ctx.author.mention} offre {_describe(given).replace(chr(10), ', ')} à {member.mention}, "
+                "qui accepte les cadeaux automatiquement.\n" + view._announcement(result),
+                allowed_mentions=discord.AllowedMentions(users=[member]),
+            )
+            return
+
         embed = discord.Embed(title="Offre d'échange", color=discord.Color.teal())
         embed.add_field(name=f"{ctx.author.display_name} donne", value=_describe(given))
         embed.add_field(name=f"{member.display_name} donne", value=_describe(wanted))
@@ -252,8 +285,8 @@ class Trades(commands.Cog):
             ctx.guild.id,
             ctx.author,
             member,
-            TradeSide(ctx.author.id, tuple(r.id for r, _ in given)),
-            TradeSide(member.id, tuple(r.id for r, _ in wanted)),
+            give_side,
+            want_side,
         )
         view.message = await ctx.send(
             member.mention,

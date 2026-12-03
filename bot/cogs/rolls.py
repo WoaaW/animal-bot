@@ -1,3 +1,4 @@
+import asyncio
 import random
 import re
 import time
@@ -33,6 +34,7 @@ from ..economy import (
     seconds_until_special_reset,
 )
 from ..models import Animal, CollectionWish, Rescue, Roll, Wish
+from ..settings import get_settings, settings_of
 
 # Base weight of each tier, in % of the full table. A roll picks the tier
 # first, then an animal uniformly within it, so the odds don't depend on how
@@ -311,14 +313,15 @@ class RescueView(discord.ui.View):
     someone's reserve (or the clicker's own), but only once per roll, and
     only by the roller during the first ROLL_PROTECTION_SECONDS."""
 
-    def __init__(self, animal: Animal, guild_id: int, appeal: int, roller_id: int):
+    def __init__(self, animal: Animal, guild_id: int, appeal: int, roller_id: int, *, protected: bool = True):
         super().__init__(timeout=ROLL_TIMEOUT_SECONDS)
         self.animal = animal
         self.guild_id = guild_id
         self.appeal = appeal
         self.roller_id = roller_id
-        # Until then, only the roller can rescue.
-        self.protected_until = int(time.time()) + ROLL_PROTECTION_SECONDS
+        # Until then, only the roller can rescue. A card opened from a
+        # multi-roll table by someone else comes after the table's own window.
+        self.protected_until = int(time.time()) + (ROLL_PROTECTION_SECONDS if protected else 0)
         self.message: discord.Message | None = None
         self.rescued = False
 
@@ -471,13 +474,36 @@ def roll_embed(roll: RolledAnimal, species: list[Animal], *, compact: bool = Fal
     return embed
 
 
-def _wish_lines(roll: RolledAnimal, roller_id: int, protected_until: int) -> tuple[list[str], list[int]]:
-    """The lines above a roll about wishes, and the players to ping. Players
-    who wished for this animal (/wish add), or for a collection it's missing
-    from (/wish add Collection : …), get pinged, except the roller, who's
-    already looking at it. A player on both lists is pinged once."""
+@dataclass
+class WishNotices:
+    """Who a roll notifies, per their /settings: pinged in the channel, or
+    sent a private message ("wish" or "collection", for its wording)."""
+
+    lines: list[str]
+    pinged: list[int]
+    dms: dict[int, str]
+
+
+def _wish_lines(
+    roll: RolledAnimal, roller_id: int, protected_until: int, prefs: dict[int, dict] | None = None
+) -> WishNotices:
+    """The lines above a roll about wishes, and who to notify. Players who
+    wished for this animal (/wish add), or for a collection it's missing from
+    (/wish add Collection : …), are named, except the roller, who's already
+    looking at it, and notified the way their settings say (`prefs`, from
+    settings_of; pinged when missing). A player on both lists is notified once,
+    as a wisher of the animal."""
     others = [u for u in roll.wishers if u != roller_id]
     collectors = [u for u in roll.collection_wishers if u != roller_id and u not in roll.wishers]
+    prefs = prefs or {}
+    pinged, dms = [], {}
+    for users, key, kind in ((others, "wish_notify", "wish"), (collectors, "collection_notify", "collection")):
+        for u in users:
+            mode = prefs.get(u, {}).get(key, "ping")
+            if mode == "ping":
+                pinged.append(u)
+            elif mode == "dm":
+                dms[u] = kind
     lines = []
     if others:
         lines.append(f"⭐ {roll.animal.name} souhaité par {' '.join(f'<@{u}>' for u in others)}")
@@ -492,7 +518,106 @@ def _wish_lines(roll: RolledAnimal, roller_id: int, protected_until: int) -> tup
         lines.insert(0, f"{roll.animal.name} : nouveau pour ta collection {', '.join(roll.collection_wishers[roller_id])} !")
     if roller_id in roll.wishers:
         lines.insert(0, f"⭐ {roll.animal.name} est dans ta wishlist !")
-    return lines, [*others, *collectors]
+    return WishNotices(lines, pinged, dms)
+
+
+def _mentions(users: list[int]) -> discord.AllowedMentions:
+    return discord.AllowedMentions(users=[discord.Object(u) for u in users])
+
+
+def multi_roll_embed(rolled: list[RolledAnimal], roller: discord.abc.User) -> discord.Embed:
+    """A multi-roll as a table (the "table" display of /settings), numbered
+    like MultiRollView's buttons."""
+    lines = []
+    for index, roll in enumerate(rolled, 1):
+        badge = animal_badge(roll.animal)
+        badge = f"{badge} " if badge else ""
+        line = (
+            f"**{index}.** {badge}**{roll.animal.name}** · {rarity_initials(roll.animal.rarity)}"
+            f" · {format_appeal(roll.appeal)} · +{roll.points} {CURRENCY_NAME}"
+        )
+        line += f" · déjà ×{len(roll.owned)}" if roll.owned else " · 🆕"
+        if roller.id in roll.wishers:
+            line += " · ⭐"
+        if roll.pack:
+            line += " · 🐺 chasse en meute"
+        lines.append(line)
+    rarest = max(rolled, key=lambda r: list(RARITY_ODDS).index(r.animal.rarity)).animal.rarity
+    embed = discord.Embed(
+        title=f"{len(rolled)} animaux de {roller.display_name}",
+        description="\n".join(lines),
+        color=RARITY_COLOR[rarest],
+    )
+    embed.set_footer(text="Clique sur un numéro pour voir l'animal et le sauver.")
+    return embed
+
+
+class MultiRollView(discord.ui.View):
+    """Numbered buttons under a multi-roll table: each posts that animal's
+    roll card (photo, details, Sauver button), once. During the first
+    ROLL_PROTECTION_SECONDS only the roller can open them, like a rescue."""
+
+    def __init__(self, rolled: list[RolledAnimal], species: list[Animal], guild_id: int, roller: discord.abc.User):
+        super().__init__(timeout=ROLL_TIMEOUT_SECONDS)
+        self.rolled = rolled
+        self.species = species
+        self.guild_id = guild_id
+        self.roller = roller
+        self.protected_until = int(time.time()) + ROLL_PROTECTION_SECONDS
+        self.message: discord.Message | None = None
+        for index, roll in enumerate(rolled):
+            button = discord.ui.Button(
+                label=f"{index + 1}. {roll.animal.name}"[:80],
+                style=discord.ButtonStyle.primary,
+                row=index // 5,
+            )
+            button.callback = self._opener(index, button)
+            self.add_item(button)
+
+    def _opener(self, index: int, button: discord.ui.Button):
+        async def callback(interaction: discord.Interaction):
+            is_roller = interaction.user.id == self.roller.id
+            if not is_roller and time.time() < self.protected_until:
+                await interaction.response.send_message(
+                    f"Ces animaux sont réservés à {self.roller.mention} pour l'instant. "
+                    f"Tu pourras les voir <t:{self.protected_until}:R>.",
+                    ephemeral=True,
+                )
+                return
+            # Disabled before any await: one card per animal, so one rescue.
+            if button.disabled:
+                await interaction.response.send_message("Cet animal est déjà affiché !", ephemeral=True)
+                return
+            button.disabled = True
+            button.style = discord.ButtonStyle.secondary
+            roll = self.rolled[index]
+            view = RescueView(roll.animal, self.guild_id, roll.appeal, self.roller.id, protected=is_roller)
+            # Wishers were notified with the table: name them, don't ping again.
+            lines = _wish_lines(roll, self.roller.id, view.protected_until).lines
+            lines.append(f"-# Roll {index + 1}/{len(self.rolled)} de {self.roller.mention} · +{roll.points} {CURRENCY_NAME}")
+            await interaction.response.send_message(
+                "\n".join(lines),
+                embed=roll_embed(roll, self.species),
+                view=view,
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
+            view.message = await interaction.original_response()
+            if self.message is not None:
+                try:
+                    await self.message.edit(view=self)
+                except discord.HTTPException:
+                    pass
+
+        return callback
+
+    async def on_timeout(self) -> None:
+        for item in self.children:
+            item.disabled = True
+        if self.message is not None:
+            try:
+                await self.message.edit(view=self)
+            except discord.HTTPException:
+                pass
 
 
 PAGE_SIZE = 20
@@ -724,6 +849,8 @@ def reserve_pages(
 class Rolls(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
+        # Wish DMs in flight: asyncio only keeps weak references to tasks.
+        self._dm_tasks: set[asyncio.Task] = set()
 
     # Hybrid commands answer both /rescue and !rescue. With a prefix command,
     # ctx.defer() just shows "typing…" and ephemeral=True is ignored.
@@ -755,11 +882,11 @@ class Rolls(commands.Cog):
             if not 1 <= count <= MAX_MULTI_ROLLS:
                 await ctx.send(f"Tu peux faire entre 1 et {MAX_MULTI_ROLLS} rolls d'un coup.")
                 return
-        count = count or 1
         if group is None:
+            # Without a number, the player's /settings decide (in _roll, after the defer).
             await self._roll(ctx, count=count)
             return
-        if count > 1:
+        if count is not None and count > 1:
             await ctx.send("Le roll spécial se fait un par un.")
             return
         needle = _fold(group)
@@ -779,12 +906,15 @@ class Rolls(commands.Cog):
             if needle in _fold(m.label)
         ][:25]
 
-    async def _roll(self, ctx: commands.Context, special: milestones.Milestone | None = None, count: int = 1) -> None:
-        """`count` rolls at once: regular ones (/rescue, /rescue 5), or the
-        daily special roll among the animals of the `special` milestone
-        (/rescue <groupe>, always one). All work the same once the animal is
-        picked: points, wishes, rescue button. Several rolls are listed in one
-        message whose numbered buttons each open a regular roll card."""
+    async def _roll(
+        self, ctx: commands.Context, special: milestones.Milestone | None = None, count: int | None = None
+    ) -> None:
+        """`count` rolls at once: regular ones (/rescue, /rescue 5; None means
+        the player's default_rolls setting), or the daily special roll among
+        the animals of the `special` milestone (/rescue <groupe>, always one).
+        All work the same once the animal is picked: points, wishes, rescue
+        button. Several rolls are shown the way the player's multi_display
+        setting says (see _post_multi)."""
         if ctx.guild is None:
             await ctx.send("Utilise cette commande dans un serveur.")
             return
@@ -792,6 +922,11 @@ class Rolls(commands.Cog):
 
         rolled: list[RolledAnimal] = []
         async with SessionLocal() as session:
+            prefs = await get_settings(session, ctx.guild.id, ctx.author.id)
+            if special is not None:
+                count = 1
+            elif count is None:
+                count = prefs["default_rolls"]
             # Rescued animals stay rollable, and rescuable again.
             animals = list((await session.execute(select(Animal))).scalars().all())
             pool = [a for a in animals if special.includes(a)] if special else animals
@@ -873,6 +1008,10 @@ class Rolls(commands.Cog):
                     ).scalars()
                 )
                 roll.collection_wishers = await _collection_wishers(session, ctx.guild.id, roll.animal)
+            # How each wisher wants to hear about it (ping, private message, nothing).
+            wisher_prefs = await settings_of(
+                session, ctx.guild.id, {u for r in rolled for u in [*r.wishers, *r.collection_wishers]}
+            )
 
         if not pool:
             await ctx.send("Il n'y a encore aucun animal ! Lance `python -m bot.seed`.")
@@ -912,22 +1051,51 @@ class Rolls(commands.Cog):
             counters += f" · {claims_text(status)}"
             roll = rolled[0]
             view = RescueView(roll.animal, ctx.guild.id, roll.appeal, ctx.author.id)
-            lines, pinged = _wish_lines(roll, ctx.author.id, view.protected_until)
+            notices = _wish_lines(roll, ctx.author.id, view.protected_until, wisher_prefs)
             view.message = await ctx.send(
-                "\n".join([*lines, counters]),
+                "\n".join([*notices.lines, counters]),
                 embed=roll_embed(roll, species),
                 view=view,
-                allowed_mentions=discord.AllowedMentions(users=[discord.Object(u) for u in pinged]),
+                allowed_mentions=_mentions(notices.pinged),
             )
+            self._send_wish_dms(ctx, roll, notices, view.message, view.protected_until)
             return
 
-        # One compact card per animal, one after the other, each with its own
-        # rescue button and wish pings, whose roll it is, its berries, the
-        # rolls left after it and the roller's claims (read again for each
-        # card: they may rescue while the next ones are being posted).
+        if prefs["multi_display"] == "table":
+            view = MultiRollView(rolled, species, ctx.guild.id, ctx.author)
+            line = f"-# Roll de {ctx.author.mention} · +{total} {CURRENCY_NAME} · {status.rolls_left}/{status.max_rolls} rolls restants"
+            if status.bonus_rolls:
+                line += f" (+{status.bonus_rolls} bonus)"
+            line += f" · {claims_text(status)}"
+            if len(rolled) < count:
+                line += f" · plus assez de rolls : {len(rolled)} sur {count}"
+            # Wishers are notified here, once per animal; the cards opened
+            # from the buttons name them without pinging again.
+            content, pinged, all_notices = [], [], []
+            for index, roll in enumerate(rolled, 1):
+                notices = _wish_lines(roll, ctx.author.id, view.protected_until, wisher_prefs)
+                all_notices.append(notices)
+                content += [f"**{index}.** {text}" for text in notices.lines]
+                pinged += [u for u in notices.pinged if u not in pinged]
+            view.message = await ctx.send(
+                "\n".join([*content, line]),
+                embed=multi_roll_embed(rolled, ctx.author),
+                view=view,
+                allowed_mentions=_mentions(pinged),
+            )
+            for roll, notices in zip(rolled, all_notices):
+                self._send_wish_dms(ctx, roll, notices, view.message, view.protected_until)
+            return
+
+        # One card per animal, one after the other (compact unless the player
+        # chose full cards), each with its own rescue button and wish
+        # notices, whose roll it is, its berries, the rolls left after it and
+        # the roller's claims (read again for each card: they may rescue
+        # while the next ones are being posted).
+        compact = prefs["multi_display"] != "full"
         for index, roll in enumerate(rolled, 1):
             view = RescueView(roll.animal, ctx.guild.id, roll.appeal, ctx.author.id)
-            lines, pinged = _wish_lines(roll, ctx.author.id, view.protected_until)
+            notices = _wish_lines(roll, ctx.author.id, view.protected_until, wisher_prefs)
             async with SessionLocal() as session:
                 claims = claims_text(await get_status(session, ctx.guild.id, ctx.author.id))
             rolls = f"{roll.rolls_left}/{status.max_rolls} rolls restants"
@@ -938,13 +1106,45 @@ class Rolls(commands.Cog):
                 line += " · 🐺 chasse en meute (gratuit)"
             if index == len(rolled) and len(rolled) < count:
                 line += f" · plus assez de rolls : {len(rolled)} sur {count}"
-            lines.append(line)
             view.message = await ctx.send(
-                "\n".join(lines),
-                embed=roll_embed(roll, species, compact=True),
+                "\n".join([*notices.lines, line]),
+                embed=roll_embed(roll, species, compact=compact),
                 view=view,
-                allowed_mentions=discord.AllowedMentions(users=[discord.Object(u) for u in pinged]),
+                allowed_mentions=_mentions(notices.pinged),
             )
+            self._send_wish_dms(ctx, roll, notices, view.message, view.protected_until)
+
+    def _send_wish_dms(
+        self, ctx: commands.Context, roll: RolledAnimal, notices: WishNotices, message: discord.Message, protected_until: int
+    ) -> None:
+        """Private messages to the wishers who chose them in /settings, sent
+        in the background so the next cards don't wait for them."""
+        for user_id, kind in notices.dms.items():
+            if kind == "wish":
+                text = f"⭐ **{roll.animal.name}**, de ta wishlist, "
+            else:
+                text = (
+                    f"📚 **{roll.animal.name}**, qui manque à ta collection "
+                    f"{', '.join(roll.collection_wishers[user_id])}, "
+                )
+            text += (
+                f"vient d'être roll par **{ctx.author.display_name}** sur **{ctx.guild.name}** "
+                f"({rarity_initials(roll.animal.rarity)}, {format_appeal(roll.appeal)}) !"
+            )
+            if protected_until > time.time():
+                text += f" Sauvetage possible <t:{protected_until}:R>."
+            text += f"\n{message.jump_url}\n-# Modifiable avec `/settings` sur le serveur."
+            task = asyncio.create_task(self._dm(user_id, text))
+            self._dm_tasks.add(task)
+            task.add_done_callback(self._dm_tasks.discard)
+
+    async def _dm(self, user_id: int, text: str) -> None:
+        try:
+            user = self.bot.get_user(user_id) or await self.bot.fetch_user(user_id)
+            await user.send(text)
+        except discord.HTTPException:
+            # Private messages closed, or the user is gone: nothing to do.
+            pass
 
     @app_commands.command(
         name="rc", description="Raccourci pour /rescue.", extras={"hidden_params": ["group"]}
@@ -956,7 +1156,7 @@ class Rolls(commands.Cog):
     async def rc(
         self,
         interaction: discord.Interaction,
-        count: app_commands.Range[int, 1, MAX_MULTI_ROLLS] = 1,
+        count: app_commands.Range[int, 1, MAX_MULTI_ROLLS] | None = None,
         group: str | None = None,
     ):
         ctx = await commands.Context.from_interaction(interaction)

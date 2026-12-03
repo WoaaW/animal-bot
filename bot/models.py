@@ -165,3 +165,26 @@ class PlayerState(Base):
     # Fossil fragments held, and the day the last one was bought (Cuirassés 3/3).
     fossils: Mapped[int] = mapped_column(default=0, server_default="0")
     fossil_period: Mapped[int] = mapped_column(default=0, server_default="0")
+
+
+class PlayerSettings(Base):
+    """A player's /settings (bot/settings.py), per guild. Its own table rather
+    than PlayerState columns: /admin reset deletes the PlayerState row, and
+    shouldn't take the player's preferences with it. Rows are created on the
+    first change; no row means every default."""
+
+    __tablename__ = "player_settings"
+
+    guild_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    # How a wished animal / a wished collection's species rolled by someone
+    # else is notified: "ping", "dm" or "off".
+    wish_notify: Mapped[str] = mapped_column(String(10), default="ping", server_default="ping")
+    collection_notify: Mapped[str] = mapped_column(String(10), default="ping", server_default="ping")
+    # Rolls done by /rescue (/rc) without a number.
+    default_rolls: Mapped[int] = mapped_column(default=1, server_default="1")
+    # How a multi-roll is shown: "compact" cards, "full" cards, or a "table".
+    multi_display: Mapped[str] = mapped_column(String(10), default="compact", server_default="compact")
+    # Gifts received (a trade where the player gives nothing): "ask", "accept"
+    # (done at once) or "refuse".
+    gifts: Mapped[str] = mapped_column(String(10), default="ask", server_default="ask")
