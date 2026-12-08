@@ -48,6 +48,7 @@ UPGRADE_LABEL = {
     "special": "Rolls spéciaux",
     "reroll": "Re-roll",
     "wish": "Boost de wishlist",
+    "fossil": "Fragments de fossile",
 }
 
 
