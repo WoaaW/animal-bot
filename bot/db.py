@@ -1,9 +1,9 @@
-from sqlalchemy import UniqueConstraint, inspect, select, update
+from sqlalchemy import UniqueConstraint, func, inspect, select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from .config import DATABASE_URL
 from .dinosaurs import FOSSIL_PRICE
-from .economy import UPGRADES, roll_appeal, upgrade_price
+from .economy import MAX_APPEAL_LEVEL, UPGRADES, roll_appeal, upgrade_price
 from .models import Base, PlayerState, Rescue
 
 # What the multi-roll cost when it was a shop unlock (refunded, it's free now).
@@ -69,6 +69,28 @@ def _refund_multi_roll(conn) -> None:
     )
 
 
+def _refund_appeal_over_cap(conn) -> None:
+    # The appeal upgrade got capped at MAX_APPEAL_LEVEL: levels bought past it
+    # are paid back and taken away. Nothing left above the cap afterwards, so
+    # it only acts once. Before _backfill_total_earned, which counts spending.
+    rows = conn.execute(
+        select(PlayerState.guild_id, PlayerState.user_id, PlayerState.appeal_level).where(
+            PlayerState.appeal_level > MAX_APPEAL_LEVEL
+        )
+    ).all()
+    for guild_id, user_id, level in rows:
+        refund = sum(upgrade_price("appeal", n) for n in range(MAX_APPEAL_LEVEL, level))
+        conn.execute(
+            update(PlayerState)
+            .where(PlayerState.guild_id == guild_id, PlayerState.user_id == user_id)
+            .values(
+                appeal_level=MAX_APPEAL_LEVEL,
+                points=PlayerState.points + refund,
+                peak_points=func.max(PlayerState.peak_points, PlayerState.points + refund),
+            )
+        )
+
+
 def _backfill_total_earned(conn) -> None:
     # total_earned came late: estimate it, for rows still at 0, as the
     # balance plus everything spent (every shop level bought and the fossil
@@ -100,4 +122,5 @@ async def init_db() -> None:
         await conn.run_sync(_add_missing_columns)
         await conn.run_sync(_roll_missing_appeal)
         await conn.run_sync(_refund_multi_roll)
+        await conn.run_sync(_refund_appeal_over_cap)
         await conn.run_sync(_backfill_total_earned)
