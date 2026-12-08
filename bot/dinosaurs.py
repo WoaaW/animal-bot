@@ -50,7 +50,7 @@ FOSSILS_PER_DINO = 10     # fragments that make a dinosaur of the chosen group
 # without a dinosaur, counted from luck 10 (when they're rollable), is one.
 # Counted from the Roll log (rolls.py's dino_pity), from PITY_SINCE, the
 # dinosaurs' release, so the rolls made since then count.
-DINO_PITY = 2500
+DINO_PITY = 3500
 PITY_SINCE = datetime(2026, 11, 30)  # naive UTC, like Roll.rolled_at
 
 DINO_GROUPS = (
