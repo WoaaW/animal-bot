@@ -194,9 +194,17 @@ def rarity_initials(rarity: str) -> str:
     return "".join(word[0] for word in _fold(RARITY_LABEL[rarity]).split()).upper()
 
 
+def format_number(value: int) -> str:
+    """1234567 → "1 234 567": groups of three with narrow no-break spaces,
+    the French way, which Discord never wraps."""
+    return f"{value:,}".replace(",", "\u202f")
+
+
 def format_rate(rate: float) -> str:
-    # Points per hour: "45", or "6,2" when an collection bonus adds a fraction.
-    return f"{rate:.0f}" if rate == int(rate) else f"{rate:.1f}".replace(".", ",")
+    # Points per hour: "45", "1 250", or "6,2" when a collection bonus adds a fraction.
+    if rate == int(rate):
+        return format_number(int(rate))
+    return f"{rate:,.1f}".replace(",", "\u202f").replace(".", ",")
 
 
 def format_reserve_bonus(status: ReserveStatus) -> str:
@@ -440,7 +448,7 @@ class RescueView(discord.ui.View):
                 f"(+{MILESTONE_POINTS_BONUS} % de {CURRENCY_NAME}) !"
             )
         if duplicate_reward:
-            message += f"\n🛡️ Doublon : +{duplicate_reward} {CURRENCY_NAME}"
+            message += f"\n🛡️ Doublon : +{format_number(duplicate_reward)} {CURRENCY_NAME}"
         message += new_dino_perks(before, self.animal)
         await interaction.followup.send(message, allowed_mentions=discord.AllowedMentions.none())
 
@@ -1132,12 +1140,12 @@ class Rolls(commands.Cog):
         total = sum(r.points for r in rolled)
         if special is not None:
             counters = (
-                f"-# Roll spécial · {special.badge} {special.label} · +{total} {CURRENCY_NAME}"
+                f"-# Roll spécial · {special.badge} {special.label} · +{format_number(total)} {CURRENCY_NAME}"
                 # Rolls given by /admin can top the shop level: never "3/1".
                 f" · {status.special_rolls_left}/{max(status.special_roll, status.special_rolls_left)} rolls spéciaux restants"
             )
         else:
-            counters = f"-# +{total} {CURRENCY_NAME} · {status.rolls_left}/{status.max_rolls} rolls restants"
+            counters = f"-# +{format_number(total)} {CURRENCY_NAME} · {status.rolls_left}/{status.max_rolls} rolls restants"
             if status.bonus_rolls:
                 counters += f" (+{status.bonus_rolls} bonus)"
         def claims_text(status) -> str:
@@ -1160,7 +1168,7 @@ class Rolls(commands.Cog):
 
         if prefs["multi_display"] == "table":
             view = MultiRollView(rolled, species, ctx.guild.id, ctx.author)
-            line = f"-# Roll de {ctx.author.mention} · +{total} {CURRENCY_NAME} · {status.rolls_left}/{status.max_rolls} rolls restants"
+            line = f"-# Roll de {ctx.author.mention} · +{format_number(total)} {CURRENCY_NAME} · {status.rolls_left}/{status.max_rolls} rolls restants"
             if status.bonus_rolls:
                 line += f" (+{status.bonus_rolls} bonus)"
             line += f" · {claims_text(status)}"

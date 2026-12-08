@@ -31,6 +31,7 @@ from ..economy import (
 )
 from ..species_collections import rescued_species
 from .rolls import (
+    format_number,
     SIX_STAR,
     MENU_COLOR,
     RARITY_LABEL,
@@ -84,7 +85,7 @@ def _level(status: PlayerStatus, upgrade: str) -> int:
 
 def _cost(status: PlayerStatus, upgrade: str) -> str:
     level = _level(status, upgrade)
-    return "maximum atteint" if upgrade_maxed(upgrade, level) else f"{upgrade_price(upgrade, level)} {CURRENCY_NAME}"
+    return "maximum atteint" if upgrade_maxed(upgrade, level) else f"{format_number(upgrade_price(upgrade, level))} {CURRENCY_NAME}"
 
 
 def _progress(status: PlayerStatus, upgrade: str) -> str:
@@ -97,15 +98,9 @@ def _progress(status: PlayerStatus, upgrade: str) -> str:
     return f"`|{'*' * level}{'-' * (max_level - level)}|` {level}/{max_level}"
 
 
-# Shop order: cheapest first level first, except the late-game ones, in
-# LATE_UPGRADES' order at the end (re-roll before the wishlist boost, though
-# the boost starts cheaper). Every upgrade is always shown (they used to
-# unfold as peak_points reached their first price).
-LATE_UPGRADES = ("reroll", "wish")
-SHOP_ORDER = [
-    *sorted((u for u in UPGRADES if u not in LATE_UPGRADES), key=lambda upgrade: upgrade_price(upgrade, 0)),
-    *LATE_UPGRADES,
-]
+# Shop order: cheapest first level first. Every upgrade is always shown
+# (they used to unfold as peak_points reached their first price).
+SHOP_ORDER = sorted(UPGRADES, key=lambda upgrade: upgrade_price(upgrade, 0))
 
 
 def visible_upgrades(status: PlayerStatus) -> list[str]:
@@ -124,7 +119,7 @@ def shop_embed(status: PlayerStatus) -> discord.Embed:
 
     embed = discord.Embed(
         title="Boutique",
-        description=f"Tu as **{status.points}** {CURRENCY_NAME}.",
+        description=f"Tu as **{format_number(status.points)}** {CURRENCY_NAME}.",
         color=MENU_COLOR,
     )
     # upgrade -> (field name, field value). A maxed upgrade shows where the
@@ -198,7 +193,7 @@ def shop_embed(status: PlayerStatus) -> discord.Embed:
         name, value = fields[upgrade]
         embed.add_field(name=name, value=f"{_progress(status, upgrade)}\n{value}", inline=False)
     if status.dinos.fossils:
-        embed.add_field(name=f"⛏️ Fouilles — {dinosaurs.FOSSIL_PRICE} {CURRENCY_NAME}", value=_fossil_text(status), inline=False)
+        embed.add_field(name=f"⛏️ Fouilles — {format_number(dinosaurs.FOSSIL_PRICE)} {CURRENCY_NAME}", value=_fossil_text(status), inline=False)
     return embed
 
 
@@ -293,8 +288,8 @@ class ShopView(discord.ui.View):
                 message = "Tu as déjà fouillé aujourd'hui !"
             else:
                 message = (
-                    f"Pas assez de {CURRENCY_NAME} : un fragment coûte {dinosaurs.FOSSIL_PRICE}, "
-                    f"tu en as {self.status.points}."
+                    f"Pas assez de {CURRENCY_NAME} : un fragment coûte {format_number(dinosaurs.FOSSIL_PRICE)}, "
+                    f"tu en as {format_number(self.status.points)}."
                 )
             await interaction.followup.send(message, ephemeral=True)
 
@@ -344,7 +339,10 @@ class ShopView(discord.ui.View):
                 message = "Le prix a changé entre-temps, regarde à nouveau la boutique."
             else:
                 price = upgrade_price(upgrade, from_level)
-                message = f"Pas assez de {CURRENCY_NAME} : ça coûte {price}, tu en as {self.status.points}."
+                message = (
+                    f"Pas assez de {CURRENCY_NAME} : ça coûte {format_number(price)}, "
+                    f"tu en as {format_number(self.status.points)}."
+                )
             await interaction.followup.send(message, ephemeral=True)
 
     @discord.ui.button(emoji="🔷", label="Rolls", style=discord.ButtonStyle.primary)
@@ -410,7 +408,7 @@ class Economy(commands.Cog):
         if status.next_claim_in:
             claims += f" (prochain dans {format_wait(status.next_claim_in)})"
         await ctx.send(
-            f"Tu as **{status.points}** {CURRENCY_NAME}.\n"
+            f"Tu as **{format_number(status.points)}** {CURRENCY_NAME}.\n"
             f"Rolls : **{status.rolls_left}/{status.max_rolls}**"
             + (f" (+{status.bonus_rolls} bonus)" if status.bonus_rolls else "")
             + f" (recharge dans {format_wait(seconds_until_reset())}).\n"
@@ -439,7 +437,7 @@ class Economy(commands.Cog):
             status = await get_status(session, ctx.guild.id, ctx.author.id)
 
         view = ShopView(ctx.author.id, ctx.guild.id, status)
-        content = f"Tu as récolté **{paid}** {CURRENCY_NAME} grâce à tes totems !" if paid else None
+        content = f"Tu as récolté **{format_number(paid)}** {CURRENCY_NAME} grâce à tes totems !" if paid else None
         view.message = await ctx.send(content, embed=shop_embed(status), view=view)
 
 

@@ -20,7 +20,7 @@ from ..economy import (
     roll_appeal,
 )
 from ..models import Animal, Rescue
-from .rolls import _fold, format_appeal, rarity_initials
+from .rolls import _fold, format_appeal, format_number, rarity_initials
 
 
 class Admin(commands.Cog):
@@ -71,9 +71,9 @@ class Admin(commands.Cog):
             status = await get_status(session, ctx.guild.id, target.id)
 
         await ctx.send(
-            f"{target.mention} reçoit **{amount}** "
+            f"{target.mention} reçoit **{format_number(amount)}** "
             f"{ {'points': CURRENCY_NAME, 'special': 'rolls spéciaux (jusqu’à midi ou minuit)'}.get(what, what)}. "
-            f"Ce joueur a maintenant {status.points} {CURRENCY_NAME}, "
+            f"Ce joueur a maintenant {format_number(status.points)} {CURRENCY_NAME}, "
             f"{status.rolls_left} rolls (+{status.bonus_rolls} bonus), "
             f"{status.claims} claims (+{status.bonus_claims} bonus), "
             f"{status.special_rolls_left} rolls spéciaux.",

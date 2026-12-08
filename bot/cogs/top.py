@@ -10,16 +10,11 @@ from ..dinosaurs import dino_bonus
 from ..economy import CURRENCY_NAME, CURRENCY_WORD, animal_score, milestone_bonus, reserve_income, reserve_rate
 from ..models import Animal, PlayerState, Rescue
 from ..species_collections import COLLECTIONS, completed, total_bonus
-from .rolls import MENU_COLOR, format_rate
+from .rolls import MENU_COLOR, format_number, format_rate
 
 # Players shown per ranking.
 TOP_SIZE = 10
 MEDALS = ["🥇", "🥈", "🥉"]
-
-
-def _thousands(value: int) -> str:
-    # 1234567 → "1 234 567" (narrow no-break spaces, the French way).
-    return f"{value:,}".replace(",", "\u202f")
 
 
 def _ranking(values: dict[int, float], fmt, author_id: int) -> str:
@@ -143,14 +138,14 @@ class Top(commands.Cog):
 
         # One page per ranking. Mentions inside embeds show names without pinging.
         rankings = [
-            ("Score", "Score", _ranking(score, str, ctx.author.id)),
+            ("Score", "Score", _ranking(score, format_number, ctx.author.id)),
             ("Revenu", f"Revenu des totems ({CURRENCY_NAME}/h)", _ranking(income, format_rate, ctx.author.id)),
             (
                 "Collections",
                 f"Collections complétées (sur {len(COLLECTIONS)})",
                 _ranking(collections, str, ctx.author.id),
             ),
-            ("Baies", f"{CURRENCY_NAME} récoltées en tout", _ranking(earned, _thousands, ctx.author.id)),
+            ("Baies", f"{CURRENCY_NAME} récoltées en tout", _ranking(earned, format_number, ctx.author.id)),
         ]
         pages = [
             (
