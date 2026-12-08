@@ -98,8 +98,8 @@ UPGRADES = {
     "claims": (PlayerState.claim_slots, 2000, 1.5, 6 - BASE_CLAIMS),  # +1 claim that can be stored, up to 6
     "appeal": (PlayerState.appeal_level, 4000, 1.2, MAX_APPEAL_LEVEL),  # see appeal_odds; ★★★★★★ at the cap
     "special": (PlayerState.special_roll, (10000, 50000, 150000), None, 3),  # special rolls per day (/rescue <groupe>); explicit prices
-    "reroll": (PlayerState.reroll_level, (500_000, 1_000_000, 2_000_000), None, 3),  # see REROLL_CHANCE
-    "wish": (PlayerState.wish_boost_level, (1_000_000, 5_000_000, 10_000_000), None, 3),  # see WISH_BOOST_CHANCE
+    "reroll": (PlayerState.reroll_level, (500_000, 1_000_000, 2_500_000), None, 3),  # see REROLL_CHANCE
+    "wish": (PlayerState.wish_boost_level, (200_000, 500_000, 1_000_000), None, 3),  # see WISH_BOOST_CHANCE
 }
 # Re-roll (shop): % chance, by level, that a rolled animal the roller already
 # owns is swapped for another one of the same tier (and milestone, for a

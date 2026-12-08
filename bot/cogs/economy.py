@@ -97,9 +97,15 @@ def _progress(status: PlayerStatus, upgrade: str) -> str:
     return f"`|{'*' * level}{'-' * (max_level - level)}|` {level}/{max_level}"
 
 
-# Shop order: cheapest first level first. Every upgrade is always shown
-# (they used to unfold as peak_points reached their first price).
-SHOP_ORDER = sorted(UPGRADES, key=lambda upgrade: upgrade_price(upgrade, 0))
+# Shop order: cheapest first level first, except the late-game ones, in
+# LATE_UPGRADES' order at the end (re-roll before the wishlist boost, though
+# the boost starts cheaper). Every upgrade is always shown (they used to
+# unfold as peak_points reached their first price).
+LATE_UPGRADES = ("reroll", "wish")
+SHOP_ORDER = [
+    *sorted((u for u in UPGRADES if u not in LATE_UPGRADES), key=lambda upgrade: upgrade_price(upgrade, 0)),
+    *LATE_UPGRADES,
+]
 
 
 def visible_upgrades(status: PlayerStatus) -> list[str]:
