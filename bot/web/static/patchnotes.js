@@ -7,7 +7,8 @@ const PATCH_NOTES = [
     title: "Nouveautés du shop 🛒",
     items: [
       "L'amélioration **Aura** du `/shop` s'arrête maintenant au **niveau 20**.",
-      "Au niveau 20, tes rolls peuvent sortir avec une aura **6 étoiles** ★★★★★★ (2 % de chances), qui rapporte ×8 en totem.",
+      "Au niveau 20, tes rolls peuvent sortir avec une aura **6 étoiles** 🌟🌟🌟🌟🌟🌟 (2 % de chances), qui rapporte ×8 en totem.",
+      "Petit plus : un 🔵 devant le nom d'un animal roll indique que tu ne l'as pas encore dans ta réserve.",
     ],
   },
   {

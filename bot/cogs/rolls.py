@@ -207,9 +207,17 @@ def format_reserve_bonus(status: ReserveStatus) -> str:
     return f" (dont {', '.join(parts)})" if parts else ""
 
 
+# Discord can't color embed text: the 6-star aura (shop's last appeal level)
+# is drawn with this golden emoji instead (⭐ already marks wishes).
+SIX_STAR = "🌟"
+# Before a rolled animal's badge and name when the roller doesn't own it yet.
+NEW_MARK = "🔵"
+
+
 def format_appeal(appeal: int) -> str:
-    # ★★★★★★ (shop's last appeal level) has no empty star to show.
-    return "★" * appeal + "☆" * max(0, BASE_MAX_APPEAL - appeal)
+    if appeal > BASE_MAX_APPEAL:
+        return SIX_STAR * appeal
+    return "★" * appeal + "☆" * (BASE_MAX_APPEAL - appeal)
 
 
 def _fold(text: str) -> str:
@@ -479,6 +487,8 @@ def roll_embed(roll: RolledAnimal, species: list[Animal], *, compact: bool = Fal
     badge = animal_badge(animal)
     if badge:
         embed.title = f"{badge} {embed.title}"
+    if not roll.owned:
+        embed.title = f"{NEW_MARK} {embed.title}"
     embed.add_field(
         name="Aura",
         value=f"{format_appeal(roll.appeal)} · {reserve_income(animal.rarity, roll.appeal)} {CURRENCY_NAME}/h"
@@ -554,11 +564,14 @@ def multi_roll_embed(rolled: list[RolledAnimal], roller: discord.abc.User) -> di
     for index, roll in enumerate(rolled, 1):
         badge = animal_badge(roll.animal)
         badge = f"{badge} " if badge else ""
+        if not roll.owned:
+            badge = f"{NEW_MARK} {badge}"
         line = (
             f"**{index}.** {badge}**{roll.animal.name}** · {rarity_initials(roll.animal.rarity)}"
             f" · {format_appeal(roll.appeal)} · +{roll.points} {CURRENCY_NAME}"
         )
-        line += f" · déjà ×{len(roll.owned)}" if roll.owned else " · 🆕"
+        if roll.owned:
+            line += f" · déjà ×{len(roll.owned)}"
         if roller.id in roll.wishers:
             line += " · ⭐"
         if roll.pack:
@@ -843,7 +856,9 @@ def reserve_pages(
         # own timezone and date format.
         first = int(rescues[0].rescued_at.replace(tzinfo=timezone.utc).timestamp())
         rescues.sort(key=lambda r: -r.appeal)
-        shown = " ".join(f"{r.appeal}★" for r in rescues[:MAX_COPIES_SHOWN])
+        shown = " ".join(
+            f"{r.appeal}{SIX_STAR if r.appeal > BASE_MAX_APPEAL else '★'}" for r in rescues[:MAX_COPIES_SHOWN]
+        )
         if len(rescues) > MAX_COPIES_SHOWN:
             shown += f" +{len(rescues) - MAX_COPIES_SHOWN}"
         count = f" ×{len(rescues)}" if len(rescues) > 1 else ""

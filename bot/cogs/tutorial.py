@@ -3,7 +3,8 @@ from discord import app_commands
 from discord.ext import commands
 
 from ..economy import (
-    APPEAL,
+    BASE_MAX_APPEAL,
+    MAX_APPEAL_LEVEL,
     BASE_CLAIMS,
     BASE_RESERVE_SLOTS,
     BASE_ROLLS,
@@ -18,7 +19,16 @@ from ..economy import (
 )
 from ..milestones import MILESTONES
 from ..species_collections import COLLECTION_TARGET, DIFFICULTY
-from .rolls import MAX_MULTI_ROLLS, RARITY_LABEL, ROLL_PROTECTION_SECONDS, ROLL_TIMEOUT_SECONDS, format_wait, send_pages
+from .rolls import (
+    MAX_MULTI_ROLLS,
+    NEW_MARK,
+    RARITY_LABEL,
+    ROLL_PROTECTION_SECONDS,
+    ROLL_TIMEOUT_SECONDS,
+    SIX_STAR,
+    format_wait,
+    send_pages,
+)
 from .wishes import MAX_WISHES
 
 
@@ -38,7 +48,7 @@ def _pages() -> list[discord.Embed]:
     )
     bonuses = [bonus for _, bonus in DIFFICULTY.values()]
     badges = " ".join(m.badge for m in MILESTONES)
-    best_aura = max(APPEAL)
+    best_aura = BASE_MAX_APPEAL
 
     topics = [
         (
@@ -63,7 +73,9 @@ def _pages() -> list[discord.Embed]:
             f"plus elle est rare. Chaque roll te rapporte des {CURRENCY_NAME}, même si tu ne sauves pas l'animal :\n"
             f"{rarities}\n \n"
             "Chaque roll tire aussi une **aura** (de ★ à " + "★" * best_aura + ") : "
-            "plus elle est haute, plus l'animal rapportera s'il devient totem.",
+            f"plus elle est haute, plus l'animal rapportera s'il devient totem. Au niveau {MAX_APPEAL_LEVEL} d'aura "
+            f"du `/shop`, une aura **6 étoiles** ({SIX_STAR * (BASE_MAX_APPEAL + 1)}) devient possible.\n"
+            f"Un {NEW_MARK} devant le nom d'un animal roll veut dire que tu ne l'as pas encore.",
         ),
         (
             "3) Sauver un animal",

@@ -29,6 +29,7 @@ from ..economy import (
 )
 from ..species_collections import rescued_species
 from .rolls import (
+    SIX_STAR,
     MENU_COLOR,
     RARITY_LABEL,
     RARITY_UNLOCK_LEVEL,
@@ -61,7 +62,9 @@ def _format_odds(odds: dict[str, float], luck_level: int) -> str:
 
 
 def _format_appeal_odds(odds: dict[int, float]) -> str:
-    return " · ".join(f"{stars}★ {_percent(pct)}" for stars, pct in odds.items())
+    return " · ".join(
+        f"{stars}{SIX_STAR if stars > BASE_MAX_APPEAL else '★'} {_percent(pct)}" for stars, pct in odds.items()
+    )
 
 
 def _level(status: PlayerStatus, upgrade: str) -> int:
