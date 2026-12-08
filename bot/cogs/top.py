@@ -7,10 +7,10 @@ from sqlalchemy import select
 from .. import milestones
 from ..db import SessionLocal
 from ..dinosaurs import dino_bonus
-from ..economy import CURRENCY_NAME, animal_score, milestone_bonus, reserve_income, reserve_rate
-from ..models import Animal, Rescue
+from ..economy import CURRENCY_NAME, CURRENCY_WORD, animal_score, milestone_bonus, reserve_income, reserve_rate
+from ..models import Animal, PlayerState, Rescue
 from ..species_collections import COLLECTIONS, completed, total_bonus
-from .rolls import MENU_COLOR, format_rate
+from .rolls import MENU_COLOR, format_number, format_rate
 
 # Players shown per ranking.
 TOP_SIZE = 10
@@ -81,7 +81,7 @@ class Top(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
 
-    @commands.hybrid_command(name="top", description="Les classements du serveur : score, revenu des totems, collections.")
+    @commands.hybrid_command(name="top", description=f"Les classements du serveur : score, revenu des totems, collections, {CURRENCY_WORD} récoltées.")
     async def top(self, ctx: commands.Context):
         if ctx.guild is None:
             await ctx.send("Utilise cette commande dans un serveur.")
@@ -99,6 +99,15 @@ class Top(commands.Cog):
                     )
                 )
             ).all()
+            earned = dict(
+                (
+                    await session.execute(
+                        select(PlayerState.user_id, PlayerState.total_earned).where(
+                            PlayerState.guild_id == ctx.guild.id
+                        )
+                    )
+                ).all()
+            )
         animals = {a.id: a for a in pool}
 
         score: dict[int, int] = defaultdict(int)
@@ -129,13 +138,14 @@ class Top(commands.Cog):
 
         # One page per ranking. Mentions inside embeds show names without pinging.
         rankings = [
-            ("Score", "Score", _ranking(score, str, ctx.author.id)),
+            ("Score", "Score", _ranking(score, format_number, ctx.author.id)),
             ("Revenu", f"Revenu des totems ({CURRENCY_NAME}/h)", _ranking(income, format_rate, ctx.author.id)),
             (
                 "Collections",
                 f"Collections complétées (sur {len(COLLECTIONS)})",
                 _ranking(collections, str, ctx.author.id),
             ),
+            ("Baies", f"{CURRENCY_NAME} récoltées en tout", _ranking(earned, format_number, ctx.author.id)),
         ]
         pages = [
             (

@@ -9,7 +9,7 @@ from ..milestones import MILESTONES
 from ..models import Animal, Rescue
 from ..species_collections import COLLECTIONS, completed, rescued_species
 from .totems import _income, _rescues
-from .rolls import MENU_COLOR, animal_embed, animal_header, format_appeal, format_rate, format_reserve_bonus, reserve_pages
+from .rolls import MENU_COLOR, animal_embed, animal_header, format_appeal, format_number, format_rate, format_reserve_bonus, reserve_pages
 from .milestones import Milestones
 from .species_collections import Collections
 
@@ -132,7 +132,7 @@ class Profile(commands.Cog):
         summary = discord.Embed(
             title=f"Profil de {target.display_name}",
             description=(
-                f"Score : **{score}**\nMilestones : **{len(reached)}/{len(MILESTONES)}**"
+                f"Score : **{format_number(score)}**\nMilestones : **{len(reached)}/{len(MILESTONES)}**"
                 + (f" (+{milestone_bonus(len(reached))} % de {CURRENCY_NAME})" if reached else "")
                 + f"\nBadges : {badges}\n"
                 f"Espèces : **{len(species)}/{pool_size}** · collections : **{len(completed(species))}/{len(COLLECTIONS)}**\n"

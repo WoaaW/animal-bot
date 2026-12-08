@@ -9,18 +9,22 @@ from datetime import timezone
 import discord
 from discord import app_commands
 from discord.ext import commands
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from .. import dinosaurs, milestones
 from ..species_collections import COLLECTION_TARGET, COLLECTIONS, Collection, completed, progress, rescued_species
 from ..db import SessionLocal
 from ..economy import (
-    APPEAL,
+    BASE_MAX_APPEAL,
     CURRENCY_NAME,
     MILESTONE_POINTS_BONUS,
     RARITY_POINTS,
+    FOSSIL_ROLL_CHANCE,
+    REROLL_CHANCE,
+    WISH_BOOST_CHANCE,
     RESERVE_BASE_INCOME,
     ReserveStatus,
+    add_fossils,
     add_points,
     bank_reserve,
     consume_claim,
@@ -127,6 +131,27 @@ def rarity_odds(luck_level: int) -> dict[str, float]:
     return {tier: w / total * 100 for tier, w in weights.items()}
 
 
+# The special roll (/rescue <groupe>): never below this tier, and each tier
+# from it up weighs this many times its usual (luck included) weight.
+SPECIAL_MIN_RARITY = "rare"
+SPECIAL_BOOST = {"rare": 1, "epic": 2, "legendary": 5, "mythic": 5, "dinosaur": 5}
+
+
+def special_odds(luck_level: int) -> dict[str, float]:
+    """The special roll's chance (in %) of each tier: the player's luck odds
+    from SPECIAL_MIN_RARITY up, boosted by SPECIAL_BOOST. Locked tiers stay
+    locked. Tiers missing from the milestone are skipped by _weighted_pick."""
+    tiers = list(RARITY_ODDS)
+    floor = tiers.index(SPECIAL_MIN_RARITY)
+    weights = {
+        tier: odds * SPECIAL_BOOST[tier]
+        for tier, odds in rarity_odds(luck_level).items()
+        if tiers.index(tier) >= floor
+    }
+    total = sum(weights.values())
+    return {tier: w / total * 100 for tier, w in weights.items()}
+
+
 def animal_badge(animal: Animal) -> str | None:
     """The badge shown before an animal's name: its milestone's, or its
     dinosaur group's (dinosaurs belong to no milestone)."""
@@ -171,9 +196,17 @@ def rarity_initials(rarity: str) -> str:
     return "".join(word[0] for word in _fold(RARITY_LABEL[rarity]).split()).upper()
 
 
+def format_number(value: int) -> str:
+    """1234567 → "1 234 567": groups of three with narrow no-break spaces,
+    the French way, which Discord never wraps."""
+    return f"{value:,}".replace(",", "\u202f")
+
+
 def format_rate(rate: float) -> str:
-    # Points per hour: "45", or "6,2" when an collection bonus adds a fraction.
-    return f"{rate:.0f}" if rate == int(rate) else f"{rate:.1f}".replace(".", ",")
+    # Points per hour: "45", "1 250", or "6,2" when a collection bonus adds a fraction.
+    if rate == int(rate):
+        return format_number(int(rate))
+    return f"{rate:,.1f}".replace(",", "\u202f").replace(".", ",")
 
 
 def format_reserve_bonus(status: ReserveStatus) -> str:
@@ -186,8 +219,17 @@ def format_reserve_bonus(status: ReserveStatus) -> str:
     return f" (dont {', '.join(parts)})" if parts else ""
 
 
+# Discord can't color embed text: the 6-star aura (shop's last appeal level)
+# is drawn with this golden emoji instead (⭐ already marks wishes).
+SIX_STAR = "🌟"
+# Before a rolled animal's badge and name when the roller doesn't own it yet.
+NEW_MARK = "`new`"
+
+
 def format_appeal(appeal: int) -> str:
-    return "★" * appeal + "☆" * (len(APPEAL) - appeal)
+    if appeal > BASE_MAX_APPEAL:
+        return SIX_STAR * appeal
+    return "★" * appeal + "☆" * (BASE_MAX_APPEAL - appeal)
 
 
 def _fold(text: str) -> str:
@@ -408,7 +450,7 @@ class RescueView(discord.ui.View):
                 f"(+{MILESTONE_POINTS_BONUS} % de {CURRENCY_NAME}) !"
             )
         if duplicate_reward:
-            message += f"\n🛡️ Doublon : +{duplicate_reward} {CURRENCY_NAME}"
+            message += f"\n🛡️ Doublon : +{format_number(duplicate_reward)} {CURRENCY_NAME}"
         message += new_dino_perks(before, self.animal)
         await interaction.followup.send(message, allowed_mentions=discord.AllowedMentions.none())
 
@@ -444,6 +486,50 @@ class RolledAnimal:
     # The roller's rolls left right after this one (regular, then bonus).
     rolls_left: int = 0
     bonus_rolls: int = 0
+    # Animals the shop's re-roll swapped away, in order (already owned).
+    rerolled: list[Animal] = field(default_factory=list)
+    wish_boosted: bool = False  # brought by the shop's wishlist boost
+    pity: bool = False  # the dinosaur the pity guaranteed
+    fossils_after: int = 0  # fragments held after one was found with this roll, else 0
+
+
+def _bonus_lines(roll: RolledAnimal) -> list[str]:
+    """The lines above a card telling what else happened: the dinosaur pity,
+    the wishlist boost or the animals the re-roll swapped away, a fossil
+    fragment found."""
+    lines = []
+    if roll.pity:
+        lines.append(f"🦴 **{format_number(dinosaurs.DINO_PITY)} rolls sans dinosaure : celui-ci est garanti !**")
+    if roll.wish_boosted:
+        lines.append("🔶 Boost de wishlist !")
+    if roll.rerolled:
+        chain = " → ".join([*(a.name for a in roll.rerolled), f"**{roll.animal.name}**"])
+        times = f" ×{len(roll.rerolled)}" if len(roll.rerolled) > 1 else ""
+        lines.append(f"🔴 Re-roll{times} : {chain}")
+    if roll.fossils_after:
+        lines.append(f"⛏️ +1 fragment de fossile ({roll.fossils_after}/{dinosaurs.FOSSILS_PER_DINO})")
+    return lines
+
+
+async def dino_pity(session, guild_id: int, user_id: int) -> int:
+    """Regular rolls in a row without a dinosaur, counted from the Roll log:
+    since the player's last dinosaur roll, only those made from luck 10
+    (dinosaurs rollable) and after PITY_SINCE. The DINO_PITY-th is one."""
+    player = (Roll.guild_id == guild_id, Roll.user_id == user_id)
+    last = (
+        await session.execute(select(func.max(Roll.id)).where(*player, Roll.rarity == dinosaurs.DINO_TIER))
+    ).scalar()
+    return (
+        await session.execute(
+            select(func.count()).where(
+                *player,
+                Roll.special.is_(None),
+                Roll.luck_level >= RARITY_UNLOCK_LEVEL[dinosaurs.DINO_TIER],
+                Roll.rolled_at >= dinosaurs.PITY_SINCE,
+                Roll.id > (last or 0),
+            )
+        )
+    ).scalar()
 
 
 def roll_embed(roll: RolledAnimal, species: list[Animal], *, compact: bool = False) -> discord.Embed:
@@ -457,6 +543,8 @@ def roll_embed(roll: RolledAnimal, species: list[Animal], *, compact: bool = Fal
     badge = animal_badge(animal)
     if badge:
         embed.title = f"{badge} {embed.title}"
+    if not roll.owned:
+        embed.title = f"{NEW_MARK} {embed.title}"
     embed.add_field(
         name="Aura",
         value=f"{format_appeal(roll.appeal)} · {reserve_income(animal.rarity, roll.appeal)} {CURRENCY_NAME}/h"
@@ -532,11 +620,22 @@ def multi_roll_embed(rolled: list[RolledAnimal], roller: discord.abc.User) -> di
     for index, roll in enumerate(rolled, 1):
         badge = animal_badge(roll.animal)
         badge = f"{badge} " if badge else ""
+        if not roll.owned:
+            badge = f"{NEW_MARK} {badge}"
         line = (
             f"**{index}.** {badge}**{roll.animal.name}** · {rarity_initials(roll.animal.rarity)}"
             f" · {format_appeal(roll.appeal)} · +{roll.points} {CURRENCY_NAME}"
         )
-        line += f" · déjà ×{len(roll.owned)}" if roll.owned else " · 🆕"
+        if roll.owned:
+            line += f" · déjà ×{len(roll.owned)}"
+        if roll.pity:
+            line += " · 🦴 garanti"
+        if roll.wish_boosted:
+            line += " · 🔶 boost"
+        if roll.fossils_after:
+            line += " · ⛏️ +1 fragment"
+        if roll.rerolled:
+            line += f" · 🔴 re-roll{f' ×{len(roll.rerolled)}' if len(roll.rerolled) > 1 else ''}"
         if roller.id in roll.wishers:
             line += " · ⭐"
         if roll.pack:
@@ -593,7 +692,7 @@ class MultiRollView(discord.ui.View):
             roll = self.rolled[index]
             view = RescueView(roll.animal, self.guild_id, roll.appeal, self.roller.id, protected=is_roller)
             # Wishers were notified with the table: name them, don't ping again.
-            lines = _wish_lines(roll, self.roller.id, view.protected_until).lines
+            lines = [*_bonus_lines(roll), *_wish_lines(roll, self.roller.id, view.protected_until).lines]
             lines.append(f"-# Roll {index + 1}/{len(self.rolled)} de {self.roller.mention} · +{roll.points} {CURRENCY_NAME}")
             await interaction.response.send_message(
                 "\n".join(lines),
@@ -821,7 +920,9 @@ def reserve_pages(
         # own timezone and date format.
         first = int(rescues[0].rescued_at.replace(tzinfo=timezone.utc).timestamp())
         rescues.sort(key=lambda r: -r.appeal)
-        shown = " ".join(f"{r.appeal}★" for r in rescues[:MAX_COPIES_SHOWN])
+        shown = " ".join(
+            f"{r.appeal}{SIX_STAR if r.appeal > BASE_MAX_APPEAL else '★'}" for r in rescues[:MAX_COPIES_SHOWN]
+        )
         if len(rescues) > MAX_COPIES_SHOWN:
             shown += f" +{len(rescues) - MAX_COPIES_SHOWN}"
         count = f" ×{len(rescues)}" if len(rescues) > 1 else ""
@@ -936,14 +1037,58 @@ class Rolls(commands.Cog):
             # The Tyrannosaure only comes once the nine other dinosaurs are owned.
             dinos = dinosaurs.dino_bonus(species)
             pool = dinosaurs.rollable(pool, dinos)
+            owned_ids = {a.id for a in species}
+            wished_ids = set(
+                (
+                    await session.execute(
+                        select(Wish.animal_id).where(Wish.guild_id == ctx.guild.id, Wish.user_id == ctx.author.id)
+                    )
+                ).scalars()
+            )
             # An empty pool (seed never run) mustn't cost a roll.
             status = None
             consume = consume_special_roll if special else consume_roll
 
+            # Rolls without a dinosaur so far (the pity), and fragments found
+            # in this command's rolls (shop), both updated by draw().
+            pity = await dino_pity(session, ctx.guild.id, ctx.author.id)
+            fossils_found = 0
+            dino_level = RARITY_UNLOCK_LEVEL[dinosaurs.DINO_TIER]
+
             def draw(odds: dict[str, float], pack: bool = False) -> RolledAnimal:
                 """One animal, logged and paid, as the roll it was spent on."""
+                nonlocal pity, fossils_found
                 hunted = status.hunt_animal_id if dinos.hunt else None
+                # The pity only counts regular rolls from luck 10.
+                counts = special is None and status.luck_level >= dino_level
+                forced = counts and pity + 1 >= dinosaurs.DINO_PITY
+                if forced:
+                    odds = {dinosaurs.DINO_TIER: 1}
                 animal = _weighted_pick(pool, odds, hunted)
+                # Wishlist boost (shop): a chance to land on one of the
+                # roller's wishes of the tier just drawn, if any is in the pool.
+                boosted = False
+                wished = [a for a in pool if a.rarity == animal.rarity and a.id in wished_ids]
+                if wished and random.random() * 100 < WISH_BOOST_CHANCE[status.wish_boost_level]:
+                    animal, boosted = random.choice(wished), True
+                # Re-roll (shop): an animal already owned may be swapped for
+                # another of its tier, within the same pool (so the same
+                # milestone for a special roll), again while it lands on owned ones.
+                rerolled = []
+                chance = REROLL_CHANCE[status.reroll_level]
+                # A wished animal is never swapped away: an owned one is wished
+                # for a better aura.
+                while (
+                    chance and animal.id in owned_ids and animal.id not in wished_ids
+                    and random.random() * 100 < chance
+                ):
+                    # Never one already seen in this chain.
+                    seen = {animal.id, *(a.id for a in rerolled)}
+                    others = [a for a in pool if a.rarity == animal.rarity and a.id not in seen]
+                    if not others:
+                        break
+                    rerolled.append(animal)
+                    animal = _weighted_pick(others, {animal.rarity: 1}, hunted)
                 # Rolled per roll, not per animal: the same species can come back
                 # with a better appeal, which makes rescuing it again worthwhile.
                 appeal = roll_appeal(status.appeal_level)
@@ -962,7 +1107,19 @@ class Rolls(commands.Cog):
                 # Every roll pays its rarity's points, in the same transaction
                 # as the roll it was spent on (added by the caller).
                 points = milestone_points(RARITY_POINTS[animal.rarity], len(reached))
-                return RolledAnimal(animal, appeal, points, pack=pack)
+                if animal.rarity == dinosaurs.DINO_TIER:
+                    pity = 0
+                elif counts:
+                    pity += 1
+                # Fragments in rolls (shop), from luck 10 like the dinosaurs.
+                found = 0
+                if status.luck_level >= dino_level and random.random() * 100 < FOSSIL_ROLL_CHANCE[status.fossil_roll_level]:
+                    fossils_found += 1
+                    found = status.fossils + fossils_found
+                return RolledAnimal(
+                    animal, appeal, points, pack=pack, rerolled=rerolled, wish_boosted=boosted,
+                    pity=forced, fossils_after=found,
+                )
 
             for _ in range(count if pool else 0):
                 # Stops at the first refusal: as many rolls as are left.
@@ -970,9 +1127,15 @@ class Rolls(commands.Cog):
                 if current is None:
                     break
                 status = current
-                # Locked tiers stay locked in a special roll too; the luck
-                # odds apply among the milestone's tiers.
-                rolled.append(draw(rarity_odds(status.luck_level)))
+                # The special roll draws among the milestone's tiers from rare
+                # up, boosted (special_odds); locked tiers stay locked. A
+                # milestone with nothing that high falls back on the luck odds.
+                odds = rarity_odds(status.luck_level)
+                if special is not None:
+                    boosted = special_odds(status.luck_level)
+                    if any(a.rarity in boosted for a in pool):
+                        odds = boosted
+                rolled.append(draw(odds))
                 rolled[-1].rolls_left, rolled[-1].bonus_rolls = status.rolls_left, status.bonus_rolls
             # Théropodes 3/3: a full multi-roll brings a free 6th animal, rare or better.
             if dinos.pack and special is None and count == MAX_MULTI_ROLLS and len(rolled) == count:
@@ -982,6 +1145,8 @@ class Rolls(commands.Cog):
                 rolled[-1].rolls_left, rolled[-1].bonus_rolls = status.rolls_left, status.bonus_rolls
             for roll in rolled:
                 await add_points(session, ctx.guild.id, ctx.author.id, roll.points)
+            if fossils_found:
+                await add_fossils(session, ctx.guild.id, ctx.author.id, fossils_found)
             await session.commit()
             for roll in rolled:
                 # The roller's own copies of this animal, best appeal first.
@@ -1021,8 +1186,8 @@ class Rolls(commands.Cog):
                 unlocked = (await get_status(session, ctx.guild.id, ctx.author.id)).special_roll
             if unlocked:
                 await ctx.send(
-                    f"Tu as déjà utilisé tes rolls spéciaux aujourd'hui ! "
-                    f"Ils reviennent dans {format_wait(seconds_until_special_reset())}."
+                    f"Tu as déjà utilisé tes rolls spéciaux ! Ils reviennent à midi et à minuit, "
+                    f"dans {format_wait(seconds_until_special_reset())}."
                 )
             else:
                 await ctx.send("Débloque d'abord le roll spécial dans le `/shop`.")
@@ -1036,11 +1201,12 @@ class Rolls(commands.Cog):
         total = sum(r.points for r in rolled)
         if special is not None:
             counters = (
-                f"-# Roll spécial · {special.badge} {special.label} · +{total} {CURRENCY_NAME}"
-                f" · {status.special_rolls_left}/{status.special_roll} rolls spéciaux restants"
+                f"-# Roll spécial · {special.badge} {special.label} · +{format_number(total)} {CURRENCY_NAME}"
+                # Rolls given by /admin can top the shop level: never "3/1".
+                f" · {status.special_rolls_left}/{max(status.special_roll, status.special_rolls_left)} rolls spéciaux restants"
             )
         else:
-            counters = f"-# +{total} {CURRENCY_NAME} · {status.rolls_left}/{status.max_rolls} rolls restants"
+            counters = f"-# +{format_number(total)} {CURRENCY_NAME} · {status.rolls_left}/{status.max_rolls} rolls restants"
             if status.bonus_rolls:
                 counters += f" (+{status.bonus_rolls} bonus)"
         def claims_text(status) -> str:
@@ -1053,7 +1219,7 @@ class Rolls(commands.Cog):
             view = RescueView(roll.animal, ctx.guild.id, roll.appeal, ctx.author.id)
             notices = _wish_lines(roll, ctx.author.id, view.protected_until, wisher_prefs)
             view.message = await ctx.send(
-                "\n".join([*notices.lines, counters]),
+                "\n".join([*_bonus_lines(roll), *notices.lines, counters]),
                 embed=roll_embed(roll, species),
                 view=view,
                 allowed_mentions=_mentions(notices.pinged),
@@ -1063,7 +1229,7 @@ class Rolls(commands.Cog):
 
         if prefs["multi_display"] == "table":
             view = MultiRollView(rolled, species, ctx.guild.id, ctx.author)
-            line = f"-# Roll de {ctx.author.mention} · +{total} {CURRENCY_NAME} · {status.rolls_left}/{status.max_rolls} rolls restants"
+            line = f"-# Roll de {ctx.author.mention} · +{format_number(total)} {CURRENCY_NAME} · {status.rolls_left}/{status.max_rolls} rolls restants"
             if status.bonus_rolls:
                 line += f" (+{status.bonus_rolls} bonus)"
             line += f" · {claims_text(status)}"
@@ -1106,8 +1272,11 @@ class Rolls(commands.Cog):
                 line += " · 🐺 chasse en meute (gratuit)"
             if index == len(rolled) and len(rolled) < count:
                 line += f" · plus assez de rolls : {len(rolled)} sur {count}"
-            view.message = await ctx.send(
-                "\n".join([*notices.lines, line]),
+            # Only the first card answers the command: with /rc, the next ones
+            # sent as follow-ups would each repeat "X used /rc" above them.
+            send = ctx.send if index == 1 else ctx.channel.send
+            view.message = await send(
+                "\n".join([*_bonus_lines(roll), *notices.lines, line]),
                 embed=roll_embed(roll, species, compact=compact),
                 view=view,
                 allowed_mentions=_mentions(notices.pinged),

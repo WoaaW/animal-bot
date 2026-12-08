@@ -2,7 +2,8 @@ from sqlalchemy import UniqueConstraint, inspect, select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from .config import DATABASE_URL
-from .economy import roll_appeal
+from .dinosaurs import FOSSIL_PRICE
+from .economy import UPGRADES, roll_appeal, upgrade_price
 from .models import Base, PlayerState, Rescue
 
 # What the multi-roll cost when it was a shop unlock (refunded, it's free now).
@@ -68,6 +69,30 @@ def _refund_multi_roll(conn) -> None:
     )
 
 
+def _backfill_total_earned(conn) -> None:
+    # total_earned came late: estimate it, for rows still at 0, as the
+    # balance plus everything spent (every shop level bought and the fossil
+    # fragments held). A player who truly earned nothing stays at 0.
+    columns = {key: column for key, (column, *_rest) in UPGRADES.items()}
+    rows = conn.execute(
+        select(PlayerState.guild_id, PlayerState.user_id, PlayerState.points, PlayerState.fossils,
+               *columns.values()).where(PlayerState.total_earned == 0)
+    ).all()
+    for row in rows:
+        spent = sum(
+            upgrade_price(key, level)
+            for key, column in columns.items()
+            for level in range(getattr(row, column.key) or 0)
+        )
+        total = row.points + spent + (row.fossils or 0) * FOSSIL_PRICE
+        if total:
+            conn.execute(
+                update(PlayerState)
+                .where(PlayerState.guild_id == row.guild_id, PlayerState.user_id == row.user_id)
+                .values(total_earned=total)
+            )
+
+
 async def init_db() -> None:
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
@@ -75,3 +100,4 @@ async def init_db() -> None:
         await conn.run_sync(_add_missing_columns)
         await conn.run_sync(_roll_missing_appeal)
         await conn.run_sync(_refund_multi_roll)
+        await conn.run_sync(_backfill_total_earned)

@@ -15,7 +15,7 @@ from ..economy import (
     reserve_income,
 )
 from ..models import Animal, Rescue
-from .rolls import _fold, format_appeal, format_rate, format_reserve_bonus, format_wait, paginate, send_pages
+from .rolls import _fold, format_appeal, format_number, format_rate, format_reserve_bonus, format_wait, paginate, send_pages
 
 
 async def _rescues(guild_id: int, user_id: int) -> list[tuple[Rescue, Animal]]:
@@ -103,7 +103,7 @@ class Totems(commands.Cog):
                 value=f"-# Tes totems produisent pendant {format_wait(RESERVE_CAP_SECONDS)} au maximum, puis attendent que tu récoltes.",
                 inline=False,
             )
-        content = f"Tu as récolté **{paid}** {CURRENCY_NAME} grâce à tes totems !" if paid else None
+        content = f"Tu as récolté **{format_number(paid)}** {CURRENCY_NAME} grâce à tes totems !" if paid else None
         await send_pages(ctx, pages, content=content)
 
     @totem.command(name="add", description="Fais d'un de tes animaux sauvés un totem.")

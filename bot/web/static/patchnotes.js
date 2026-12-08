@@ -3,6 +3,21 @@
 // interpreted (app.js escapes the rest).
 const PATCH_NOTES = [
   {
+    date: "2026-12-08",
+    title: "Nouveautés du shop 🛒",
+    items: [
+      "Toutes les améliorations du `/shop` sont maintenant visibles dès le début, et les prix s'affichent avec des espaces (`2 500 000`).",
+      "L'amélioration **Aura** s'arrête maintenant au **niveau 20**. Dès le **niveau 10**, tes rolls peuvent sortir avec une aura **6 étoiles** 🌟🌟🌟🌟🌟🌟, qui rapporte ×8 en totem : un peu plus de chances à chaque niveau, jusqu'à **4 %** au niveau 20.",
+      "Nouvelle amélioration **🔶 Boost de wishlist** (200 000, 500 000 puis 1 000 000) : à chaque roll, **10 %**, **20 %** puis **30 %** de chances de tomber sur un animal de ta wishlist de la rareté tirée. Les wishes de collection ne comptent pas.",
+      "Nouvelle amélioration **🔴 Re-roll** (500 000, 1 000 000 puis 2 500 000) : quand tu tires un animal que tu as déjà, **20 %**, **30 %** puis **35 %** de chances d'en tirer un autre de la même rareté à la place. Ça peut s'enchaîner plusieurs fois ! Un animal de ta wishlist n'est jamais re-rollé.",
+      "Nouvelle amélioration **🟤 Fragments de fossile** (300 000, 800 000 puis 2 000 000) : dès la chance 10, chaque roll a **0,2 %**, **0,4 %** puis **0,6 %** de chances de déterrer un fragment. Avec 10 fragments, tu réveilles un dinosaure depuis le `/shop`, même sans les Cuirassés !",
+      "**Pitié des dinosaures** pour tout le monde : dès la chance 10, après **2 500 rolls** sans dinosaure, le suivant est garanti. Les rolls faits depuis la sortie des dinosaures comptent déjà ! Où tu en es : `/balance` ou `/dinos`.",
+      "Nouveau classement dans `/top` (et colonne sur le site) : les **baies récoltées en tout** depuis le début du jeu.",
+      "Un petit `new` devant le nom d'un animal roll indique que tu ne l'as pas encore dans ta réserve.",
+      "Avec `/rc 5` en fiches, seule la première fiche répond à ta commande : moins de lignes inutiles dans le salon.",
+    ],
+  },
+  {
     date: "2026-12-03",
     title: "Tes réglages ⚙️",
     items: [

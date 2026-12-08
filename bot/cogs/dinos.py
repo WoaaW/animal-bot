@@ -8,10 +8,11 @@ from sqlalchemy import select
 
 from .. import dinosaurs
 from ..db import SessionLocal
-from ..economy import get_status, refresh_rolls, seconds_until_special_reset, set_hunt
+from ..economy import get_status, refresh_rolls, seconds_until_day_reset, set_hunt
 from ..models import Animal
 from ..species_collections import rescued_species
-from .rolls import MENU_COLOR, RARITY_LABEL, RARITY_UNLOCK_LEVEL, _fold, format_wait
+from .economy import pity_line
+from .rolls import MENU_COLOR, RARITY_LABEL, RARITY_UNLOCK_LEVEL, _fold, dino_pity, format_wait
 
 
 def dinos_embed(species: list[Animal], pool: list[Animal], member: discord.abc.User) -> discord.Embed:
@@ -69,7 +70,15 @@ class Dinos(commands.Cog):
             pool = list(
                 (await session.execute(select(Animal).where(Animal.rarity == dinosaurs.DINO_TIER))).scalars()
             )
-        await ctx.send(embed=dinos_embed(species, pool, target))
+            status = await get_status(session, ctx.guild.id, target.id)
+            pity = await dino_pity(session, ctx.guild.id, target.id)
+        embed = dinos_embed(species, pool, target)
+        footer = pity_line(status, pity).strip()
+        if status.fossils or status.fossil_roll_level or status.dinos.fossils:
+            footer += f"\n⛏️ Fragments de fossile : {status.fossils}/{dinosaurs.FOSSILS_PER_DINO}"
+        if footer.strip():
+            embed.add_field(name="Pour le prochain", value=footer.strip(), inline=False)
+        await ctx.send(embed=embed)
 
     @commands.hybrid_command(name="hunt", description="Choisis l'animal que tu chasses (2 Théropodes).")
     @app_commands.describe(animal="L'animal à chasser (vide : voir ta proie actuelle)")
@@ -139,7 +148,7 @@ class Dinos(commands.Cog):
         else:
             await ctx.send(
                 f"Tu as déjà rechargé tes rolls aujourd'hui ! Le refresh revient dans "
-                f"{format_wait(seconds_until_special_reset())}."
+                f"{format_wait(seconds_until_day_reset())}."
             )
 
 

@@ -9,6 +9,14 @@ from ..economy import (
     CURRENCY_WORD,
     UPGRADES,
     PlayerStatus,
+    APPEAL,
+    BASE_MAX_APPEAL,
+    FOSSIL_ROLL_CHANCE,
+    REROLL_CHANCE,
+    WISH_BOOST_CHANCE,
+    SIX_STAR_LEVEL,
+    SIX_STAR_MAX_CHANCE,
+    MAX_APPEAL_LEVEL,
     appeal_odds,
     buy_fossil,
     buy_upgrade,
@@ -17,6 +25,7 @@ from ..economy import (
     get_status,
     hatch_fossils,
     seconds_until_reset,
+    seconds_until_day_reset,
     seconds_until_special_reset,
     upgrade_max_level,
     upgrade_maxed,
@@ -24,6 +33,9 @@ from ..economy import (
 )
 from ..species_collections import rescued_species
 from .rolls import (
+    dino_pity,
+    format_number,
+    SIX_STAR,
     MENU_COLOR,
     RARITY_LABEL,
     RARITY_UNLOCK_LEVEL,
@@ -56,7 +68,9 @@ def _format_odds(odds: dict[str, float], luck_level: int) -> str:
 
 
 def _format_appeal_odds(odds: dict[int, float]) -> str:
-    return " · ".join(f"{stars}★ {_percent(pct)}" for stars, pct in odds.items())
+    return " · ".join(
+        f"{stars}{SIX_STAR if stars > BASE_MAX_APPEAL else '★'} {_percent(pct)}" for stars, pct in odds.items()
+    )
 
 
 def _level(status: PlayerStatus, upgrade: str) -> int:
@@ -67,12 +81,15 @@ def _level(status: PlayerStatus, upgrade: str) -> int:
         "reserve": status.reserve_slots,
         "appeal": status.appeal_level,
         "special": status.special_roll,
+        "reroll": status.reroll_level,
+        "wish": status.wish_boost_level,
+        "fossil": status.fossil_roll_level,
     }[upgrade]
 
 
 def _cost(status: PlayerStatus, upgrade: str) -> str:
     level = _level(status, upgrade)
-    return "maximum atteint" if upgrade_maxed(upgrade, level) else f"{upgrade_price(upgrade, level)} {CURRENCY_NAME}"
+    return "maximum atteint" if upgrade_maxed(upgrade, level) else f"{format_number(upgrade_price(upgrade, level))} {CURRENCY_NAME}"
 
 
 def _progress(status: PlayerStatus, upgrade: str) -> str:
@@ -85,21 +102,13 @@ def _progress(status: PlayerStatus, upgrade: str) -> str:
     return f"`|{'*' * level}{'-' * (max_level - level)}|` {level}/{max_level}"
 
 
-# Shop order: cheapest first level first, the order they unlock in. The ones
-# not in ALWAYS_SHOWN stay hidden until the player has once had enough points
-# for their first level (peak_points), so the shop unfolds bit by bit and
-# never folds back.
+# Shop order: cheapest first level first. Every upgrade is always shown
+# (they used to unfold as peak_points reached their first price).
 SHOP_ORDER = sorted(UPGRADES, key=lambda upgrade: upgrade_price(upgrade, 0))
-ALWAYS_SHOWN = {"luck"}
 
 
 def visible_upgrades(status: PlayerStatus) -> list[str]:
-    return [
-        upgrade for upgrade in SHOP_ORDER
-        if upgrade in ALWAYS_SHOWN
-        or _level(status, upgrade) > 0
-        or status.peak_points >= upgrade_price(upgrade, 0)
-    ]
+    return list(SHOP_ORDER)
 
 
 def shop_embed(status: PlayerStatus) -> discord.Embed:
@@ -114,7 +123,7 @@ def shop_embed(status: PlayerStatus) -> discord.Embed:
 
     embed = discord.Embed(
         title="Boutique",
-        description=f"Tu as **{status.points}** {CURRENCY_NAME}.",
+        description=f"Tu as **{format_number(status.points)}** {CURRENCY_NAME}.",
         color=MENU_COLOR,
     )
     # upgrade -> (field name, field value). A maxed upgrade shows where the
@@ -147,40 +156,77 @@ def shop_embed(status: PlayerStatus) -> discord.Embed:
         f"Jusqu'à **{status.max_reserve}** `/totem`." if reserve_maxed
         else f"Jusqu'à {status.max_reserve} → **{status.max_reserve + 1}** `/totem`.",
     )
+    appeal_maxed = upgrade_maxed("appeal", status.appeal_level)
     fields["appeal"] = (
-        f"🟣 Aura niveau {status.appeal_level + 1} — {upgrade_price('appeal', status.appeal_level)} {CURRENCY_NAME}",
-        f"Plus de chances de tirer des animaux avec une bonne aura.\n"
-        f"Tes chances : {_format_appeal_odds(appeal_odds(status.appeal_level))}\n"
-        f"Au niveau suivant : {_format_appeal_odds(appeal_odds(status.appeal_level + 1))}",
+        f"🟣 Aura {'' if appeal_maxed else f'niveau {status.appeal_level + 1} '}— {_cost(status, 'appeal')}",
+        "Plus de chances de tirer des animaux avec une bonne aura. "
+        + (f"Dès le niveau {SIX_STAR_LEVEL}, les animaux **6 étoiles** ({SIX_STAR * (BASE_MAX_APPEAL + 1)}, "
+           f"×{APPEAL[BASE_MAX_APPEAL + 1][1]} de revenu en totem), jusqu'à {SIX_STAR_MAX_CHANCE} % au niveau {MAX_APPEAL_LEVEL}.\n")
+        + f"Tes chances : {_format_appeal_odds(appeal_odds(status.appeal_level))}"
+        + ("" if appeal_maxed else
+           f"\nAu niveau suivant : {_format_appeal_odds(appeal_odds(status.appeal_level + 1))}"),
     )
     special = status.special_roll
     special_maxed = upgrade_maxed("special", special)
     fields["special"] = (
         f"🟠 Roll spécial — {_cost(status, 'special')}",
-        (f"**{special}** rolls spéciaux par jour" if special_maxed
-         else f"{special} → **{special + 1}** roll{'s' if special else ''} spécia{'ux' if special else 'l'} par jour")
-        + " parmi les animaux du milestone de ton choix (`/rescue <groupe>`), en plus de tes rolls habituels.",
+        (f"**{special}** rolls spéciaux" if special_maxed
+         else f"{special} → **{special + 1}** roll{'s' if special else ''} spécia{'ux' if special else 'l'}")
+        + " à midi et à minuit, parmi les animaux du milestone de ton choix (`/rescue <groupe>`), en plus de tes rolls "
+        "habituels. Toujours **rare** ou mieux, avec plus de chances pour les raretés au-dessus.",
+    )
+    level = status.reroll_level
+    reroll_maxed = upgrade_maxed("reroll", level)
+    fields["reroll"] = (
+        f"🔴 Re-roll — {_cost(status, 'reroll')}",
+        (f"**{REROLL_CHANCE[level]} %**" if reroll_maxed
+         else f"{REROLL_CHANCE[level]} % → **{REROLL_CHANCE[level + 1]} %**")
+        + " de chances, quand tu tires un animal que tu as déjà, d'en tirer un autre de la même rareté "
+        "(et du même groupe pour un roll spécial). Ça peut recommencer si le nouveau est aussi déjà à toi.",
+    )
+    level = status.wish_boost_level
+    wish_maxed = upgrade_maxed("wish", level)
+    fields["wish"] = (
+        f"🔶 Boost de wishlist — {_cost(status, 'wish')}",
+        (f"**{WISH_BOOST_CHANCE[level]} %**" if wish_maxed
+         else f"{WISH_BOOST_CHANCE[level]} % → **{WISH_BOOST_CHANCE[level + 1]} %**")
+        + " de chances, à chaque roll, de tomber sur un animal de ta `/wish list` de la rareté tirée "
+        "(s'il y en a un). Pas pour la collection souhaitée.",
+    )
+    level = status.fossil_roll_level
+    fossil_maxed = upgrade_maxed("fossil", level)
+    unlock = RARITY_UNLOCK_LEVEL[dinosaurs.DINO_TIER]
+    fields["fossil"] = (
+        f"🟤 Fragments de fossile — {_cost(status, 'fossil')}",
+        (f"**{_percent(FOSSIL_ROLL_CHANCE[level])}**" if fossil_maxed
+         else f"{_percent(FOSSIL_ROLL_CHANCE[level])} → **{_percent(FOSSIL_ROLL_CHANCE[level + 1])}**")
+        + f" de chances, à chaque roll dès la chance {unlock}, de déterrer un fragment de fossile. "
+        f"Avec {dinosaurs.FOSSILS_PER_DINO} fragments, tu réveilles un dinosaure.",
     )
     for upgrade in visible_upgrades(status):
         name, value = fields[upgrade]
         embed.add_field(name=name, value=f"{_progress(status, upgrade)}\n{value}", inline=False)
     if status.dinos.fossils:
-        embed.add_field(name=f"⛏️ Fouilles — {dinosaurs.FOSSIL_PRICE} {CURRENCY_NAME}", value=_fossil_text(status), inline=False)
+        embed.add_field(name=f"⛏️ Fouilles — {format_number(dinosaurs.FOSSIL_PRICE)} {CURRENCY_NAME}", value=_fossil_text(status), inline=False)
+    elif status.fossils:
+        embed.add_field(name="⛏️ Fossiles", value=_fossil_text(status), inline=False)
     return embed
 
 
 def _fossil_text(status: PlayerStatus) -> str:
-    """The fossil shop's field (Cuirassés 3/3)."""
+    """The fragments' field: the Cuirassés' fossil shop (3/3), or just the
+    gauge for a player who found fragments in rolls."""
     total = dinosaurs.FOSSILS_PER_DINO
     held = min(status.fossils, total)
-    text = (
-        f"`|{'*' * held}{'-' * (total - held)}|` {status.fossils}/{total} fragments de fossile\n"
-        f"Un fragment par jour. Avec {total} fragments, tu réveilles un dinosaure de la famille de ton choix."
-    )
+    text = f"`|{'*' * held}{'-' * (total - held)}|` {status.fossils}/{total} fragments de fossile\n"
+    if status.dinos.fossils:
+        text += f"Un fragment par jour. Avec {total} fragments, tu réveilles un dinosaure de la famille de ton choix."
+    else:
+        text += f"Avec {total} fragments, tu réveilles un dinosaure au hasard (3 Cuirassés 🛡️ te laissent choisir sa famille)."
     if status.fossils >= total:
-        text += "\n**Choisis sa famille avec les boutons !**"
-    elif not status.fossil_ready:
-        text += f"\nProchain fragment dans {format_wait(seconds_until_special_reset())}."
+        text += "\n**Choisis sa famille avec les boutons !**" if status.dinos.fossils else "\n**Réveille-le avec le bouton !**"
+    elif status.dinos.fossils and not status.fossil_ready:
+        text += f"\nProchain fragment dans {format_wait(seconds_until_day_reset())}."
     return text
 
 
@@ -199,11 +245,21 @@ def _dino_lines(status: PlayerStatus) -> str:
     lines = ""
     if status.dinos.refresh:
         lines += "\nRefresh des rolls (`/refresh`) : " + (
-            "**prêt**" if status.refresh_ready else f"recharge dans {format_wait(seconds_until_special_reset())}"
+            "**prêt**" if status.refresh_ready else f"recharge dans {format_wait(seconds_until_day_reset())}"
         )
-    if status.dinos.fossils:
+    if status.dinos.fossils or status.fossils or status.fossil_roll_level:
         lines += f"\nFragments de fossile : **{status.fossils}/{dinosaurs.FOSSILS_PER_DINO}**"
     return lines
+
+
+def pity_line(status: PlayerStatus, pity: int) -> str:
+    """Where the dinosaur pity stands, once dinosaurs are rollable."""
+    if status.luck_level < RARITY_UNLOCK_LEVEL[dinosaurs.DINO_TIER]:
+        return ""
+    return (
+        f"\n🦴 Pitié : **{format_number(pity)}/{format_number(dinosaurs.DINO_PITY)}** rolls sans dinosaure "
+        "(le dernier est garanti)"
+    )
 
 
 class ShopView(discord.ui.View):
@@ -224,8 +280,11 @@ class ShopView(discord.ui.View):
             "reserve": self.reserve,
             "appeal": self.appeal,
             "special": self.special,
+            "reroll": self.reroll,
+            "wish": self.wish,
+            "fossil": self.fossil,
         }
-        # A sixth button: discord.py puts it on a second row by itself.
+        # Past five buttons, discord.py starts a second row.
         self.clear_items()
         for upgrade in visible_upgrades(self.status):
             button = buttons[upgrade]
@@ -245,6 +304,11 @@ class ShopView(discord.ui.View):
                     )
                     button.callback = self._hatcher(group.key)
                     self.add_item(button)
+        # Fragments found in rolls, without the Cuirassés: a dinosaur of any family.
+        elif self.status.fossils >= dinosaurs.FOSSILS_PER_DINO:
+            button = discord.ui.Button(emoji="🦴", label="Réveiller un dinosaure", style=discord.ButtonStyle.success, row=2)
+            button.callback = self._hatcher(None)
+            self.add_item(button)
 
     async def _dig(self, interaction: discord.Interaction) -> None:
         async with SessionLocal() as session:
@@ -258,12 +322,12 @@ class ShopView(discord.ui.View):
                 message = "Tu as déjà fouillé aujourd'hui !"
             else:
                 message = (
-                    f"Pas assez de {CURRENCY_NAME} : un fragment coûte {dinosaurs.FOSSIL_PRICE}, "
-                    f"tu en as {self.status.points}."
+                    f"Pas assez de {CURRENCY_NAME} : un fragment coûte {format_number(dinosaurs.FOSSIL_PRICE)}, "
+                    f"tu en as {format_number(self.status.points)}."
                 )
             await interaction.followup.send(message, ephemeral=True)
 
-    def _hatcher(self, group_key: str):
+    def _hatcher(self, group_key: str | None):
         async def callback(interaction: discord.Interaction) -> None:
             async with SessionLocal() as session:
                 before = await rescued_species(session, self.guild_id, self.owner_id)
@@ -309,7 +373,10 @@ class ShopView(discord.ui.View):
                 message = "Le prix a changé entre-temps, regarde à nouveau la boutique."
             else:
                 price = upgrade_price(upgrade, from_level)
-                message = f"Pas assez de {CURRENCY_NAME} : ça coûte {price}, tu en as {self.status.points}."
+                message = (
+                    f"Pas assez de {CURRENCY_NAME} : ça coûte {format_number(price)}, "
+                    f"tu en as {format_number(self.status.points)}."
+                )
             await interaction.followup.send(message, ephemeral=True)
 
     @discord.ui.button(emoji="🔷", label="Rolls", style=discord.ButtonStyle.primary)
@@ -336,6 +403,18 @@ class ShopView(discord.ui.View):
     async def special(self, interaction: discord.Interaction, button: discord.ui.Button):
         await self._buy(interaction, "special")
 
+    @discord.ui.button(emoji="🔴", label="Re-roll", style=discord.ButtonStyle.primary)
+    async def reroll(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self._buy(interaction, "reroll")
+
+    @discord.ui.button(emoji="🟤", label="Fragments", style=discord.ButtonStyle.primary)
+    async def fossil(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self._buy(interaction, "fossil")
+
+    @discord.ui.button(emoji="🔶", label="Boost de wishlist", style=discord.ButtonStyle.primary)
+    async def wish(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self._buy(interaction, "wish")
+
     async def on_timeout(self) -> None:
         for item in self.children:
             item.disabled = True
@@ -360,6 +439,7 @@ class Economy(commands.Cog):
         async with SessionLocal() as session:
             status = await get_status(session, ctx.guild.id, ctx.author.id)
             reserve = await get_reserve_status(session, ctx.guild.id, ctx.author.id)
+            pity = await dino_pity(session, ctx.guild.id, ctx.author.id)
 
         claims = f"Claims : **{status.claims}/{status.max_claims}**"
         if status.bonus_claims:
@@ -367,7 +447,7 @@ class Economy(commands.Cog):
         if status.next_claim_in:
             claims += f" (prochain dans {format_wait(status.next_claim_in)})"
         await ctx.send(
-            f"Tu as **{status.points}** {CURRENCY_NAME}.\n"
+            f"Tu as **{format_number(status.points)}** {CURRENCY_NAME}.\n"
             f"Rolls : **{status.rolls_left}/{status.max_rolls}**"
             + (f" (+{status.bonus_rolls} bonus)" if status.bonus_rolls else "")
             + f" (recharge dans {format_wait(seconds_until_reset())}).\n"
@@ -379,7 +459,8 @@ class Economy(commands.Cog):
             f"Niveau de chance : **{status.luck_level}** · niveau d'aura : **{status.appeal_level}**\n"
             f"Échanges restants aujourd'hui : **{status.trades_left}**"
             + _special_line(status)
-            + _dino_lines(status),
+            + _dino_lines(status)
+            + pity_line(status, pity),
         )
 
     @commands.hybrid_command(name="shop", description=f"Dépense tes {CURRENCY_WORD} en améliorations.")
@@ -396,7 +477,7 @@ class Economy(commands.Cog):
             status = await get_status(session, ctx.guild.id, ctx.author.id)
 
         view = ShopView(ctx.author.id, ctx.guild.id, status)
-        content = f"Tu as récolté **{paid}** {CURRENCY_NAME} grâce à tes totems !" if paid else None
+        content = f"Tu as récolté **{format_number(paid)}** {CURRENCY_NAME} grâce à tes totems !" if paid else None
         view.message = await ctx.send(content, embed=shop_embed(status), view=view)
 
 

@@ -8,6 +8,7 @@ so trading a dinosaur away hands its bonus over too.
 """
 
 from dataclasses import dataclass
+from datetime import datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -44,6 +45,13 @@ HERD_PCT = 1              # 3: every non-totem copy earns this % of its totem in
 DUPLICATE_HOURS = 10      # 1+: rescuing a species you own pays its totem income for this long
 FOSSIL_PRICE = 50_000     # 3: one fossil fragment in the shop, once a day
 FOSSILS_PER_DINO = 10     # fragments that make a dinosaur of the chosen group
+
+# Pity (for everyone, not a perk): the DINO_PITY-th regular roll in a row
+# without a dinosaur, counted from luck 10 (when they're rollable), is one.
+# Counted from the Roll log (rolls.py's dino_pity), from PITY_SINCE, the
+# dinosaurs' release, so the rolls made since then count.
+DINO_PITY = 2500
+PITY_SINCE = datetime(2026, 11, 30)  # naive UTC, like Roll.rolled_at
 
 DINO_GROUPS = (
     DinoGroup(
