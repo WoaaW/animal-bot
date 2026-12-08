@@ -12,6 +12,7 @@ from ..economy import (
     APPEAL,
     BASE_MAX_APPEAL,
     MAX_APPEAL_LEVEL,
+    REROLL_CHANCE,
     SIX_STAR_CHANCE,
     appeal_odds,
     buy_fossil,
@@ -75,6 +76,7 @@ def _level(status: PlayerStatus, upgrade: str) -> int:
         "reserve": status.reserve_slots,
         "appeal": status.appeal_level,
         "special": status.special_roll,
+        "reroll": status.reroll_level,
     }[upgrade]
 
 
@@ -174,6 +176,15 @@ def shop_embed(status: PlayerStatus) -> discord.Embed:
         + " à midi et à minuit, parmi les animaux du milestone de ton choix (`/rescue <groupe>`), en plus de tes rolls "
         "habituels. Toujours **rare** ou mieux, avec plus de chances pour les raretés au-dessus.",
     )
+    level = status.reroll_level
+    reroll_maxed = upgrade_maxed("reroll", level)
+    fields["reroll"] = (
+        f"🔴 Re-roll — {_cost(status, 'reroll')}",
+        (f"**{REROLL_CHANCE[level]} %**" if reroll_maxed
+         else f"{REROLL_CHANCE[level]} % → **{REROLL_CHANCE[level + 1]} %**")
+        + " de chances, quand tu tires un animal que tu as déjà, d'en tirer un autre de la même rareté "
+        "(et du même groupe pour un roll spécial). Ça peut recommencer si le nouveau est aussi déjà à toi.",
+    )
     for upgrade in visible_upgrades(status):
         name, value = fields[upgrade]
         embed.add_field(name=name, value=f"{_progress(status, upgrade)}\n{value}", inline=False)
@@ -237,8 +248,9 @@ class ShopView(discord.ui.View):
             "reserve": self.reserve,
             "appeal": self.appeal,
             "special": self.special,
+            "reroll": self.reroll,
         }
-        # A sixth button: discord.py puts it on a second row by itself.
+        # Past five buttons, discord.py starts a second row.
         self.clear_items()
         for upgrade in visible_upgrades(self.status):
             button = buttons[upgrade]
@@ -348,6 +360,10 @@ class ShopView(discord.ui.View):
     @discord.ui.button(emoji="🟠", label="Roll spécial", style=discord.ButtonStyle.primary)
     async def special(self, interaction: discord.Interaction, button: discord.ui.Button):
         await self._buy(interaction, "special")
+
+    @discord.ui.button(emoji="🔴", label="Re-roll", style=discord.ButtonStyle.primary)
+    async def reroll(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self._buy(interaction, "reroll")
 
     async def on_timeout(self) -> None:
         for item in self.children:

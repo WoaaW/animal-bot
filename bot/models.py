@@ -165,6 +165,9 @@ class PlayerState(Base):
     # Fossil fragments held, and the day the last one was bought (Cuirassés 3/3).
     fossils: Mapped[int] = mapped_column(default=0, server_default="0")
     fossil_period: Mapped[int] = mapped_column(default=0, server_default="0")
+    # Shop level of the re-roll (REROLL_CHANCE in economy.py): an animal
+    # already owned may be swapped for another of its tier.
+    reroll_level: Mapped[int] = mapped_column(default=0, server_default="0")
 
 
 class PlayerSettings(Base):

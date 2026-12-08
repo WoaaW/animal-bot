@@ -19,6 +19,7 @@ from ..economy import (
     CURRENCY_NAME,
     MILESTONE_POINTS_BONUS,
     RARITY_POINTS,
+    REROLL_CHANCE,
     RESERVE_BASE_INCOME,
     ReserveStatus,
     add_points,
@@ -474,6 +475,17 @@ class RolledAnimal:
     # The roller's rolls left right after this one (regular, then bonus).
     rolls_left: int = 0
     bonus_rolls: int = 0
+    # Animals the shop's re-roll swapped away, in order (already owned).
+    rerolled: list[Animal] = field(default_factory=list)
+
+
+def _reroll_line(roll: RolledAnimal) -> list[str]:
+    """The line above a card telling the re-roll swapped animals, if it did."""
+    if not roll.rerolled:
+        return []
+    chain = " → ".join([*(a.name for a in roll.rerolled), f"**{roll.animal.name}**"])
+    times = f" ×{len(roll.rerolled)}" if len(roll.rerolled) > 1 else ""
+    return [f"🔴 Re-roll{times} : {chain}"]
 
 
 def roll_embed(roll: RolledAnimal, species: list[Animal], *, compact: bool = False) -> discord.Embed:
@@ -572,6 +584,8 @@ def multi_roll_embed(rolled: list[RolledAnimal], roller: discord.abc.User) -> di
         )
         if roll.owned:
             line += f" · déjà ×{len(roll.owned)}"
+        if roll.rerolled:
+            line += f" · 🔴 re-roll{f' ×{len(roll.rerolled)}' if len(roll.rerolled) > 1 else ''}"
         if roller.id in roll.wishers:
             line += " · ⭐"
         if roll.pack:
@@ -628,7 +642,7 @@ class MultiRollView(discord.ui.View):
             roll = self.rolled[index]
             view = RescueView(roll.animal, self.guild_id, roll.appeal, self.roller.id, protected=is_roller)
             # Wishers were notified with the table: name them, don't ping again.
-            lines = _wish_lines(roll, self.roller.id, view.protected_until).lines
+            lines = [*_reroll_line(roll), *_wish_lines(roll, self.roller.id, view.protected_until).lines]
             lines.append(f"-# Roll {index + 1}/{len(self.rolled)} de {self.roller.mention} · +{roll.points} {CURRENCY_NAME}")
             await interaction.response.send_message(
                 "\n".join(lines),
@@ -973,6 +987,7 @@ class Rolls(commands.Cog):
             # The Tyrannosaure only comes once the nine other dinosaurs are owned.
             dinos = dinosaurs.dino_bonus(species)
             pool = dinosaurs.rollable(pool, dinos)
+            owned_ids = {a.id for a in species}
             # An empty pool (seed never run) mustn't cost a roll.
             status = None
             consume = consume_special_roll if special else consume_roll
@@ -981,6 +996,19 @@ class Rolls(commands.Cog):
                 """One animal, logged and paid, as the roll it was spent on."""
                 hunted = status.hunt_animal_id if dinos.hunt else None
                 animal = _weighted_pick(pool, odds, hunted)
+                # Re-roll (shop): an animal already owned may be swapped for
+                # another of its tier, within the same pool (so the same
+                # milestone for a special roll), again while it lands on owned ones.
+                rerolled = []
+                chance = REROLL_CHANCE[status.reroll_level]
+                while chance and animal.id in owned_ids and random.random() * 100 < chance:
+                    # Never one already seen in this chain.
+                    seen = {animal.id, *(a.id for a in rerolled)}
+                    others = [a for a in pool if a.rarity == animal.rarity and a.id not in seen]
+                    if not others:
+                        break
+                    rerolled.append(animal)
+                    animal = _weighted_pick(others, {animal.rarity: 1}, hunted)
                 # Rolled per roll, not per animal: the same species can come back
                 # with a better appeal, which makes rescuing it again worthwhile.
                 appeal = roll_appeal(status.appeal_level)
@@ -999,7 +1027,7 @@ class Rolls(commands.Cog):
                 # Every roll pays its rarity's points, in the same transaction
                 # as the roll it was spent on (added by the caller).
                 points = milestone_points(RARITY_POINTS[animal.rarity], len(reached))
-                return RolledAnimal(animal, appeal, points, pack=pack)
+                return RolledAnimal(animal, appeal, points, pack=pack, rerolled=rerolled)
 
             for _ in range(count if pool else 0):
                 # Stops at the first refusal: as many rolls as are left.
@@ -1097,7 +1125,7 @@ class Rolls(commands.Cog):
             view = RescueView(roll.animal, ctx.guild.id, roll.appeal, ctx.author.id)
             notices = _wish_lines(roll, ctx.author.id, view.protected_until, wisher_prefs)
             view.message = await ctx.send(
-                "\n".join([*notices.lines, counters]),
+                "\n".join([*_reroll_line(roll), *notices.lines, counters]),
                 embed=roll_embed(roll, species),
                 view=view,
                 allowed_mentions=_mentions(notices.pinged),
@@ -1151,7 +1179,7 @@ class Rolls(commands.Cog):
             if index == len(rolled) and len(rolled) < count:
                 line += f" · plus assez de rolls : {len(rolled)} sur {count}"
             view.message = await ctx.send(
-                "\n".join([*notices.lines, line]),
+                "\n".join([*_reroll_line(roll), *notices.lines, line]),
                 embed=roll_embed(roll, species, compact=compact),
                 view=view,
                 allowed_mentions=_mentions(notices.pinged),

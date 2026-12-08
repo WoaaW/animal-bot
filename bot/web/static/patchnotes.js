@@ -8,6 +8,7 @@ const PATCH_NOTES = [
     items: [
       "L'amélioration **Aura** du `/shop` s'arrête maintenant au **niveau 20**.",
       "Au niveau 20, tes rolls peuvent sortir avec une aura **6 étoiles** 🌟🌟🌟🌟🌟🌟 (2 % de chances), qui rapporte ×8 en totem.",
+      "Nouvelle amélioration **🔴 Re-roll** au `/shop` (500 000, 1 000 000 puis 2 000 000) : quand tu tires un animal que tu as déjà, **20 %**, **30 %** puis **35 %** de chances d'en tirer un autre de la même rareté à la place. Ça peut s'enchaîner plusieurs fois !",
       "Petit plus : un 🔵 devant le nom d'un animal roll indique que tu ne l'as pas encore dans ta réserve.",
     ],
   },
