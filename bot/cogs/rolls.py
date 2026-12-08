@@ -1203,7 +1203,10 @@ class Rolls(commands.Cog):
                 line += " · 🐺 chasse en meute (gratuit)"
             if index == len(rolled) and len(rolled) < count:
                 line += f" · plus assez de rolls : {len(rolled)} sur {count}"
-            view.message = await ctx.send(
+            # Only the first card answers the command: with /rc, the next ones
+            # sent as follow-ups would each repeat "X used /rc" above them.
+            send = ctx.send if index == 1 else ctx.channel.send
+            view.message = await send(
                 "\n".join([*_reroll_line(roll), *notices.lines, line]),
                 embed=roll_embed(roll, species, compact=compact),
                 view=view,
