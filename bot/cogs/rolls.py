@@ -213,7 +213,7 @@ def format_reserve_bonus(status: ReserveStatus) -> str:
 # is drawn with this golden emoji instead (⭐ already marks wishes).
 SIX_STAR = "🌟"
 # Before a rolled animal's badge and name when the roller doesn't own it yet.
-NEW_MARK = "🔵"
+NEW_MARK = "`new`"
 
 
 def format_appeal(appeal: int) -> str:
