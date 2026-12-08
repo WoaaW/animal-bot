@@ -216,6 +216,7 @@ const RANKING_COLUMNS = [
   { key: "score", label: "Score", value: (p) => p.score, show: (p) => nf.format(p.score) },
   { key: "income", label: "Baies/h", value: (p) => p.income, show: (p) => nf1.format(p.income) },
   { key: "points", label: "Baies", value: (p) => p.points, show: (p) => nf.format(p.points) },
+  { key: "earned", label: "Récoltées", value: (p) => p.earned, show: (p) => nf.format(p.earned) },
   { key: "species", label: "Espèces", value: (p) => p.species, show: (p) => `${p.species}` },
   { key: "collections", label: "Collections", value: (p) => p.collectionsDone.length, show: (p) => `${p.collectionsDone.length}/${state.data.collections.length}` },
   { key: "milestones", label: "Milestones", value: (p) => p.milestonesDone.length, show: (p) => badges(p) || "—" },
@@ -288,7 +289,7 @@ function viewPlayer(id) {
     </div>
     <div class="grid stats">
       ${stat("Score", nf.format(p.score))}
-      ${stat("Baies", nf.format(p.points), `record : ${nf.format(p.peak)}`)}
+      ${stat("Baies", nf.format(p.points), `record : ${nf.format(p.peak)} · ${nf.format(p.earned)} récoltées en tout`)}
       ${stat("Revenu des totems", `${nf1.format(p.income)}<span class="muted small"> /h</span>`,
         `base ${p.incomeBase}${p.collectionBonus ? ` · +${p.collectionBonus} % collections` : ""}${p.milestoneBonus ? ` · +${p.milestoneBonus} % milestones` : ""}`)}
       ${stat("Espèces", `${p.species}<span class="muted small"> / ${Object.keys(d.animals).length}</span>`, `${p.rescues} animaux en tout`)}

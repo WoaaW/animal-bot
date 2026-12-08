@@ -108,6 +108,7 @@ async def guild_data(session, guild_id: int) -> dict:
                 "id": str(user_id),  # 64-bit: too big for a JS number
                 "points": state.points if state else 0,
                 "peak": status.peak_points if status else 0,
+                "earned": state.total_earned if state else 0,
                 "score": sum(animal_score(animals[r.animal_id].rarity, r.appeal) for r in owned),
                 "species": len(species),
                 "rescues": len(owned),
