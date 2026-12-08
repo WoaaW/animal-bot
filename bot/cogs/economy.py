@@ -11,11 +11,12 @@ from ..economy import (
     PlayerStatus,
     APPEAL,
     BASE_MAX_APPEAL,
-    MAX_APPEAL_LEVEL,
     FOSSIL_ROLL_CHANCE,
     REROLL_CHANCE,
     WISH_BOOST_CHANCE,
-    SIX_STAR_CHANCE,
+    SIX_STAR_LEVEL,
+    SIX_STAR_MAX_CHANCE,
+    MAX_APPEAL_LEVEL,
     appeal_odds,
     buy_fossil,
     buy_upgrade,
@@ -158,9 +159,9 @@ def shop_embed(status: PlayerStatus) -> discord.Embed:
     appeal_maxed = upgrade_maxed("appeal", status.appeal_level)
     fields["appeal"] = (
         f"🟣 Aura {'' if appeal_maxed else f'niveau {status.appeal_level + 1} '}— {_cost(status, 'appeal')}",
-        ("Tu as débloqué les animaux **6 étoiles** !\n" if appeal_maxed else
-         f"Plus de chances de tirer des animaux avec une bonne aura. Au niveau {MAX_APPEAL_LEVEL}, "
-         f"débloque les animaux **6 étoiles** ({SIX_STAR_CHANCE} %, ×{APPEAL[BASE_MAX_APPEAL + 1][1]} de revenu en totem).\n")
+        "Plus de chances de tirer des animaux avec une bonne aura. "
+        + (f"Dès le niveau {SIX_STAR_LEVEL}, les animaux **6 étoiles** ({SIX_STAR * (BASE_MAX_APPEAL + 1)}, "
+           f"×{APPEAL[BASE_MAX_APPEAL + 1][1]} de revenu en totem), jusqu'à {SIX_STAR_MAX_CHANCE} % au niveau {MAX_APPEAL_LEVEL}.\n")
         + f"Tes chances : {_format_appeal_odds(appeal_odds(status.appeal_level))}"
         + ("" if appeal_maxed else
            f"\nAu niveau suivant : {_format_appeal_odds(appeal_odds(status.appeal_level + 1))}"),

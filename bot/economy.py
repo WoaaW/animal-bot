@@ -76,10 +76,12 @@ BASE_MAX_APPEAL = 5
 # weight multiplier, like LUCK_STEP does for rarities: at level 10, ★★★★★ is
 # ×5 and ★ never moves. The roller's level applies, whoever rescues.
 APPEAL_STEP = 0.1
-# The shop's appeal upgrade stops at this level, which also brings ★★★★★★
-# at a flat SIX_STAR_CHANCE %, the other stars sharing the rest.
+# The shop's appeal upgrade stops at MAX_APPEAL_LEVEL. ★★★★★★ comes from
+# SIX_STAR_LEVEL, its chance growing evenly up to SIX_STAR_MAX_CHANCE % at
+# the cap (see six_star_chance), the other stars sharing the rest.
 MAX_APPEAL_LEVEL = 20
-SIX_STAR_CHANCE = 2
+SIX_STAR_LEVEL = 10
+SIX_STAR_MAX_CHANCE = 4
 # Animals that fit in the reserve, before shop upgrades (PlayerState.reserve_slots).
 BASE_RESERVE_SLOTS = 1
 # Income piles up for at most this long between two collections.
@@ -116,15 +118,24 @@ WISH_BOOST_CHANCE = (0, 10, 20, 30)
 FOSSIL_ROLL_CHANCE = (0, 0.2, 0.4, 0.6)
 
 
+def six_star_chance(level: int) -> float:
+    """% chance of ★★★★★★ at an appeal level: 0 below SIX_STAR_LEVEL, then
+    even steps up to SIX_STAR_MAX_CHANCE at MAX_APPEAL_LEVEL (≈0,36 % at 10)."""
+    if level < SIX_STAR_LEVEL:
+        return 0
+    steps = MAX_APPEAL_LEVEL - SIX_STAR_LEVEL + 1
+    return SIX_STAR_MAX_CHANCE * min(level - SIX_STAR_LEVEL + 1, steps) / steps
+
+
 def appeal_odds(level: int) -> dict[int, float]:
     """A player's chance (in %) of rolling each appeal: ★ to ★★★★★ by their
-    weights, plus ★★★★★★ at a flat SIX_STAR_CHANCE % from MAX_APPEAL_LEVEL."""
+    weights, plus ★★★★★★ from SIX_STAR_LEVEL (six_star_chance)."""
     weights = {
         stars: chance * (1 + APPEAL_STEP * (stars - 1) * level)
         for stars, (chance, _) in APPEAL.items()
         if stars <= BASE_MAX_APPEAL
     }
-    six = SIX_STAR_CHANCE if level >= MAX_APPEAL_LEVEL else 0
+    six = six_star_chance(level)
     total = sum(weights.values())
     odds = {stars: w / total * (100 - six) for stars, w in weights.items()}
     if six:

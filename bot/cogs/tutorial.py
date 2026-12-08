@@ -4,7 +4,7 @@ from discord.ext import commands
 
 from ..economy import (
     BASE_MAX_APPEAL,
-    MAX_APPEAL_LEVEL,
+    SIX_STAR_LEVEL,
     BASE_CLAIMS,
     BASE_RESERVE_SLOTS,
     BASE_ROLLS,
@@ -73,7 +73,7 @@ def _pages() -> list[discord.Embed]:
             f"plus elle est rare. Chaque roll te rapporte des {CURRENCY_NAME}, même si tu ne sauves pas l'animal :\n"
             f"{rarities}\n \n"
             "Chaque roll tire aussi une **aura** (de ★ à " + "★" * best_aura + ") : "
-            f"plus elle est haute, plus l'animal rapportera s'il devient totem. Au niveau {MAX_APPEAL_LEVEL} d'aura "
+            f"plus elle est haute, plus l'animal rapportera s'il devient totem. Dès le niveau {SIX_STAR_LEVEL} d'aura "
             f"du `/shop`, une aura **6 étoiles** ({SIX_STAR * (BASE_MAX_APPEAL + 1)}) devient possible.\n"
             f"Un {NEW_MARK} devant le nom d'un animal roll veut dire que tu ne l'as pas encore.",
         ),
