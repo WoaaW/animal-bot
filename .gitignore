@@ -4,6 +4,7 @@ __pycache__/
 .venv/
 venv/
 .env
+.env.test
 *.db
 *.db-journal
 .DS_Store

@@ -4,7 +4,7 @@ import logging
 import discord
 from discord.ext import commands
 
-from .config import DISCORD_TOKEN, PREFIX
+from .config import DEV_GUILD_ID, DISCORD_TOKEN, PREFIX
 from .db import init_db
 
 intents = discord.Intents.default()
@@ -50,8 +50,15 @@ async def on_interaction(interaction: discord.Interaction):
 async def on_ready():
     print(f"Connecté en tant que {bot.user}")
     try:
-        synced = await bot.tree.sync()
-        print(f"{len(synced)} commandes slash synchronisées")
+        if DEV_GUILD_ID:
+            # Test bot: every command on the test server right away.
+            guild = discord.Object(id=DEV_GUILD_ID)
+            bot.tree.copy_global_to(guild=guild)
+            synced = await bot.tree.sync(guild=guild)
+            print(f"{len(synced)} commandes slash synchronisées sur le serveur de test {DEV_GUILD_ID}")
+        else:
+            synced = await bot.tree.sync()
+            print(f"{len(synced)} commandes slash synchronisées")
     except Exception as exc:
         print(f"Échec de la synchronisation des commandes slash : {exc}")
 

@@ -21,6 +21,8 @@ python -m bot.web             # the stats website, http://localhost:8080 (option
 
 Re-run `python -m bot.seed` after editing `bot/data/animals.json` — it skips animals that already exist by name.
 
+**Test bot** (to try features before they reach the Pi): a second Discord application run on the developer's computer. `ENV_FILE` (`bot/config.py`) picks the settings file, so `ENV_FILE=.env.test python -m bot` (and `… -m bot.seed`) uses `.env.test` (template `.env.test.example`, git-ignored like `.env`): its own token, its own `DATABASE_URL` (`test.db`), prefix `?`, and `DEV_GUILD_ID`, which makes `on_ready` copy the commands to that one server and sync them there instantly instead of globally. Copying the Pi's `bot.db` to `test.db` gives real data to test on.
+
 ## Architecture
 
 - **Entry point**: `python -m bot` → `bot/__main__.py`. Initializes the DB schema, loads cogs, starts the bot, syncs slash commands globally on `on_ready`. Global sync can take up to an hour to propagate; use `bot.tree.sync(guild=discord.Object(id=...))` for instant per-guild sync during dev.
