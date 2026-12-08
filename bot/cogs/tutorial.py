@@ -133,7 +133,7 @@ def _pages() -> list[discord.Embed]:
             "· `/trade <membre>` : propose un échange d'animaux, ou fais un cadeau, "
             f"jusqu'à {MAX_TRADE_ANIMALS} animaux de chaque côté. {MAX_TRADES_PER_DAY} échanges par jour. Un totem doit être retiré avant d'être échangé.\n"
             "· `/profile` : ton profil et ton score, avec des onglets pour voir tes totems, ta réserve et tes collections.\n"
-            "· `/top` : les classements du serveur (score, revenu des totems, collections).",
+            f"· `/top` : les classements du serveur (score, revenu des totems, collections, {CURRENCY_NAME} récoltées en tout).",
         ),
         (
             "8) Pour aller plus loin",
