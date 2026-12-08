@@ -99,11 +99,16 @@ UPGRADES = {
     "appeal": (PlayerState.appeal_level, 4000, 1.2, MAX_APPEAL_LEVEL),  # see appeal_odds; ★★★★★★ at the cap
     "special": (PlayerState.special_roll, (10000, 50000, 150000), None, 3),  # special rolls per day (/rescue <groupe>); explicit prices
     "reroll": (PlayerState.reroll_level, (500_000, 1_000_000, 2_000_000), None, 3),  # see REROLL_CHANCE
+    "wish": (PlayerState.wish_boost_level, (1_000_000, 5_000_000, 10_000_000), None, 3),  # see WISH_BOOST_CHANCE
 }
 # Re-roll (shop): % chance, by level, that a rolled animal the roller already
 # owns is swapped for another one of the same tier (and milestone, for a
 # special roll). It can chain while the new one is owned too.
 REROLL_CHANCE = (0, 20, 30, 35)
+# Wishlist boost (shop): % chance, by level, that a roll lands on one of the
+# roller's wished animals of the tier it drew, when there's one (animal
+# wishes only, not the collection one).
+WISH_BOOST_CHANCE = (0, 10, 20, 30)
 
 
 def appeal_odds(level: int) -> dict[int, float]:
@@ -206,6 +211,7 @@ class PlayerStatus:
     fossils: int = 0  # fragments held
     fossil_ready: bool = False  # the fossil shop is unlocked and today's fragment not bought
     reroll_level: int = 0  # shop level, see REROLL_CHANCE
+    wish_boost_level: int = 0  # shop level, see WISH_BOOST_CHANCE
 
     @property
     def shop_extra_rolls(self) -> int:
@@ -291,6 +297,7 @@ def _status(state: PlayerState, dinos: DinoBonus = NO_DINOS) -> PlayerStatus:
         prestige_level=state.prestige_level,
         special_roll=state.special_roll,
         reroll_level=state.reroll_level,
+        wish_boost_level=state.wish_boost_level,
         special_rolls_left=state.special_roll
         - (state.special_rolls_used if state.special_roll_period == _current_special_period() else 0),
         dinos=dinos,

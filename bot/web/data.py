@@ -47,6 +47,7 @@ UPGRADE_LABEL = {
     "appeal": "Aura",
     "special": "Rolls spéciaux",
     "reroll": "Re-roll",
+    "wish": "Boost de wishlist",
 }
 
 

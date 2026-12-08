@@ -20,6 +20,7 @@ from ..economy import (
     MILESTONE_POINTS_BONUS,
     RARITY_POINTS,
     REROLL_CHANCE,
+    WISH_BOOST_CHANCE,
     RESERVE_BASE_INCOME,
     ReserveStatus,
     add_points,
@@ -477,10 +478,14 @@ class RolledAnimal:
     bonus_rolls: int = 0
     # Animals the shop's re-roll swapped away, in order (already owned).
     rerolled: list[Animal] = field(default_factory=list)
+    wish_boosted: bool = False  # brought by the shop's wishlist boost
 
 
 def _reroll_line(roll: RolledAnimal) -> list[str]:
-    """The line above a card telling the re-roll swapped animals, if it did."""
+    """The line above a card telling what the shop's luck did: the wishlist
+    boost, or the animals the re-roll swapped away."""
+    if roll.wish_boosted:
+        return ["🔶 Boost de wishlist !"]
     if not roll.rerolled:
         return []
     chain = " → ".join([*(a.name for a in roll.rerolled), f"**{roll.animal.name}**"])
@@ -584,6 +589,8 @@ def multi_roll_embed(rolled: list[RolledAnimal], roller: discord.abc.User) -> di
         )
         if roll.owned:
             line += f" · déjà ×{len(roll.owned)}"
+        if roll.wish_boosted:
+            line += " · 🔶 boost"
         if roll.rerolled:
             line += f" · 🔴 re-roll{f' ×{len(roll.rerolled)}' if len(roll.rerolled) > 1 else ''}"
         if roller.id in roll.wishers:
@@ -988,6 +995,13 @@ class Rolls(commands.Cog):
             dinos = dinosaurs.dino_bonus(species)
             pool = dinosaurs.rollable(pool, dinos)
             owned_ids = {a.id for a in species}
+            wished_ids = set(
+                (
+                    await session.execute(
+                        select(Wish.animal_id).where(Wish.guild_id == ctx.guild.id, Wish.user_id == ctx.author.id)
+                    )
+                ).scalars()
+            )
             # An empty pool (seed never run) mustn't cost a roll.
             status = None
             consume = consume_special_roll if special else consume_roll
@@ -996,12 +1010,23 @@ class Rolls(commands.Cog):
                 """One animal, logged and paid, as the roll it was spent on."""
                 hunted = status.hunt_animal_id if dinos.hunt else None
                 animal = _weighted_pick(pool, odds, hunted)
+                # Wishlist boost (shop): a chance to land on one of the
+                # roller's wishes of the tier just drawn, if any is in the pool.
+                boosted = False
+                wished = [a for a in pool if a.rarity == animal.rarity and a.id in wished_ids]
+                if wished and random.random() * 100 < WISH_BOOST_CHANCE[status.wish_boost_level]:
+                    animal, boosted = random.choice(wished), True
                 # Re-roll (shop): an animal already owned may be swapped for
                 # another of its tier, within the same pool (so the same
                 # milestone for a special roll), again while it lands on owned ones.
                 rerolled = []
                 chance = REROLL_CHANCE[status.reroll_level]
-                while chance and animal.id in owned_ids and random.random() * 100 < chance:
+                # A wished animal is never swapped away: an owned one is wished
+                # for a better aura.
+                while (
+                    chance and animal.id in owned_ids and animal.id not in wished_ids
+                    and random.random() * 100 < chance
+                ):
                     # Never one already seen in this chain.
                     seen = {animal.id, *(a.id for a in rerolled)}
                     others = [a for a in pool if a.rarity == animal.rarity and a.id not in seen]
@@ -1027,7 +1052,7 @@ class Rolls(commands.Cog):
                 # Every roll pays its rarity's points, in the same transaction
                 # as the roll it was spent on (added by the caller).
                 points = milestone_points(RARITY_POINTS[animal.rarity], len(reached))
-                return RolledAnimal(animal, appeal, points, pack=pack, rerolled=rerolled)
+                return RolledAnimal(animal, appeal, points, pack=pack, rerolled=rerolled, wish_boosted=boosted)
 
             for _ in range(count if pool else 0):
                 # Stops at the first refusal: as many rolls as are left.

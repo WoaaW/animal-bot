@@ -13,6 +13,7 @@ from ..economy import (
     BASE_MAX_APPEAL,
     MAX_APPEAL_LEVEL,
     REROLL_CHANCE,
+    WISH_BOOST_CHANCE,
     SIX_STAR_CHANCE,
     appeal_odds,
     buy_fossil,
@@ -77,6 +78,7 @@ def _level(status: PlayerStatus, upgrade: str) -> int:
         "appeal": status.appeal_level,
         "special": status.special_roll,
         "reroll": status.reroll_level,
+        "wish": status.wish_boost_level,
     }[upgrade]
 
 
@@ -185,6 +187,15 @@ def shop_embed(status: PlayerStatus) -> discord.Embed:
         + " de chances, quand tu tires un animal que tu as déjà, d'en tirer un autre de la même rareté "
         "(et du même groupe pour un roll spécial). Ça peut recommencer si le nouveau est aussi déjà à toi.",
     )
+    level = status.wish_boost_level
+    wish_maxed = upgrade_maxed("wish", level)
+    fields["wish"] = (
+        f"🔶 Boost de wishlist — {_cost(status, 'wish')}",
+        (f"**{WISH_BOOST_CHANCE[level]} %**" if wish_maxed
+         else f"{WISH_BOOST_CHANCE[level]} % → **{WISH_BOOST_CHANCE[level + 1]} %**")
+        + " de chances, à chaque roll, de tomber sur un animal de ta `/wish list` de la rareté tirée "
+        "(s'il y en a un). Pas pour la collection souhaitée.",
+    )
     for upgrade in visible_upgrades(status):
         name, value = fields[upgrade]
         embed.add_field(name=name, value=f"{_progress(status, upgrade)}\n{value}", inline=False)
@@ -249,6 +260,7 @@ class ShopView(discord.ui.View):
             "appeal": self.appeal,
             "special": self.special,
             "reroll": self.reroll,
+            "wish": self.wish,
         }
         # Past five buttons, discord.py starts a second row.
         self.clear_items()
@@ -364,6 +376,10 @@ class ShopView(discord.ui.View):
     @discord.ui.button(emoji="🔴", label="Re-roll", style=discord.ButtonStyle.primary)
     async def reroll(self, interaction: discord.Interaction, button: discord.ui.Button):
         await self._buy(interaction, "reroll")
+
+    @discord.ui.button(emoji="🔶", label="Boost de wishlist", style=discord.ButtonStyle.primary)
+    async def wish(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self._buy(interaction, "wish")
 
     async def on_timeout(self) -> None:
         for item in self.children:
