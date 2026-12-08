@@ -394,6 +394,22 @@ async def give_bonus(session: AsyncSession, guild_id: int, user_id: int, *, roll
     )
 
 
+async def give_special_rolls(session: AsyncSession, guild_id: int, user_id: int, amount: int) -> PlayerStatus:
+    """Extra special rolls for this half-day (/admin give special), even
+    without the shop upgrade: this period's used count goes down, below zero
+    if need be, which consume_special_roll's `used < level` check lets
+    through. They expire at the next reset. Doesn't commit."""
+    period = _current_special_period()
+    await _ensure_player(session, guild_id, user_id)
+    return await _update_player(
+        session, guild_id, user_id,
+        special_rolls_used=case(
+            (PlayerState.special_roll_period == period, PlayerState.special_rolls_used - amount), else_=-amount
+        ),
+        special_roll_period=period,
+    )
+
+
 async def reset_player(session: AsyncSession, guild_id: int, user_id: int) -> None:
     """Wipe a player's points, counters, upgrades and prestige (not their rescues).
     Their reserve is emptied too, since its extra slots are gone. Doesn't commit."""

@@ -15,6 +15,7 @@ from ..economy import (
     bank_reserve,
     get_status,
     give_bonus,
+    give_special_rolls,
     reset_player,
     roll_appeal,
 )
@@ -42,7 +43,7 @@ class Admin(commands.Cog):
     async def admin(self, ctx: commands.Context):
         await ctx.send(f"Sous-commandes : `give`, `animal`, `reset`. Voir `{ctx.prefix}admin give`.", ephemeral=True)
 
-    @admin.command(name="give", description=f"Donne des {CURRENCY_WORD}, rolls ou claims bonus à un joueur.")
+    @admin.command(name="give", description=f"Donne des {CURRENCY_WORD}, rolls, claims ou rolls spéciaux à un joueur.")
     @app_commands.describe(
         what="Ce qu'il faut donner",
         amount="La quantité",
@@ -51,7 +52,7 @@ class Admin(commands.Cog):
     async def give(
         self,
         ctx: commands.Context,
-        what: Literal["points", "rolls", "claims"],
+        what: Literal["points", "rolls", "claims", "special"],
         amount: commands.Range[int, 1, 1_000_000],
         member: discord.Member | None = None,
     ):
@@ -62,16 +63,20 @@ class Admin(commands.Cog):
         async with SessionLocal() as session:
             if what == "points":
                 await add_points(session, ctx.guild.id, target.id, amount)
+            elif what == "special":
+                await give_special_rolls(session, ctx.guild.id, target.id, amount)
             else:
                 await give_bonus(session, ctx.guild.id, target.id, **{what: amount})
             await session.commit()
             status = await get_status(session, ctx.guild.id, target.id)
 
         await ctx.send(
-            f"{target.mention} reçoit **{amount}** {CURRENCY_NAME if what == 'points' else what}. "
+            f"{target.mention} reçoit **{amount}** "
+            f"{ {'points': CURRENCY_NAME, 'special': 'rolls spéciaux (jusqu’à midi ou minuit)'}.get(what, what)}. "
             f"Ce joueur a maintenant {status.points} {CURRENCY_NAME}, "
             f"{status.rolls_left} rolls (+{status.bonus_rolls} bonus), "
-            f"{status.claims} claims (+{status.bonus_claims} bonus).",
+            f"{status.claims} claims (+{status.bonus_claims} bonus), "
+            f"{status.special_rolls_left} rolls spéciaux.",
             ephemeral=True,
             allowed_mentions=discord.AllowedMentions.none(),
         )

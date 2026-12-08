@@ -1064,7 +1064,8 @@ class Rolls(commands.Cog):
         if special is not None:
             counters = (
                 f"-# Roll spécial · {special.badge} {special.label} · +{total} {CURRENCY_NAME}"
-                f" · {status.special_rolls_left}/{status.special_roll} rolls spéciaux restants"
+                # Rolls given by /admin can top the shop level: never "3/1".
+                f" · {status.special_rolls_left}/{max(status.special_roll, status.special_rolls_left)} rolls spéciaux restants"
             )
         else:
             counters = f"-# +{total} {CURRENCY_NAME} · {status.rolls_left}/{status.max_rolls} rolls restants"
