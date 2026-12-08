@@ -170,6 +170,10 @@ class PlayerState(Base):
     reroll_level: Mapped[int] = mapped_column(default=0, server_default="0")
     # Shop level of the wishlist boost (WISH_BOOST_CHANCE in economy.py).
     wish_boost_level: Mapped[int] = mapped_column(default=0, server_default="0")
+    # Every berry ever earned (rolls, totems, perks), for /top; not what
+    # /admin give hands out. Rows from before it existed are backfilled by
+    # init_db from the balance plus everything spent (_backfill_total_earned).
+    total_earned: Mapped[int] = mapped_column(default=0, server_default="0")
 
 
 class PlayerSettings(Base):

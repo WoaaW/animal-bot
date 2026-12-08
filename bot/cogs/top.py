@@ -7,14 +7,19 @@ from sqlalchemy import select
 from .. import milestones
 from ..db import SessionLocal
 from ..dinosaurs import dino_bonus
-from ..economy import CURRENCY_NAME, animal_score, milestone_bonus, reserve_income, reserve_rate
-from ..models import Animal, Rescue
+from ..economy import CURRENCY_NAME, CURRENCY_WORD, animal_score, milestone_bonus, reserve_income, reserve_rate
+from ..models import Animal, PlayerState, Rescue
 from ..species_collections import COLLECTIONS, completed, total_bonus
 from .rolls import MENU_COLOR, format_rate
 
 # Players shown per ranking.
 TOP_SIZE = 10
 MEDALS = ["🥇", "🥈", "🥉"]
+
+
+def _thousands(value: int) -> str:
+    # 1234567 → "1 234 567" (narrow no-break spaces, the French way).
+    return f"{value:,}".replace(",", "\u202f")
 
 
 def _ranking(values: dict[int, float], fmt, author_id: int) -> str:
@@ -81,7 +86,7 @@ class Top(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
 
-    @commands.hybrid_command(name="top", description="Les classements du serveur : score, revenu des totems, collections.")
+    @commands.hybrid_command(name="top", description=f"Les classements du serveur : score, revenu des totems, collections, {CURRENCY_WORD} récoltées.")
     async def top(self, ctx: commands.Context):
         if ctx.guild is None:
             await ctx.send("Utilise cette commande dans un serveur.")
@@ -99,6 +104,15 @@ class Top(commands.Cog):
                     )
                 )
             ).all()
+            earned = dict(
+                (
+                    await session.execute(
+                        select(PlayerState.user_id, PlayerState.total_earned).where(
+                            PlayerState.guild_id == ctx.guild.id
+                        )
+                    )
+                ).all()
+            )
         animals = {a.id: a for a in pool}
 
         score: dict[int, int] = defaultdict(int)
@@ -136,6 +150,7 @@ class Top(commands.Cog):
                 f"Collections complétées (sur {len(COLLECTIONS)})",
                 _ranking(collections, str, ctx.author.id),
             ),
+            ("Baies", f"{CURRENCY_NAME} récoltées en tout", _ranking(earned, _thousands, ctx.author.id)),
         ]
         pages = [
             (

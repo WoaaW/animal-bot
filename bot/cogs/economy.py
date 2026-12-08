@@ -97,21 +97,13 @@ def _progress(status: PlayerStatus, upgrade: str) -> str:
     return f"`|{'*' * level}{'-' * (max_level - level)}|` {level}/{max_level}"
 
 
-# Shop order: cheapest first level first, the order they unlock in. The ones
-# not in ALWAYS_SHOWN stay hidden until the player has once had enough points
-# for their first level (peak_points), so the shop unfolds bit by bit and
-# never folds back.
+# Shop order: cheapest first level first. Every upgrade is always shown
+# (they used to unfold as peak_points reached their first price).
 SHOP_ORDER = sorted(UPGRADES, key=lambda upgrade: upgrade_price(upgrade, 0))
-ALWAYS_SHOWN = {"luck"}
 
 
 def visible_upgrades(status: PlayerStatus) -> list[str]:
-    return [
-        upgrade for upgrade in SHOP_ORDER
-        if upgrade in ALWAYS_SHOWN
-        or _level(status, upgrade) > 0
-        or status.peak_points >= upgrade_price(upgrade, 0)
-    ]
+    return list(SHOP_ORDER)
 
 
 def shop_embed(status: PlayerStatus) -> discord.Embed:

@@ -62,7 +62,7 @@ class Admin(commands.Cog):
         target = member or ctx.author
         async with SessionLocal() as session:
             if what == "points":
-                await add_points(session, ctx.guild.id, target.id, amount)
+                await add_points(session, ctx.guild.id, target.id, amount, earned=False)
             elif what == "special":
                 await give_special_rolls(session, ctx.guild.id, target.id, amount)
             else:

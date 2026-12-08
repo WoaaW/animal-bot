@@ -337,15 +337,20 @@ async def _update_player(session: AsyncSession, guild_id: int, user_id: int, *wh
     return _status(state, await owned_dino_bonus(session, guild_id, user_id))
 
 
-async def add_points(session: AsyncSession, guild_id: int, user_id: int, amount: int) -> None:
+async def add_points(session: AsyncSession, guild_id: int, user_id: int, amount: int, *, earned: bool = True) -> None:
     # Upsert with an in-SQL increment, so two concurrent rolls by the same
     # player can't race on creating the row or lose an update. Doesn't commit.
-    stmt = insert(PlayerState).values(guild_id=guild_id, user_id=user_id, points=amount, peak_points=amount)
+    # earned=False (/admin give) leaves total_earned alone.
+    gained = amount if earned else 0
+    stmt = insert(PlayerState).values(
+        guild_id=guild_id, user_id=user_id, points=amount, peak_points=amount, total_earned=gained
+    )
     stmt = stmt.on_conflict_do_update(
         index_elements=[PlayerState.guild_id, PlayerState.user_id],
         set_={
             "points": PlayerState.points + stmt.excluded.points,
             "peak_points": func.max(PlayerState.peak_points, PlayerState.points + stmt.excluded.points),
+            "total_earned": PlayerState.total_earned + stmt.excluded.total_earned,
         },
     )
     await session.execute(stmt)
@@ -482,6 +487,7 @@ async def get_status(session: AsyncSession, guild_id: int, user_id: int) -> Play
         reserve_slots=0, appeal_level=0, trades_used=0, trades_period=0, prestige_level=0,
         special_roll=0, special_roll_period=0, special_rolls_used=0,
         hunt_animal_id=None, refresh_period=0, fossils=0, fossil_period=0,
+        reroll_level=0, wish_boost_level=0, total_earned=0,
     ), await owned_dino_bonus(session, guild_id, user_id))
 
 
@@ -631,6 +637,7 @@ async def collect_reserve(session: AsyncSession, guild_id: int, user_id: int) ->
         PlayerState.reserve_remainder == banked,
         points=PlayerState.points + paid,
         peak_points=func.max(PlayerState.peak_points, PlayerState.points + paid),
+        total_earned=PlayerState.total_earned + paid,
         reserve_anchor=now,
         reserve_remainder=left,
         reserve_elapsed=0,
