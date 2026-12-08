@@ -19,6 +19,7 @@ from ..economy import (
     _status,
     animal_score,
     milestone_bonus,
+    APPEAL,
     reserve_income,
     reserve_rate,
     upgrade_max_level,
@@ -178,7 +179,7 @@ async def guild_data(session, guild_id: int) -> dict:
                 "iucn": a.iucn_status,
                 "collections": [i for i, c in enumerate(COLLECTIONS) if c.includes(a)],
                 "milestone": next((i for i, m in enumerate(milestones.MILESTONES) if m.includes(a)), None),
-                "income": [reserve_income(a.rarity, stars) for stars in range(1, 6)],
+                "income": [reserve_income(a.rarity, stars) for stars in APPEAL],
             }
             for a in pool
         },

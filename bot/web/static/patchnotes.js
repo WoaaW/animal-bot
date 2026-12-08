@@ -3,6 +3,14 @@
 // interpreted (app.js escapes the rest).
 const PATCH_NOTES = [
   {
+    date: "2026-12-08",
+    title: "Nouveautés du shop 🛒",
+    items: [
+      "L'amélioration **Aura** du `/shop` s'arrête maintenant au **niveau 20**.",
+      "Au niveau 20, tes rolls peuvent sortir avec une aura **6 étoiles** ★★★★★★ (2 % de chances), qui rapporte ×8 en totem.",
+    ],
+  },
+  {
     date: "2026-12-03",
     title: "Tes réglages ⚙️",
     items: [

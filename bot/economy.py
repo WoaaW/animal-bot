@@ -40,7 +40,7 @@ CLAIM_REGEN_SECONDS = 3600
 # A player's score, shown on their profile: each animal they own, copies included,
 # is worth its rarity's score plus its appeal's. Keys must match RARITY_ODDS and APPEAL.
 RARITY_SCORE = {"common": 1, "uncommon": 2, "rare": 5, "epic": 10, "legendary": 25, "mythic": 50, "dinosaur": 150}
-APPEAL_SCORE = {1: 1, 2: 2, 3: 3, 4: 5, 5: 8}
+APPEAL_SCORE = {1: 1, 2: 2, 3: 3, 4: 5, 5: 8, 6: 13}
 
 # Each completed milestone adds this % to the points a player earns, from rolls
 # and from the reserve. It multiplies the collection bonus rather than adding to it.
@@ -67,12 +67,19 @@ SPECIAL_ROLL_RESET_HOURS = (0, 12)
 # player is away: a base by rarity (keys must match RARITY_ODDS) times a
 # multiplier for their appeal, a 1-5 star stat rolled with each roll.
 RESERVE_BASE_INCOME = {"common": 3, "uncommon": 6, "rare": 9, "epic": 15, "legendary": 24, "mythic": 60, "dinosaur": 150}
-# Appeal stars → (chance in %, income multiplier).
-APPEAL = {1: (45, 1), 2: (30, 1.5), 3: (15, 2), 4: (8, 3), 5: (2, 5)}
+# Appeal stars → (chance in %, income multiplier). ★★★★★★ has no base
+# chance: it only comes at the last appeal level (see appeal_odds).
+APPEAL = {1: (45, 1), 2: (30, 1.5), 3: (15, 2), 4: (8, 3), 5: (2, 5), 6: (0, 8)}
+# Stars a roll gets without the shop's top level, and how embeds draw it (☆).
+BASE_MAX_APPEAL = 5
 # Each shop appeal level adds APPEAL_STEP × (stars - 1) to a star count's
 # weight multiplier, like LUCK_STEP does for rarities: at level 10, ★★★★★ is
 # ×5 and ★ never moves. The roller's level applies, whoever rescues.
 APPEAL_STEP = 0.1
+# The shop's appeal upgrade stops at this level, which also brings ★★★★★★
+# at a flat SIX_STAR_CHANCE %, the other stars sharing the rest.
+MAX_APPEAL_LEVEL = 20
+SIX_STAR_CHANCE = 2
 # Animals that fit in the reserve, before shop upgrades (PlayerState.reserve_slots).
 BASE_RESERVE_SLOTS = 1
 # Income piles up for at most this long between two collections.
@@ -89,16 +96,25 @@ UPGRADES = {
     "rolls": (PlayerState.extra_rolls, 1000, 1.3, 25 - BASE_ROLLS),  # +1 roll per window, up to 25
     "reserve": (PlayerState.reserve_slots, 1500, 2, 5 - BASE_RESERVE_SLOTS),  # +1 animal, up to 5
     "claims": (PlayerState.claim_slots, 2000, 1.5, 6 - BASE_CLAIMS),  # +1 claim that can be stored, up to 6
-    "appeal": (PlayerState.appeal_level, 4000, 1.2, None),           # see appeal_odds; uncapped, so a flat curve
+    "appeal": (PlayerState.appeal_level, 4000, 1.2, MAX_APPEAL_LEVEL),  # see appeal_odds; ★★★★★★ at the cap
     "special": (PlayerState.special_roll, (10000, 50000, 150000), None, 3),  # special rolls per day (/rescue <groupe>); explicit prices
 }
 
 
 def appeal_odds(level: int) -> dict[int, float]:
-    """A player's chance (in %) of rolling each appeal."""
-    weights = {stars: chance * (1 + APPEAL_STEP * (stars - 1) * level) for stars, (chance, _) in APPEAL.items()}
+    """A player's chance (in %) of rolling each appeal: ★ to ★★★★★ by their
+    weights, plus ★★★★★★ at a flat SIX_STAR_CHANCE % from MAX_APPEAL_LEVEL."""
+    weights = {
+        stars: chance * (1 + APPEAL_STEP * (stars - 1) * level)
+        for stars, (chance, _) in APPEAL.items()
+        if stars <= BASE_MAX_APPEAL
+    }
+    six = SIX_STAR_CHANCE if level >= MAX_APPEAL_LEVEL else 0
     total = sum(weights.values())
-    return {stars: w / total * 100 for stars, w in weights.items()}
+    odds = {stars: w / total * (100 - six) for stars, w in weights.items()}
+    if six:
+        odds[BASE_MAX_APPEAL + 1] = six
+    return odds
 
 
 def roll_appeal(level: int = 0) -> int:

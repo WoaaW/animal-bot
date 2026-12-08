@@ -177,6 +177,7 @@ tbody tr.clickable:hover { background: var(--surface-2); }
 .dot.dinosaur { background: var(--r-dinosaur); }
 
 .stars { color: var(--gold); letter-spacing: 1px; white-space: nowrap; }
+.stars.six { color: var(--r-dinosaur); text-shadow: 0 0 6px var(--r-dinosaur); }
 
 /* Chips / tags */
 .chip {

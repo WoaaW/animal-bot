@@ -152,7 +152,8 @@ function who(p, link = true) {
 }
 
 function stars(n) {
-  return `<span class="stars" title="Aura ${n}/5">${"★".repeat(n)}${"☆".repeat(5 - n)}</span>`;
+  // 6 stars (the shop's last aura level) shows no empty one.
+  return `<span class="stars${n > 5 ? " six" : ""}" title="Aura ${n} étoiles">${"★".repeat(n)}${"☆".repeat(Math.max(0, 5 - n))}</span>`;
 }
 
 function rarityLabel(key) {

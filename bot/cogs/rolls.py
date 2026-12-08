@@ -15,7 +15,7 @@ from .. import dinosaurs, milestones
 from ..species_collections import COLLECTION_TARGET, COLLECTIONS, Collection, completed, progress, rescued_species
 from ..db import SessionLocal
 from ..economy import (
-    APPEAL,
+    BASE_MAX_APPEAL,
     CURRENCY_NAME,
     MILESTONE_POINTS_BONUS,
     RARITY_POINTS,
@@ -208,7 +208,8 @@ def format_reserve_bonus(status: ReserveStatus) -> str:
 
 
 def format_appeal(appeal: int) -> str:
-    return "★" * appeal + "☆" * (len(APPEAL) - appeal)
+    # ★★★★★★ (shop's last appeal level) has no empty star to show.
+    return "★" * appeal + "☆" * max(0, BASE_MAX_APPEAL - appeal)
 
 
 def _fold(text: str) -> str:
