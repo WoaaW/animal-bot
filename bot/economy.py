@@ -2,7 +2,8 @@ import math
 import random
 import time
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, time as clock_time, timedelta
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import and_, case, delete, func, or_, select, update
 from sqlalchemy.dialects.sqlite import insert
@@ -54,9 +55,13 @@ MAX_TRADES_PER_DAY = 3
 # the number of animals).
 MAX_TRADE_ANIMALS = 3
 TRADE_RESET_SECONDS = 24 * 3600
-# The special roll (a shop unlock) comes back once a day, on the same midnight
-# UTC as trades.
-SPECIAL_ROLL_RESET_SECONDS = TRADE_RESET_SECONDS
+# The dinosaurs' daily perks (/refresh, fossils) come back on the same
+# midnight UTC as trades.
+DAY_RESET_SECONDS = TRADE_RESET_SECONDS
+# The special roll (a shop unlock) comes back twice a day, at noon and
+# midnight on the players' clock (Belgium), whatever the season.
+SPECIAL_ROLL_TZ = ZoneInfo("Europe/Brussels")
+SPECIAL_ROLL_RESET_HOURS = (0, 12)
 
 # The reserve: rescued animals put on show earn points per hour while the
 # player is away: a base by rarity (keys must match RARITY_ODDS) times a
@@ -208,17 +213,37 @@ def seconds_until_trade_reset() -> int:
     return int(TRADE_RESET_SECONDS - time.time() % TRADE_RESET_SECONDS)
 
 
-def _current_special_period() -> int:
-    return int(time.time() // SPECIAL_ROLL_RESET_SECONDS)
+def _current_day() -> int:
+    return int(time.time() // DAY_RESET_SECONDS)
 
 
-def seconds_until_special_reset() -> int:
-    return int(SPECIAL_ROLL_RESET_SECONDS - time.time() % SPECIAL_ROLL_RESET_SECONDS)
+def seconds_until_day_reset() -> int:
+    return int(DAY_RESET_SECONDS - time.time() % DAY_RESET_SECONDS)
+
+
+def _current_special_period(now: datetime | None = None) -> int:
+    """Index of the current half-day in Belgium (one per SPECIAL_ROLL_RESET_HOURS
+    slot), the special roll's counting period."""
+    now = now or datetime.now(SPECIAL_ROLL_TZ)
+    slot = sum(now.hour >= h for h in SPECIAL_ROLL_RESET_HOURS) - 1
+    return now.date().toordinal() * len(SPECIAL_ROLL_RESET_HOURS) + slot
+
+
+def seconds_until_special_reset(now: datetime | None = None) -> int:
+    """Seconds until the next noon or midnight in Belgium. Through
+    timestamps: subtracting two aware datetimes in one zone ignores a DST
+    change between them."""
+    now = now or datetime.now(SPECIAL_ROLL_TZ)
+    later = [h for h in SPECIAL_ROLL_RESET_HOURS if h > now.hour]
+    day = now.date() if later else now.date() + timedelta(days=1)
+    hour = later[0] if later else SPECIAL_ROLL_RESET_HOURS[0]
+    reset = datetime.combine(day, clock_time(hour), tzinfo=SPECIAL_ROLL_TZ)
+    return max(1, int(reset.timestamp() - now.timestamp()))
 
 
 def _status(state: PlayerState, dinos: DinoBonus = NO_DINOS) -> PlayerStatus:
     now = int(time.time())
-    today = _current_special_period()
+    today = _current_day()
     max_rolls = BASE_ROLLS + state.extra_rolls + dinos.extra_rolls
     used = state.rolls_used if state.rolls_period == _current_period() else 0
     max_claims = BASE_CLAIMS + state.claim_slots
@@ -321,8 +346,8 @@ async def consume_roll(session: AsyncSession, guild_id: int, user_id: int) -> Pl
 
 
 async def consume_special_roll(session: AsyncSession, guild_id: int, user_id: int) -> PlayerStatus | None:
-    """Use one of today's special rolls; None if none is unlocked or they're
-    all used today. Counted like consume_roll. Doesn't commit."""
+    """Use one of this half-day's special rolls; None if none is unlocked or
+    they're all used. Counted like consume_roll. Doesn't commit."""
     period = _current_special_period()
     await _ensure_player(session, guild_id, user_id)
     return await _update_player(
@@ -637,7 +662,7 @@ async def refresh_rolls(session: AsyncSession, guild_id: int, user_id: int) -> P
     None if it isn't unlocked or was used today. Doesn't commit."""
     if not (await owned_dino_bonus(session, guild_id, user_id)).refresh:
         return None
-    today = _current_special_period()
+    today = _current_day()
     await _ensure_player(session, guild_id, user_id)
     # Only when some of this window's rolls are used: a refresh on full rolls
     # would waste the day's one.
@@ -664,7 +689,7 @@ async def buy_fossil(session: AsyncSession, guild_id: int, user_id: int) -> Play
     dinosaur. Doesn't commit."""
     if not (await owned_dino_bonus(session, guild_id, user_id)).fossils:
         return None
-    today = _current_special_period()
+    today = _current_day()
     await _ensure_player(session, guild_id, user_id)
     return await _update_player(
         session, guild_id, user_id,

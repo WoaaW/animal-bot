@@ -127,6 +127,27 @@ def rarity_odds(luck_level: int) -> dict[str, float]:
     return {tier: w / total * 100 for tier, w in weights.items()}
 
 
+# The special roll (/rescue <groupe>): never below this tier, and each tier
+# from it up weighs this many times its usual (luck included) weight.
+SPECIAL_MIN_RARITY = "rare"
+SPECIAL_BOOST = {"rare": 1, "epic": 2, "legendary": 5, "mythic": 5, "dinosaur": 5}
+
+
+def special_odds(luck_level: int) -> dict[str, float]:
+    """The special roll's chance (in %) of each tier: the player's luck odds
+    from SPECIAL_MIN_RARITY up, boosted by SPECIAL_BOOST. Locked tiers stay
+    locked. Tiers missing from the milestone are skipped by _weighted_pick."""
+    tiers = list(RARITY_ODDS)
+    floor = tiers.index(SPECIAL_MIN_RARITY)
+    weights = {
+        tier: odds * SPECIAL_BOOST[tier]
+        for tier, odds in rarity_odds(luck_level).items()
+        if tiers.index(tier) >= floor
+    }
+    total = sum(weights.values())
+    return {tier: w / total * 100 for tier, w in weights.items()}
+
+
 def animal_badge(animal: Animal) -> str | None:
     """The badge shown before an animal's name: its milestone's, or its
     dinosaur group's (dinosaurs belong to no milestone)."""
@@ -970,9 +991,15 @@ class Rolls(commands.Cog):
                 if current is None:
                     break
                 status = current
-                # Locked tiers stay locked in a special roll too; the luck
-                # odds apply among the milestone's tiers.
-                rolled.append(draw(rarity_odds(status.luck_level)))
+                # The special roll draws among the milestone's tiers from rare
+                # up, boosted (special_odds); locked tiers stay locked. A
+                # milestone with nothing that high falls back on the luck odds.
+                odds = rarity_odds(status.luck_level)
+                if special is not None:
+                    boosted = special_odds(status.luck_level)
+                    if any(a.rarity in boosted for a in pool):
+                        odds = boosted
+                rolled.append(draw(odds))
                 rolled[-1].rolls_left, rolled[-1].bonus_rolls = status.rolls_left, status.bonus_rolls
             # Théropodes 3/3: a full multi-roll brings a free 6th animal, rare or better.
             if dinos.pack and special is None and count == MAX_MULTI_ROLLS and len(rolled) == count:
@@ -1021,8 +1048,8 @@ class Rolls(commands.Cog):
                 unlocked = (await get_status(session, ctx.guild.id, ctx.author.id)).special_roll
             if unlocked:
                 await ctx.send(
-                    f"Tu as déjà utilisé tes rolls spéciaux aujourd'hui ! "
-                    f"Ils reviennent dans {format_wait(seconds_until_special_reset())}."
+                    f"Tu as déjà utilisé tes rolls spéciaux ! Ils reviennent à midi et à minuit, "
+                    f"dans {format_wait(seconds_until_special_reset())}."
                 )
             else:
                 await ctx.send("Débloque d'abord le roll spécial dans le `/shop`.")

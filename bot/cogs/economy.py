@@ -17,6 +17,7 @@ from ..economy import (
     get_status,
     hatch_fossils,
     seconds_until_reset,
+    seconds_until_day_reset,
     seconds_until_special_reset,
     upgrade_max_level,
     upgrade_maxed,
@@ -157,9 +158,10 @@ def shop_embed(status: PlayerStatus) -> discord.Embed:
     special_maxed = upgrade_maxed("special", special)
     fields["special"] = (
         f"🟠 Roll spécial — {_cost(status, 'special')}",
-        (f"**{special}** rolls spéciaux par jour" if special_maxed
-         else f"{special} → **{special + 1}** roll{'s' if special else ''} spécia{'ux' if special else 'l'} par jour")
-        + " parmi les animaux du milestone de ton choix (`/rescue <groupe>`), en plus de tes rolls habituels.",
+        (f"**{special}** rolls spéciaux" if special_maxed
+         else f"{special} → **{special + 1}** roll{'s' if special else ''} spécia{'ux' if special else 'l'}")
+        + " à midi et à minuit, parmi les animaux du milestone de ton choix (`/rescue <groupe>`), en plus de tes rolls "
+        "habituels. Toujours **rare** ou mieux, avec plus de chances pour les raretés au-dessus.",
     )
     for upgrade in visible_upgrades(status):
         name, value = fields[upgrade]
@@ -180,7 +182,7 @@ def _fossil_text(status: PlayerStatus) -> str:
     if status.fossils >= total:
         text += "\n**Choisis sa famille avec les boutons !**"
     elif not status.fossil_ready:
-        text += f"\nProchain fragment dans {format_wait(seconds_until_special_reset())}."
+        text += f"\nProchain fragment dans {format_wait(seconds_until_day_reset())}."
     return text
 
 
@@ -199,7 +201,7 @@ def _dino_lines(status: PlayerStatus) -> str:
     lines = ""
     if status.dinos.refresh:
         lines += "\nRefresh des rolls (`/refresh`) : " + (
-            "**prêt**" if status.refresh_ready else f"recharge dans {format_wait(seconds_until_special_reset())}"
+            "**prêt**" if status.refresh_ready else f"recharge dans {format_wait(seconds_until_day_reset())}"
         )
     if status.dinos.fossils:
         lines += f"\nFragments de fossile : **{status.fossils}/{dinosaurs.FOSSILS_PER_DINO}**"

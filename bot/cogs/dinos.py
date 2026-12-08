@@ -8,7 +8,7 @@ from sqlalchemy import select
 
 from .. import dinosaurs
 from ..db import SessionLocal
-from ..economy import get_status, refresh_rolls, seconds_until_special_reset, set_hunt
+from ..economy import get_status, refresh_rolls, seconds_until_day_reset, set_hunt
 from ..models import Animal
 from ..species_collections import rescued_species
 from .rolls import MENU_COLOR, RARITY_LABEL, RARITY_UNLOCK_LEVEL, _fold, format_wait
@@ -139,7 +139,7 @@ class Dinos(commands.Cog):
         else:
             await ctx.send(
                 f"Tu as déjà rechargé tes rolls aujourd'hui ! Le refresh revient dans "
-                f"{format_wait(seconds_until_special_reset())}."
+                f"{format_wait(seconds_until_day_reset())}."
             )
 
 
