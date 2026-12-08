@@ -9,7 +9,7 @@ from datetime import timezone
 import discord
 from discord import app_commands
 from discord.ext import commands
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from .. import dinosaurs, milestones
 from ..species_collections import COLLECTION_TARGET, COLLECTIONS, Collection, completed, progress, rescued_species
@@ -19,10 +19,12 @@ from ..economy import (
     CURRENCY_NAME,
     MILESTONE_POINTS_BONUS,
     RARITY_POINTS,
+    FOSSIL_ROLL_CHANCE,
     REROLL_CHANCE,
     WISH_BOOST_CHANCE,
     RESERVE_BASE_INCOME,
     ReserveStatus,
+    add_fossils,
     add_points,
     bank_reserve,
     consume_claim,
@@ -487,18 +489,47 @@ class RolledAnimal:
     # Animals the shop's re-roll swapped away, in order (already owned).
     rerolled: list[Animal] = field(default_factory=list)
     wish_boosted: bool = False  # brought by the shop's wishlist boost
+    pity: bool = False  # the dinosaur the pity guaranteed
+    fossils_after: int = 0  # fragments held after one was found with this roll, else 0
 
 
-def _reroll_line(roll: RolledAnimal) -> list[str]:
-    """The line above a card telling what the shop's luck did: the wishlist
-    boost, or the animals the re-roll swapped away."""
+def _bonus_lines(roll: RolledAnimal) -> list[str]:
+    """The lines above a card telling what else happened: the dinosaur pity,
+    the wishlist boost or the animals the re-roll swapped away, a fossil
+    fragment found."""
+    lines = []
+    if roll.pity:
+        lines.append(f"🦴 **{format_number(dinosaurs.DINO_PITY)} rolls sans dinosaure : celui-ci est garanti !**")
     if roll.wish_boosted:
-        return ["🔶 Boost de wishlist !"]
-    if not roll.rerolled:
-        return []
-    chain = " → ".join([*(a.name for a in roll.rerolled), f"**{roll.animal.name}**"])
-    times = f" ×{len(roll.rerolled)}" if len(roll.rerolled) > 1 else ""
-    return [f"🔴 Re-roll{times} : {chain}"]
+        lines.append("🔶 Boost de wishlist !")
+    if roll.rerolled:
+        chain = " → ".join([*(a.name for a in roll.rerolled), f"**{roll.animal.name}**"])
+        times = f" ×{len(roll.rerolled)}" if len(roll.rerolled) > 1 else ""
+        lines.append(f"🔴 Re-roll{times} : {chain}")
+    if roll.fossils_after:
+        lines.append(f"⛏️ +1 fragment de fossile ({roll.fossils_after}/{dinosaurs.FOSSILS_PER_DINO})")
+    return lines
+
+
+async def dino_pity(session, guild_id: int, user_id: int) -> int:
+    """Regular rolls in a row without a dinosaur, counted from the Roll log:
+    since the player's last dinosaur roll, only those made from luck 10
+    (dinosaurs rollable) and after PITY_SINCE. The DINO_PITY-th is one."""
+    player = (Roll.guild_id == guild_id, Roll.user_id == user_id)
+    last = (
+        await session.execute(select(func.max(Roll.id)).where(*player, Roll.rarity == dinosaurs.DINO_TIER))
+    ).scalar()
+    return (
+        await session.execute(
+            select(func.count()).where(
+                *player,
+                Roll.special.is_(None),
+                Roll.luck_level >= RARITY_UNLOCK_LEVEL[dinosaurs.DINO_TIER],
+                Roll.rolled_at >= dinosaurs.PITY_SINCE,
+                Roll.id > (last or 0),
+            )
+        )
+    ).scalar()
 
 
 def roll_embed(roll: RolledAnimal, species: list[Animal], *, compact: bool = False) -> discord.Embed:
@@ -597,8 +628,12 @@ def multi_roll_embed(rolled: list[RolledAnimal], roller: discord.abc.User) -> di
         )
         if roll.owned:
             line += f" · déjà ×{len(roll.owned)}"
+        if roll.pity:
+            line += " · 🦴 garanti"
         if roll.wish_boosted:
             line += " · 🔶 boost"
+        if roll.fossils_after:
+            line += " · ⛏️ +1 fragment"
         if roll.rerolled:
             line += f" · 🔴 re-roll{f' ×{len(roll.rerolled)}' if len(roll.rerolled) > 1 else ''}"
         if roller.id in roll.wishers:
@@ -657,7 +692,7 @@ class MultiRollView(discord.ui.View):
             roll = self.rolled[index]
             view = RescueView(roll.animal, self.guild_id, roll.appeal, self.roller.id, protected=is_roller)
             # Wishers were notified with the table: name them, don't ping again.
-            lines = [*_reroll_line(roll), *_wish_lines(roll, self.roller.id, view.protected_until).lines]
+            lines = [*_bonus_lines(roll), *_wish_lines(roll, self.roller.id, view.protected_until).lines]
             lines.append(f"-# Roll {index + 1}/{len(self.rolled)} de {self.roller.mention} · +{roll.points} {CURRENCY_NAME}")
             await interaction.response.send_message(
                 "\n".join(lines),
@@ -1014,9 +1049,21 @@ class Rolls(commands.Cog):
             status = None
             consume = consume_special_roll if special else consume_roll
 
+            # Rolls without a dinosaur so far (the pity), and fragments found
+            # in this command's rolls (shop), both updated by draw().
+            pity = await dino_pity(session, ctx.guild.id, ctx.author.id)
+            fossils_found = 0
+            dino_level = RARITY_UNLOCK_LEVEL[dinosaurs.DINO_TIER]
+
             def draw(odds: dict[str, float], pack: bool = False) -> RolledAnimal:
                 """One animal, logged and paid, as the roll it was spent on."""
+                nonlocal pity, fossils_found
                 hunted = status.hunt_animal_id if dinos.hunt else None
+                # The pity only counts regular rolls from luck 10.
+                counts = special is None and status.luck_level >= dino_level
+                forced = counts and pity + 1 >= dinosaurs.DINO_PITY
+                if forced:
+                    odds = {dinosaurs.DINO_TIER: 1}
                 animal = _weighted_pick(pool, odds, hunted)
                 # Wishlist boost (shop): a chance to land on one of the
                 # roller's wishes of the tier just drawn, if any is in the pool.
@@ -1060,7 +1107,19 @@ class Rolls(commands.Cog):
                 # Every roll pays its rarity's points, in the same transaction
                 # as the roll it was spent on (added by the caller).
                 points = milestone_points(RARITY_POINTS[animal.rarity], len(reached))
-                return RolledAnimal(animal, appeal, points, pack=pack, rerolled=rerolled, wish_boosted=boosted)
+                if animal.rarity == dinosaurs.DINO_TIER:
+                    pity = 0
+                elif counts:
+                    pity += 1
+                # Fragments in rolls (shop), from luck 10 like the dinosaurs.
+                found = 0
+                if status.luck_level >= dino_level and random.random() * 100 < FOSSIL_ROLL_CHANCE[status.fossil_roll_level]:
+                    fossils_found += 1
+                    found = status.fossils + fossils_found
+                return RolledAnimal(
+                    animal, appeal, points, pack=pack, rerolled=rerolled, wish_boosted=boosted,
+                    pity=forced, fossils_after=found,
+                )
 
             for _ in range(count if pool else 0):
                 # Stops at the first refusal: as many rolls as are left.
@@ -1086,6 +1145,8 @@ class Rolls(commands.Cog):
                 rolled[-1].rolls_left, rolled[-1].bonus_rolls = status.rolls_left, status.bonus_rolls
             for roll in rolled:
                 await add_points(session, ctx.guild.id, ctx.author.id, roll.points)
+            if fossils_found:
+                await add_fossils(session, ctx.guild.id, ctx.author.id, fossils_found)
             await session.commit()
             for roll in rolled:
                 # The roller's own copies of this animal, best appeal first.
@@ -1158,7 +1219,7 @@ class Rolls(commands.Cog):
             view = RescueView(roll.animal, ctx.guild.id, roll.appeal, ctx.author.id)
             notices = _wish_lines(roll, ctx.author.id, view.protected_until, wisher_prefs)
             view.message = await ctx.send(
-                "\n".join([*_reroll_line(roll), *notices.lines, counters]),
+                "\n".join([*_bonus_lines(roll), *notices.lines, counters]),
                 embed=roll_embed(roll, species),
                 view=view,
                 allowed_mentions=_mentions(notices.pinged),
@@ -1215,7 +1276,7 @@ class Rolls(commands.Cog):
             # sent as follow-ups would each repeat "X used /rc" above them.
             send = ctx.send if index == 1 else ctx.channel.send
             view.message = await send(
-                "\n".join([*_reroll_line(roll), *notices.lines, line]),
+                "\n".join([*_bonus_lines(roll), *notices.lines, line]),
                 embed=roll_embed(roll, species, compact=compact),
                 view=view,
                 allowed_mentions=_mentions(notices.pinged),

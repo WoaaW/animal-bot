@@ -100,6 +100,7 @@ UPGRADES = {
     "special": (PlayerState.special_roll, (10000, 50000, 150000), None, 3),  # special rolls per day (/rescue <groupe>); explicit prices
     "reroll": (PlayerState.reroll_level, (500_000, 1_000_000, 2_500_000), None, 3),  # see REROLL_CHANCE
     "wish": (PlayerState.wish_boost_level, (200_000, 500_000, 1_000_000), None, 3),  # see WISH_BOOST_CHANCE
+    "fossil": (PlayerState.fossil_roll_level, (300_000, 800_000, 2_000_000), None, 3),  # see FOSSIL_ROLL_CHANCE
 }
 # Re-roll (shop): % chance, by level, that a rolled animal the roller already
 # owns is swapped for another one of the same tier (and milestone, for a
@@ -109,6 +110,10 @@ REROLL_CHANCE = (0, 20, 30, 35)
 # roller's wished animals of the tier it drew, when there's one (animal
 # wishes only, not the collection one).
 WISH_BOOST_CHANCE = (0, 10, 20, 30)
+# Fragments in rolls (shop): % chance, by level, that a roll from luck 10
+# (dinosaurs rollable) also digs up a fossil fragment, the same ones as the
+# Cuirassés' fossil shop (FOSSILS_PER_DINO make a dinosaur).
+FOSSIL_ROLL_CHANCE = (0, 0.2, 0.4, 0.6)
 
 
 def appeal_odds(level: int) -> dict[int, float]:
@@ -212,6 +217,7 @@ class PlayerStatus:
     fossil_ready: bool = False  # the fossil shop is unlocked and today's fragment not bought
     reroll_level: int = 0  # shop level, see REROLL_CHANCE
     wish_boost_level: int = 0  # shop level, see WISH_BOOST_CHANCE
+    fossil_roll_level: int = 0  # shop level, see FOSSIL_ROLL_CHANCE
 
     @property
     def shop_extra_rolls(self) -> int:
@@ -298,6 +304,7 @@ def _status(state: PlayerState, dinos: DinoBonus = NO_DINOS) -> PlayerStatus:
         special_roll=state.special_roll,
         reroll_level=state.reroll_level,
         wish_boost_level=state.wish_boost_level,
+        fossil_roll_level=state.fossil_roll_level,
         special_rolls_left=state.special_roll
         - (state.special_rolls_used if state.special_roll_period == _current_special_period() else 0),
         dinos=dinos,
@@ -487,7 +494,7 @@ async def get_status(session: AsyncSession, guild_id: int, user_id: int) -> Play
         reserve_slots=0, appeal_level=0, trades_used=0, trades_period=0, prestige_level=0,
         special_roll=0, special_roll_period=0, special_rolls_used=0,
         hunt_animal_id=None, refresh_period=0, fossils=0, fossil_period=0,
-        reroll_level=0, wish_boost_level=0, total_earned=0,
+        reroll_level=0, wish_boost_level=0, total_earned=0, fossil_roll_level=0,
     ), await owned_dino_bonus(session, guild_id, user_id))
 
 
@@ -755,12 +762,20 @@ async def buy_fossil(session: AsyncSession, guild_id: int, user_id: int) -> Play
     )
 
 
-async def hatch_fossils(session: AsyncSession, guild_id: int, user_id: int, group_key: str) -> Rescue | None:
-    """Turn FOSSILS_PER_DINO fragments into a dinosaur of the chosen group:
-    one the player doesn't own if any, else any of the three, with an appeal
-    rolled at the player's level. None if they don't have the fragments.
-    Doesn't commit."""
-    group = next(g for g in DINO_GROUPS if g.key == group_key)
+async def add_fossils(session: AsyncSession, guild_id: int, user_id: int, count: int) -> None:
+    """Fragments found in rolls (shop's FOSSIL_ROLL_CHANCE). Unlike the daily
+    one bought, they can pile past FOSSILS_PER_DINO. Doesn't commit."""
+    await _ensure_player(session, guild_id, user_id)
+    await _update_player(session, guild_id, user_id, fossils=PlayerState.fossils + count)
+
+
+async def hatch_fossils(session: AsyncSession, guild_id: int, user_id: int, group_key: str | None) -> Rescue | None:
+    """Turn FOSSILS_PER_DINO fragments into a dinosaur of the chosen group
+    (Cuirassés 3/3), or of any group (`group_key` None, for everyone else):
+    one the player doesn't own if any, else any of them, with an appeal
+    rolled at the player's level. Never the Tyrannosaure. None if they don't
+    have the fragments. Doesn't commit."""
+    groups = [g for g in DINO_GROUPS if group_key is None or g.key == group_key]
     status = await _update_player(
         session, guild_id, user_id,
         PlayerState.fossils >= FOSSILS_PER_DINO,
@@ -769,7 +784,9 @@ async def hatch_fossils(session: AsyncSession, guild_id: int, user_id: int, grou
     if status is None:
         return None
     dinos = (
-        await session.execute(select(Animal).where(Animal.scientific_name.in_(group.species)))
+        await session.execute(
+            select(Animal).where(Animal.scientific_name.in_([s for g in groups for s in g.species]))
+        )
     ).scalars().all()
     owned = {a.id for a in await rescued_species(session, guild_id, user_id)}
     choices = [a for a in dinos if a.id not in owned] or list(dinos)
