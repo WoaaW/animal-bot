@@ -960,14 +960,14 @@
   {"name": "Chouette tachetée", "scientific_name": "Strix occidentalis"},
   {"name": "Faisan de Swinhoe", "scientific_name": "Lophura swinhoii"},
   {"name": "Harpie huppée", "scientific_name": "Morphnus guianensis"},
-  {"name": "Vélociraptor", "scientific_name": "Velociraptor mongoliensis", "rarity": "dinosaur"},
-  {"name": "Spinosaure", "scientific_name": "Spinosaurus aegyptiacus", "rarity": "dinosaur"},
-  {"name": "Allosaure", "scientific_name": "Allosaurus fragilis", "rarity": "dinosaur"},
+  {"name": "Vélociraptor", "scientific_name": "Velociraptor mongoliensis", "rarity": "dinosaur", "image_url": "https://upload.wikimedia.org/wikipedia/commons/5/55/Velociraptor_Restoration.png"},
+  {"name": "Spinosaure", "scientific_name": "Spinosaurus aegyptiacus", "rarity": "dinosaur", "image_url": "https://upload.wikimedia.org/wikipedia/commons/e/e4/Spinosaurus_aegyptiacus_life_reconstruction.png"},
+  {"name": "Allosaure", "scientific_name": "Allosaurus fragilis", "rarity": "dinosaur", "image_url": "https://upload.wikimedia.org/wikipedia/commons/3/3d/Allosaurus_Revised.jpg"},
   {"name": "Diplodocus", "scientific_name": "Diplodocus hallorum", "rarity": "dinosaur"},
-  {"name": "Brachiosaure", "scientific_name": "Brachiosaurus altithorax", "rarity": "dinosaur"},
+  {"name": "Brachiosaure", "scientific_name": "Brachiosaurus altithorax", "rarity": "dinosaur", "image_url": "https://upload.wikimedia.org/wikipedia/commons/d/d9/Brachiosaurus_DB.jpg"},
   {"name": "Argentinosaure", "scientific_name": "Argentinosaurus huinculensis", "rarity": "dinosaur"},
   {"name": "Tricératops", "scientific_name": "Triceratops horridus", "rarity": "dinosaur"},
   {"name": "Stégosaure", "scientific_name": "Stegosaurus stenops", "rarity": "dinosaur"},
   {"name": "Ankylosaure", "scientific_name": "Ankylosaurus magniventris", "rarity": "dinosaur"},
-  {"name": "Tyrannosaure", "scientific_name": "Tyrannosaurus rex", "rarity": "dinosaur"}
+  {"name": "Tyrannosaure", "scientific_name": "Tyrannosaurus rex", "rarity": "dinosaur", "image_url": "https://upload.wikimedia.org/wikipedia/commons/f/f1/Tyrannosaurus_rex_by_durbed.jpg"}
 ]
