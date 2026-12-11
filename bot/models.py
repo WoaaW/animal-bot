@@ -44,6 +44,9 @@ class Rescue(Base):
     # rescues made before the reserve existed.
     appeal: Mapped[int] = mapped_column(server_default="0")
     in_reserve: Mapped[bool] = mapped_column(default=False, server_default="0")
+    # When it last changed owner by trade (naive UTC), None if never. A
+    # dinosaur received by trade gives its perks DINO_TRADE_DELAY later.
+    traded_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     animal: Mapped[Animal] = relationship()
 

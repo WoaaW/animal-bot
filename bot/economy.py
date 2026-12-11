@@ -13,7 +13,9 @@ from sqlalchemy.orm import aliased
 from .species_collections import Collection, completed, rescued_species, total_bonus
 from . import milestones
 from .milestones import Milestone
-from .dinosaurs import DINO_GROUPS, FOSSIL_PRICE, FOSSILS_PER_DINO, NO_DINOS, DinoBonus, owned_dino_bonus, perk_changes
+from .dinosaurs import (
+    DINO_GROUPS, DINO_TIER, FOSSIL_PRICE, FOSSILS_PER_DINO, NO_DINOS, DinoBonus, active_dinos, owned_dino_bonus, perk_changes,
+)
 from .models import Animal, PlayerState, Rescue
 
 # Display name of the currency — the only place to change when it gets renamed.
@@ -541,12 +543,17 @@ def _in_reserve(guild_id: int, user_id: int, rescue=Rescue):
     return (rescue.guild_id == guild_id, rescue.user_id == user_id, rescue.in_reserve)
 
 
-async def _reserve_rate(session: AsyncSession, guild_id: int, user_id: int) -> tuple[int, int, int, int]:
+async def _reserve_rate(
+    session: AsyncSession, guild_id: int, user_id: int, anchor: int | None = None
+) -> tuple[int, int, int, int]:
     """(points per hour before bonus, collection bonus in %, number of
     animals, herd income) of a player's reserve. The collection bonus includes
     the Sauropodes' one; the herd income is what the copies that aren't totems
     earn with the Sauropodes' herd, in hundredths of a point per hour (an
-    integer, so it stays exact in point-seconds)."""
+    integer, so it stays exact in point-seconds). The dinosaur perks are
+    those active at `anchor` (when the time being counted starts, now if
+    None): a dinosaur received by trade that wakes up in between only counts
+    from the next banking, so it never earns for time before it was active."""
     income = case(
         *[
             (and_(Animal.rarity == rarity, Rescue.appeal == appeal), reserve_income(rarity, appeal))
@@ -562,7 +569,8 @@ async def _reserve_rate(session: AsyncSession, guild_id: int, user_id: int) -> t
         .where(*_in_reserve(guild_id, user_id))
     )
     base, used = (await session.execute(stmt)).one()
-    dinos = await owned_dino_bonus(session, guild_id, user_id)
+    at = datetime.utcfromtimestamp(anchor) if anchor else None
+    dinos = await owned_dino_bonus(session, guild_id, user_id, at)
     bonus = total_bonus(await rescued_species(session, guild_id, user_id)) + dinos.income_pct
     herd = 0
     if dinos.herd_pct:
@@ -582,8 +590,6 @@ async def _reserve_state(session: AsyncSession, guild_id: int, user_id: int) -> 
     """(base rate, collection bonus %, animals placed, milestone bonus %,
     anchor, banked point-seconds, elapsed seconds, extra slots, herd income)
     of a player's reserve. Read-only: a player without a row gets zeros."""
-    base, bonus, used, herd = await _reserve_rate(session, guild_id, user_id)
-    milestone_pct = milestone_bonus(len(await completed_milestones(session, guild_id, user_id)))
     row = (
         await session.execute(
             select(
@@ -593,6 +599,8 @@ async def _reserve_state(session: AsyncSession, guild_id: int, user_id: int) -> 
         )
     ).one_or_none()
     anchor, banked, elapsed, slots = row or (0, 0, 0, 0)
+    base, bonus, used, herd = await _reserve_rate(session, guild_id, user_id, anchor)
+    milestone_pct = milestone_bonus(len(await completed_milestones(session, guild_id, user_id)))
     slots += (await owned_dino_bonus(session, guild_id, user_id)).extra_slots
     return base, bonus, used, milestone_pct, anchor, banked, elapsed, slots, herd
 
@@ -829,7 +837,8 @@ class TradeResult:
     lost: dict[int, list[Collection]] = field(default_factory=dict)
     milestones_unlocked: dict[int, list[Milestone]] = field(default_factory=dict)
     milestones_lost: dict[int, list[Milestone]] = field(default_factory=dict)
-    # Dinosaur perks gained or lost (lines from perk_changes), and the totems
+    # Dinosaur perks coming (from the dinosaurs received, active after
+    # DINO_TRADE_DELAY) or lost at once (lines from perk_changes), and the totems
     # taken out because a Sauropode traded away took a totem slot with it.
     dino_gained: dict[int, list[str]] = field(default_factory=dict)
     dino_lost: dict[int, list[str]] = field(default_factory=dict)
@@ -842,7 +851,7 @@ async def _give_rescue(session: AsyncSession, guild_id: int, rescue_id: int, fro
     result = await session.execute(
         update(Rescue)
         .where(Rescue.id == rescue_id, Rescue.guild_id == guild_id, Rescue.user_id == from_id, ~Rescue.in_reserve)
-        .values(user_id=to_id, rescued_at=datetime.utcnow())
+        .values(user_id=to_id, rescued_at=datetime.utcnow(), traded_at=datetime.utcnow())
         .execution_options(synchronize_session=False)
     )
     if result.rowcount == 1:
@@ -871,9 +880,11 @@ async def execute_trade(session: AsyncSession, guild_id: int, a: TradeSide, b: T
     # pay what was earned at the old rate first. These writes also take SQLite's
     # write lock, so nothing can change between here and the commit.
     species_before = {}
+    dinos_before = {}
     for side in (a, b):
         await bank_reserve(session, guild_id, side.user_id)
         species_before[side.user_id] = await rescued_species(session, guild_id, side.user_id)
+        dinos_before[side.user_id] = await active_dinos(session, guild_id, side.user_id)
 
     for side in (a, b):
         if not await _consume_trade(session, guild_id, side.user_id):
@@ -896,8 +907,12 @@ async def execute_trade(session: AsyncSession, guild_id: int, a: TradeSide, b: T
         reached_after = milestones.completed(species_after, pool)
         result.milestones_unlocked[side.user_id] = [x for x in reached_after if x not in reached_before]
         result.milestones_lost[side.user_id] = [x for x in reached_before if x not in reached_after]
-        gained, lost = perk_changes(species_before[side.user_id], species_after)
-        result.dino_gained[side.user_id] = gained
+        # Dinosaurs received wake up DINO_TRADE_DELAY later: nothing is
+        # gained now, what they'll give is announced as coming.
+        dinos_after = await active_dinos(session, guild_id, side.user_id)
+        _, lost = perk_changes(dinos_before[side.user_id], dinos_after)
+        coming, _ = perk_changes(dinos_after, [*dinos_after, *(x for x in species_after if x.rarity == DINO_TIER)])
+        result.dino_gained[side.user_id] = coming
         result.dino_lost[side.user_id] = lost
         # Already banked above, at this same moment: no income is lost or doubled.
         result.totems_removed[side.user_id] = await trim_totems(session, guild_id, side.user_id)

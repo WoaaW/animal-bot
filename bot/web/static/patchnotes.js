@@ -3,6 +3,14 @@
 // interpreted (app.js escapes the rest).
 const PATCH_NOTES = [
   {
+    date: "2026-12-11",
+    title: "Dinosaures échangés ⏳",
+    items: [
+      "Un dinosaure reçu par **échange** (ou en cadeau) donne ses bonus **24 h après** l'échange. Celui qui le donne perd ses bonus tout de suite. `/dinos` montre quand il se réveille.",
+      "Un dinosaure tiré en roll ou réveillé par les fossiles donne toujours ses bonus immédiatement.",
+    ],
+  },
+  {
     date: "2026-12-08",
     title: "Nouveautés du shop 🛒",
     items: [

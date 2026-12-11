@@ -31,7 +31,6 @@ from ..economy import (
     upgrade_maxed,
     upgrade_price,
 )
-from ..species_collections import rescued_species
 from .rolls import (
     dino_pity,
     format_number,
@@ -330,7 +329,7 @@ class ShopView(discord.ui.View):
     def _hatcher(self, group_key: str | None):
         async def callback(interaction: discord.Interaction) -> None:
             async with SessionLocal() as session:
-                before = await rescued_species(session, self.guild_id, self.owner_id)
+                before = await dinosaurs.active_dinos(session, self.guild_id, self.owner_id)
                 rescue = await hatch_fossils(session, self.guild_id, self.owner_id, group_key)
                 await session.commit()
                 self.status = await get_status(session, self.guild_id, self.owner_id)

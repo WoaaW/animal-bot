@@ -9,7 +9,7 @@ from datetime import timezone
 from sqlalchemy import select
 
 from .. import milestones
-from ..dinosaurs import dino_bonus
+from ..dinosaurs import DINO_TIER, dino_bonus, is_active
 from ..economy import (
     BASE_RESERVE_SLOTS,
     BASE_ROLLS,
@@ -96,7 +96,9 @@ async def guild_data(session, guild_id: int) -> dict:
         done = completed(species)
         reached = milestones.completed(species, pool)
         base = sum(reserve_income(animals[r.animal_id].rarity, r.appeal) for r in owned if r.in_reserve)
-        dinos = dino_bonus(species)
+        dinos = dino_bonus(
+            {animals[r.animal_id] for r in owned if animals[r.animal_id].rarity == DINO_TIER and is_active(r.traded_at)}
+        )
         herd = dinos.herd_pct * sum(
             reserve_income(animals[r.animal_id].rarity, r.appeal) for r in owned if not r.in_reserve
         )

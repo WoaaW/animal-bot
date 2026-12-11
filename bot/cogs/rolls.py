@@ -335,7 +335,9 @@ async def _collection_wishers(session, guild_id: int, animal: Animal) -> dict[in
 
 def new_dino_perks(before: list[Animal], animal: Animal) -> str:
     """Lines announcing what a new dinosaur unlocks, to add to a rescue's
-    message; empty for anything else, or a dinosaur already owned."""
+    message; empty for anything else, or a dinosaur already active. `before`:
+    the player's active dinosaurs (dinosaurs.active_dinos), since a fresh copy
+    of one still waking up after a trade gives its perks at once."""
     if any(a.id == animal.id for a in before):
         return ""
     if dinosaurs.is_trex(animal):
@@ -407,6 +409,7 @@ class RescueView(discord.ui.View):
             # income: bank what was earned at the old rate first.
             await bank_reserve(session, self.guild_id, interaction.user.id)
             before = await rescued_species(session, self.guild_id, interaction.user.id)
+            active_before = await dinosaurs.active_dinos(session, self.guild_id, interaction.user.id)
             pool = (await session.execute(select(Animal))).scalars().all()
             session.add(
                 Rescue(
@@ -418,7 +421,7 @@ class RescueView(discord.ui.View):
             )
             # Cuirassés 1/3: a species already owned pays some totem income.
             duplicate_reward = 0
-            dinos_before = dinosaurs.dino_bonus(before)
+            dinos_before = dinosaurs.dino_bonus(active_before)
             if dinos_before.duplicate_reward and any(a.id == self.animal.id for a in before):
                 duplicate_reward = dinosaurs.DUPLICATE_HOURS * reserve_income(self.animal.rarity, self.appeal)
                 await add_points(session, self.guild_id, interaction.user.id, duplicate_reward)
@@ -451,7 +454,7 @@ class RescueView(discord.ui.View):
             )
         if duplicate_reward:
             message += f"\n🛡️ Doublon : +{format_number(duplicate_reward)} {CURRENCY_NAME}"
-        message += new_dino_perks(before, self.animal)
+        message += new_dino_perks(active_before, self.animal)
         await interaction.followup.send(message, allowed_mentions=discord.AllowedMentions.none())
 
     @discord.ui.button(label="En savoir plus", style=discord.ButtonStyle.secondary)
@@ -1035,7 +1038,7 @@ class Rolls(commands.Cog):
             species = await rescued_species(session, ctx.guild.id, ctx.author.id)
             reached = milestones.completed(species, animals)
             # The Tyrannosaure only comes once the nine other dinosaurs are owned.
-            dinos = dinosaurs.dino_bonus(species)
+            dinos = await dinosaurs.owned_dino_bonus(session, ctx.guild.id, ctx.author.id)
             pool = dinosaurs.rollable(pool, dinos)
             owned_ids = {a.id for a in species}
             wished_ids = set(

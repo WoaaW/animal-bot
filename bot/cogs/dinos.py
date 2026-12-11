@@ -1,6 +1,8 @@
 """/dinos, /hunt and /refresh: the dinosaurs and the perks they unlock
 (bot/dinosaurs.py). The fossil shop lives in /shop (cogs/economy.py)."""
 
+from datetime import datetime, timezone
+
 import discord
 from discord import app_commands
 from discord.ext import commands
@@ -10,16 +12,19 @@ from .. import dinosaurs
 from ..db import SessionLocal
 from ..economy import get_status, refresh_rolls, seconds_until_day_reset, set_hunt
 from ..models import Animal
-from ..species_collections import rescued_species
 from .economy import pity_line
 from .rolls import MENU_COLOR, RARITY_LABEL, RARITY_UNLOCK_LEVEL, _fold, dino_pity, format_wait
 
 
-def dinos_embed(species: list[Animal], pool: list[Animal], member: discord.abc.User) -> discord.Embed:
-    """Each group with the member's dinosaurs and the perks they've unlocked."""
-    owned = {a.scientific_name for a in species}
+def dinos_embed(
+    active: list[Animal], waking: dict[str, datetime], pool: list[Animal], member: discord.abc.User
+) -> discord.Embed:
+    """Each group with the member's dinosaurs and the perks they've unlocked.
+    `active`: the dinosaurs giving their perks; `waking`: those received by
+    trade, with when they start (dinosaurs.waking_dinos)."""
+    owned = {a.scientific_name for a in active}
     names = {a.scientific_name: a.name for a in pool}
-    bonus = dinosaurs.dino_bonus(species)
+    bonus = dinosaurs.dino_bonus(active)
     embed = discord.Embed(
         title=f"Dinosaures de {member.display_name}",
         description=(
@@ -31,9 +36,7 @@ def dinos_embed(species: list[Animal], pool: list[Animal], member: discord.abc.U
     )
     for group in dinosaurs.DINO_GROUPS:
         count = bonus.count(group)
-        species_line = " · ".join(
-            f"✅ {names.get(s, s)}" if s in owned else f"▫️ {names.get(s, s)}" for s in group.species
-        )
+        species_line = " · ".join(_species_mark(s, owned, waking, names) for s in group.species)
         perks = "\n".join(
             f"{'✅' if count > i else '🔒'} **{i + 1}/{len(group.species)}** : {perk}"
             for i, perk in enumerate(group.perks)
@@ -50,7 +53,19 @@ def dinos_embed(species: list[Animal], pool: list[Animal], member: discord.abc.U
     else:
         trex = "Réunis les neuf dinosaures pour que le dixième puisse apparaître…"
     embed.add_field(name=f"{dinosaurs.TREX_BADGE} Le dixième", value=trex, inline=False)
+    if waking:
+        hours = int(dinosaurs.DINO_TRADE_DELAY.total_seconds() // 3600)
+        embed.set_footer(text=f"⏳ Un dinosaure reçu par échange donne ses bonus {hours} h après l'échange.")
     return embed
+
+
+def _species_mark(name: str, owned: set[str], waking: dict[str, datetime], names: dict[str, str]) -> str:
+    if name in owned:
+        return f"✅ {names.get(name, name)}"
+    if name in waking:
+        ready = int(waking[name].replace(tzinfo=timezone.utc).timestamp())
+        return f"⏳ {names.get(name, name)} (<t:{ready}:R>)"
+    return f"▫️ {names.get(name, name)}"
 
 
 class Dinos(commands.Cog):
@@ -66,13 +81,14 @@ class Dinos(commands.Cog):
         await ctx.defer()
         target = member or ctx.author
         async with SessionLocal() as session:
-            species = await rescued_species(session, ctx.guild.id, target.id)
+            active = await dinosaurs.active_dinos(session, ctx.guild.id, target.id)
+            waking = await dinosaurs.waking_dinos(session, ctx.guild.id, target.id)
             pool = list(
                 (await session.execute(select(Animal).where(Animal.rarity == dinosaurs.DINO_TIER))).scalars()
             )
             status = await get_status(session, ctx.guild.id, target.id)
             pity = await dino_pity(session, ctx.guild.id, target.id)
-        embed = dinos_embed(species, pool, target)
+        embed = dinos_embed(active, waking, pool, target)
         footer = pity_line(status, pity).strip()
         if status.fossils or status.fossil_roll_level or status.dinos.fossils:
             footer += f"\n⛏️ Fragments de fossile : {status.fossils}/{dinosaurs.FOSSILS_PER_DINO}"

@@ -6,7 +6,7 @@ from sqlalchemy import select
 
 from .. import milestones
 from ..db import SessionLocal
-from ..dinosaurs import dino_bonus
+from ..dinosaurs import DINO_TIER, dino_bonus, is_active
 from ..economy import CURRENCY_NAME, CURRENCY_WORD, animal_score, milestone_bonus, reserve_income, reserve_rate
 from ..models import Animal, PlayerState, Rescue
 from ..species_collections import COLLECTIONS, completed, total_bonus
@@ -94,7 +94,7 @@ class Top(commands.Cog):
             pool = list((await session.execute(select(Animal))).scalars())
             rows = (
                 await session.execute(
-                    select(Rescue.user_id, Rescue.animal_id, Rescue.appeal, Rescue.in_reserve).where(
+                    select(Rescue.user_id, Rescue.animal_id, Rescue.appeal, Rescue.in_reserve, Rescue.traded_at).where(
                         Rescue.guild_id == ctx.guild.id
                     )
                 )
@@ -114,10 +114,13 @@ class Top(commands.Cog):
         base: dict[int, int] = defaultdict(int)
         others: dict[int, int] = defaultdict(int)  # income of non-totem copies, for the herd
         species: dict[int, set[int]] = defaultdict(set)
-        for user_id, animal_id, appeal, in_reserve in rows:
+        dino_species: dict[int, set[int]] = defaultdict(set)  # active ones (is_active)
+        for user_id, animal_id, appeal, in_reserve, traded_at in rows:
             animal = animals[animal_id]
             score[user_id] += animal_score(animal.rarity, appeal)
             species[user_id].add(animal_id)
+            if animal.rarity == DINO_TIER and is_active(traded_at):
+                dino_species[user_id].add(animal_id)
             if in_reserve:
                 base[user_id] += reserve_income(animal.rarity, appeal)
             else:
@@ -128,7 +131,7 @@ class Top(commands.Cog):
         for user_id, ids in species.items():
             owned = [animals[i] for i in ids]
             collections[user_id] = len(completed(owned))
-            dinos = dino_bonus(owned)
+            dinos = dino_bonus([animals[i] for i in dino_species[user_id]])
             herd = others[user_id] * dinos.herd_pct
             if base[user_id] or herd:
                 reached = milestones.completed(owned, pool)

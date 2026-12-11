@@ -3,6 +3,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from ..db import SessionLocal
+from ..dinosaurs import DINO_TRADE_DELAY
 from ..economy import (
     MAX_TRADE_ANIMALS,
     MAX_TRADES_PER_DAY,
@@ -18,6 +19,7 @@ from .totems import _choices, _income, _label, _rescues
 from .rolls import _fold, format_wait
 
 TRADE_TIMEOUT_SECONDS = 300
+DELAY_HOURS = int(DINO_TRADE_DELAY.total_seconds() // 3600)
 
 
 # Up to MAX_TRADE_ANIMALS (3) animals per side: one option each, since a slash
@@ -98,7 +100,7 @@ class TradeView(discord.ui.View):
             for milestone in result.milestones_lost[member.id]:
                 message += f"\n{member.mention} perd le milestone **{milestone.label}**"
             for perk in result.dino_gained[member.id]:
-                message += f"\n{member.mention} gagne {perk}"
+                message += f"\n{member.mention} gagnera dans {DELAY_HOURS} h {perk}"
             for perk in result.dino_lost[member.id]:
                 message += f"\n{member.mention} perd {perk}"
             for name in result.totems_removed[member.id]:

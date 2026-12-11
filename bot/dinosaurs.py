@@ -8,9 +8,9 @@ so trading a dinosaur away hands its bonus over too.
 """
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .models import Animal, Rescue
@@ -157,6 +157,18 @@ class DinoBonus:
 NO_DINOS = DinoBonus()
 
 
+# A dinosaur received by trade gives its perks only this long after the trade,
+# so players can't lend each other dinosaurs for a perk (the Cuirassés'
+# fossils, say) and hand them back. Losing one by trade is immediate.
+DINO_TRADE_DELAY = timedelta(hours=24)
+
+
+def is_active(traded_at: datetime | None, at: datetime | None = None) -> bool:
+    """Whether a copy traded at `traded_at` (naive UTC, None if never) gives
+    its dinosaur perks at `at` (now by default)."""
+    return traded_at is None or traded_at <= (at or datetime.utcnow()) - DINO_TRADE_DELAY
+
+
 def dino_bonus(species) -> DinoBonus:
     """From a player's distinct species (anything with scientific_name)."""
     names = {a.scientific_name for a in species}
@@ -164,19 +176,54 @@ def dino_bonus(species) -> DinoBonus:
     return DinoBonus(**counts, trex=TREX in names)
 
 
-async def owned_dino_bonus(session: AsyncSession, guild_id: int, user_id: int) -> DinoBonus:
-    """dino_bonus with a light query: only the player's dinosaurs."""
-    names = (
+async def active_dinos(
+    session: AsyncSession, guild_id: int, user_id: int, at: datetime | None = None
+) -> list[Animal]:
+    """The dinosaur species whose perks a player has at `at` (now by default):
+    those they own a copy of that wasn't received by trade in the last
+    DINO_TRADE_DELAY."""
+    at = at or datetime.utcnow()
+    return list(
+        (
+            await session.execute(
+                select(Animal)
+                .join(Rescue, Rescue.animal_id == Animal.id)
+                .where(
+                    Rescue.guild_id == guild_id, Rescue.user_id == user_id, Animal.rarity == DINO_TIER,
+                    or_(Rescue.traded_at.is_(None), Rescue.traded_at <= at - DINO_TRADE_DELAY),
+                )
+                .distinct()
+            )
+        ).scalars()
+    )
+
+
+async def owned_dino_bonus(
+    session: AsyncSession, guild_id: int, user_id: int, at: datetime | None = None
+) -> DinoBonus:
+    """dino_bonus with a light query: only the player's dinosaurs, and only
+    those active at `at` (see active_dinos)."""
+    return dino_bonus(await active_dinos(session, guild_id, user_id, at))
+
+
+async def waking_dinos(session: AsyncSession, guild_id: int, user_id: int) -> dict[str, datetime]:
+    """Dinosaur species a player owns only through a copy received by trade
+    in the last DINO_TRADE_DELAY: scientific name → when its perks start."""
+    now = datetime.utcnow()
+    rows = (
         await session.execute(
-            select(Animal.scientific_name)
+            select(Animal.scientific_name, Rescue.traded_at)
             .join(Rescue, Rescue.animal_id == Animal.id)
             .where(Rescue.guild_id == guild_id, Rescue.user_id == user_id, Animal.rarity == DINO_TIER)
-            .distinct()
         )
-    ).scalars()
-    names = set(names)
-    counts = {g.key: sum(s in names for s in g.species) for g in DINO_GROUPS}
-    return DinoBonus(**counts, trex=TREX in names)
+    ).all()
+    active = {name for name, traded_at in rows if is_active(traded_at, now)}
+    waking: dict[str, datetime] = {}
+    for name, traded_at in rows:
+        if name not in active:
+            ready = traded_at + DINO_TRADE_DELAY
+            waking[name] = min(waking.get(name, ready), ready)
+    return waking
 
 
 def perk_changes(before, after) -> tuple[list[str], list[str]]:
