@@ -42,7 +42,9 @@ SAUROPOD_INCOME_PCT = 15  # 1+: added to the collection bonus
 SAUROPOD_SLOTS = 1        # 2+: extra totem slots, past the shop's cap
 HERD_PCT = 1              # 3: every non-totem copy earns this % of its totem income
 # Cuirassés: their own perks, not shop upgrades.
-DUPLICATE_HOURS = 10      # 1+: rescuing a species you own pays its totem income for this long
+# 1+: rescuing a species you already own pays this % of the player's hourly
+# totem income (bonuses included), by the rarity of the animal rescued.
+DUPLICATE_PCT = {"common": 5, "uncommon": 10, "rare": 15, "epic": 25, "legendary": 50, "mythic": 150, "dinosaur": 500}
 FOSSIL_PRICE = 50_000     # 3: one fossil fragment in the shop, once a day
 FOSSILS_PER_DINO = 10     # fragments that make a dinosaur of the chosen group
 
@@ -76,8 +78,9 @@ DINO_GROUPS = (
         "armored", "Cuirassés", "🛡️",
         ("Triceratops horridus", "Stegosaurus stenops", "Ankylosaurus magniventris"),
         (
-            f"Sauver un animal que tu as déjà rapporte {DUPLICATE_HOURS} h de son revenu de totem",
-            "`/refresh` : recharge tes rolls une fois par jour",
+            "Sauver un animal que tu as déjà rapporte une part de ton revenu de totem par heure, selon sa rareté "
+            f"(de {DUPLICATE_PCT['common']} % pour un commun à {DUPLICATE_PCT['dinosaur']} % pour un dinosaure)",
+            "`/refresh` : recharge tes rolls, tes claims et tes rolls spéciaux une fois par jour",
             f"Fouilles au `/shop` : {FOSSILS_PER_DINO} fragments de fossile font un dinosaure",
         ),
     ),

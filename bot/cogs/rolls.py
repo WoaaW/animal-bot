@@ -30,6 +30,7 @@ from ..economy import (
     consume_claim,
     consume_roll,
     consume_special_roll,
+    get_reserve_status,
     get_status,
     milestone_points,
     reserve_income,
@@ -419,12 +420,17 @@ class RescueView(discord.ui.View):
                     appeal=self.appeal,
                 )
             )
-            # Cuirassés 1/3: a species already owned pays some totem income.
+            # Cuirassés 1/3: a species already owned pays a share of the
+            # player's hourly totem income, by its rarity (read before the
+            # flush below can add the copy to the herd).
             duplicate_reward = 0
             dinos_before = dinosaurs.dino_bonus(active_before)
             if dinos_before.duplicate_reward and any(a.id == self.animal.id for a in before):
-                duplicate_reward = dinosaurs.DUPLICATE_HOURS * reserve_income(self.animal.rarity, self.appeal)
-                await add_points(session, self.guild_id, interaction.user.id, duplicate_reward)
+                with session.no_autoflush:
+                    rate = (await get_reserve_status(session, self.guild_id, interaction.user.id)).rate
+                duplicate_reward = round(rate * dinosaurs.DUPLICATE_PCT[self.animal.rarity] / 100)
+                if duplicate_reward:
+                    await add_points(session, self.guild_id, interaction.user.id, duplicate_reward)
             await session.commit()
         # A duplicate adds no species, so it can't complete anything.
         if any(a.id == self.animal.id for a in before):
@@ -453,7 +459,10 @@ class RescueView(discord.ui.View):
                 f"(+{MILESTONE_POINTS_BONUS} % de {CURRENCY_NAME}) !"
             )
         if duplicate_reward:
-            message += f"\n🛡️ Doublon : +{format_number(duplicate_reward)} {CURRENCY_NAME}"
+            message += (
+                f"\n🛡️ Doublon : +{format_number(duplicate_reward)} {CURRENCY_NAME} "
+                f"({dinosaurs.DUPLICATE_PCT[self.animal.rarity]} % de ton revenu de totem par heure)"
+            )
         message += new_dino_perks(active_before, self.animal)
         await interaction.followup.send(message, allowed_mentions=discord.AllowedMentions.none())
 

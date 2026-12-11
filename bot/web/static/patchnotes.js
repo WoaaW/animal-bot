@@ -4,10 +4,12 @@
 const PATCH_NOTES = [
   {
     date: "2026-12-11",
-    title: "Dinosaures échangés ⏳",
+    title: "Dinosaures : échanges et Cuirassés 🛡️",
     items: [
       "Un dinosaure reçu par **échange** (ou en cadeau) donne ses bonus **24 h après** l'échange. Celui qui le donne perd ses bonus tout de suite. `/dinos` montre quand il se réveille.",
       "Un dinosaure tiré en roll ou réveillé par les fossiles donne toujours ses bonus immédiatement.",
+      "🛡️ **Cuirassés 1/3** renforcé : sauver un animal que tu as déjà rapporte une part de **ton revenu de totem par heure**, selon sa rareté : **5 %** (commun), **10 %** (peu commun), **15 %** (rare), **25 %** (épique), **50 %** (légendaire), **150 %** (mythique), **500 %** (dinosaure).",
+      "🛡️ **Cuirassés 2/3** renforcé : `/refresh` recharge maintenant tes rolls, **tes claims** et **tes rolls spéciaux**.",
     ],
   },
   {

@@ -141,7 +141,9 @@ class Dinos(commands.Cog):
         needle = _fold(current)
         return [app_commands.Choice(name=n, value=n) for n in names if needle in _fold(n)][:25]
 
-    @commands.hybrid_command(name="refresh", description="Recharge tes rolls, une fois par jour (2 Cuirassés).")
+    @commands.hybrid_command(
+        name="refresh", description="Recharge tes rolls, tes claims et tes rolls spéciaux, une fois par jour (2 Cuirassés)."
+    )
     async def refresh(self, ctx: commands.Context):
         if ctx.guild is None:
             await ctx.send("Utilise cette commande dans un serveur.")
@@ -153,17 +155,24 @@ class Dinos(commands.Cog):
             if status is None:
                 current = await get_status(session, ctx.guild.id, ctx.author.id)
         if status is not None:
-            await ctx.send(f"🛡️ Tes rolls sont rechargés : **{status.rolls_left}/{status.max_rolls}** !")
+            message = (
+                f"🛡️ Recharge complète ! Rolls **{status.rolls_left}/{status.max_rolls}** · "
+                f"claims **{status.claims}/{status.max_claims}**"
+            )
+            if status.special_roll:
+                message += f" · rolls spéciaux **{status.special_rolls_left}/{max(status.special_roll, status.special_rolls_left)}**"
+            await ctx.send(message + " !")
         elif not current.dinos.refresh:
-            await ctx.send("Le refresh des rolls se débloque avec **2 Cuirassés** 🛡️ (voir `/dinos`).")
+            await ctx.send("Le refresh se débloque avec **2 Cuirassés** 🛡️ (voir `/dinos`).")
         elif current.refresh_ready:
             await ctx.send(
-                f"Tes rolls sont déjà pleins (**{current.rolls_left}/{current.max_rolls}**) : "
+                f"Tes rolls (**{current.rolls_left}/{current.max_rolls}**) et tes claims "
+                f"(**{current.claims}/{current.max_claims}**) sont déjà pleins : "
                 "garde ton refresh pour quand tu les auras utilisés !"
             )
         else:
             await ctx.send(
-                f"Tu as déjà rechargé tes rolls aujourd'hui ! Le refresh revient dans "
+                f"Tu as déjà utilisé ton refresh aujourd'hui ! Il revient dans "
                 f"{format_wait(seconds_until_day_reset())}."
             )
 

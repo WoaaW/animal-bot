@@ -737,21 +737,30 @@ async def trim_totems(session: AsyncSession, guild_id: int, user_id: int) -> lis
 
 
 async def refresh_rolls(session: AsyncSession, guild_id: int, user_id: int) -> PlayerStatus | None:
-    """The Cuirassés' daily refresh: this window's regular rolls come back.
-    None if it isn't unlocked or was used today. Doesn't commit."""
+    """The Cuirassés' daily refresh: this window's regular rolls, the claim
+    stock and this half-day's special rolls all come back. None if it isn't
+    unlocked, was used today, or everything is already full (a refresh then
+    would waste the day's one). Doesn't commit."""
     if not (await owned_dino_bonus(session, guild_id, user_id)).refresh:
         return None
     today = _current_day()
+    special_period = _current_special_period()
     await _ensure_player(session, guild_id, user_id)
-    # Only when some of this window's rolls are used: a refresh on full rolls
-    # would waste the day's one.
+    full_anchor = _claim_tick(int(time.time())) - (BASE_CLAIMS + PlayerState.claim_slots) * CLAIM_REGEN_SECONDS
+    special_used = and_(PlayerState.special_roll_period == special_period, PlayerState.special_rolls_used > 0)
     return await _update_player(
         session, guild_id, user_id,
         PlayerState.refresh_period != today,
-        PlayerState.rolls_period == _current_period(),
-        PlayerState.rolls_used > 0,
+        or_(
+            and_(PlayerState.rolls_period == _current_period(), PlayerState.rolls_used > 0),
+            PlayerState.claims_anchor > full_anchor,
+            and_(special_used, PlayerState.special_roll > 0),
+        ),
         rolls_used=0,
         rolls_period=_current_period(),
+        claims_anchor=func.min(PlayerState.claims_anchor, full_anchor),
+        # Back to 0, keeping extra special rolls from /admin give (below 0).
+        special_rolls_used=case((special_used, 0), else_=PlayerState.special_rolls_used),
         refresh_period=today,
     )
 

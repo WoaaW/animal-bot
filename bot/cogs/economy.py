@@ -243,7 +243,7 @@ def _dino_lines(status: PlayerStatus) -> str:
     """/balance's lines on the dinosaurs' daily perks, once unlocked."""
     lines = ""
     if status.dinos.refresh:
-        lines += "\nRefresh des rolls (`/refresh`) : " + (
+        lines += "\nRefresh (`/refresh`) : " + (
             "**prêt**" if status.refresh_ready else f"recharge dans {format_wait(seconds_until_day_reset())}"
         )
     if status.dinos.fossils or status.fossils or status.fossil_roll_level:
