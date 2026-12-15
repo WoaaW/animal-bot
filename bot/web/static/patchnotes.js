@@ -3,6 +3,13 @@
 // interpreted (app.js escapes the rest).
 const PATCH_NOTES = [
   {
+    date: "2026-12-15",
+    title: "Re-roll plus généreux 🔴",
+    items: [
+      "Le **🔴 Re-roll** rapporte maintenant les baies de **chaque animal** de la chaîne : un re-roll A → B → C paie trois fois les baies de la rareté.",
+    ],
+  },
+  {
     date: "2026-12-11",
     title: "Dinosaures : échanges et Cuirassés 🛡️",
     items: [

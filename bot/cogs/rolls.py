@@ -1117,8 +1117,9 @@ class Rolls(commands.Cog):
                     )
                 )
                 # Every roll pays its rarity's points, in the same transaction
-                # as the roll it was spent on (added by the caller).
-                points = milestone_points(RARITY_POINTS[animal.rarity], len(reached))
+                # as the roll it was spent on (added by the caller). A re-roll
+                # chain pays each animal of it: they're all of the same tier.
+                points = milestone_points(RARITY_POINTS[animal.rarity], len(reached)) * (1 + len(rerolled))
                 if animal.rarity == dinosaurs.DINO_TIER:
                     pity = 0
                 elif counts:
