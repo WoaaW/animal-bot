@@ -477,7 +477,7 @@ class RescueView(discord.ui.View):
             )
         message += new_dino_perks(active_before, self.animal)
         if unwished:
-            message += "\n⭐ Retiré de sa wishlist."
+            message += "\n⭐ Retiré de ta wishlist."
         await interaction.followup.send(message, allowed_mentions=discord.AllowedMentions.none())
 
     @discord.ui.button(label="En savoir plus", style=discord.ButtonStyle.secondary)

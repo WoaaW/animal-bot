@@ -350,7 +350,7 @@ class ShopView(discord.ui.View):
                 message += f"\n🔴 Re-roll : {chain}"
             message += new_dino_perks(before, animal)
             if hatch.unwished:
-                message += "\n⭐ Retiré de sa wishlist."
+                message += "\n⭐ Retiré de ta wishlist."
             await interaction.followup.send(message, allowed_mentions=discord.AllowedMentions.none())
 
         return callback
