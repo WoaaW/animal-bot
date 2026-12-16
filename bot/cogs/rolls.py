@@ -485,7 +485,7 @@ class RescueView(discord.ui.View):
             )
         message += new_dino_perks(active_before, self.animal)
         if unwished:
-            message += "\n⭐ Retiré de sa wishlist."
+            message += "\n⭐ Retiré de ta wishlist."
         await interaction.followup.send(message, allowed_mentions=discord.AllowedMentions.none())
         # A world's key species (the T-rex in world 1) opens the next world:
         # a hint for the rescuer only, worlds are a secret.
