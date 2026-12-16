@@ -16,7 +16,8 @@ from .milestones import Milestone
 from .dinosaurs import (
     DINO_GROUPS, DINO_TIER, FOSSIL_PRICE, FOSSILS_PER_DINO, NO_DINOS, DinoBonus, active_dinos, owned_dino_bonus, perk_changes,
 )
-from .models import Animal, PlayerState, Rescue
+from .models import Animal, PlayerState, Rescue, Wish
+from .settings import get_settings
 
 # Display name of the currency — the only place to change when it gets renamed.
 # CURRENCY_WORD is the bare word, for places where an emoji doesn't belong
@@ -797,12 +798,22 @@ async def add_fossils(session: AsyncSession, guild_id: int, user_id: int, count:
     await _update_player(session, guild_id, user_id, fossils=PlayerState.fossils + count)
 
 
-async def hatch_fossils(session: AsyncSession, guild_id: int, user_id: int, group_key: str | None) -> Rescue | None:
+@dataclass
+class Hatch:
+    """A dinosaur woken up from fragments, and how the shop changed the draw."""
+    rescue: Rescue
+    rerolled: list[Animal]  # the re-roll chain before the final animal
+    wish_boosted: bool
+    unwished: bool  # taken off the player's wishlist (wish_autoremove setting)
+
+
+async def hatch_fossils(session: AsyncSession, guild_id: int, user_id: int, group_key: str | None) -> Hatch | None:
     """Turn FOSSILS_PER_DINO fragments into a dinosaur of the chosen group
-    (Cuirassés 3/3), or of any group (`group_key` None, for everyone else):
-    one the player doesn't own if any, else any of them, with an appeal
-    rolled at the player's level. Never the Tyrannosaure. None if they don't
-    have the fragments. Doesn't commit."""
+    (Cuirassés 3/3), or of any group (`group_key` None, for everyone else),
+    drawn uniformly, with an appeal rolled at the player's level. Never the
+    Tyrannosaure. The shop's wishlist boost and re-roll apply as in a roll,
+    among those dinosaurs only: no boost when none of them is wished. None if
+    the player doesn't have the fragments. Doesn't commit."""
     groups = [g for g in DINO_GROUPS if group_key is None or g.key == group_key]
     status = await _update_player(
         session, guild_id, user_id,
@@ -817,13 +828,40 @@ async def hatch_fossils(session: AsyncSession, guild_id: int, user_id: int, grou
         )
     ).scalars().all()
     owned = {a.id for a in await rescued_species(session, guild_id, user_id)}
-    choices = [a for a in dinos if a.id not in owned] or list(dinos)
-    animal = random.choice(choices)
+    wished_ids = set(
+        (await session.execute(select(Wish.animal_id).where(Wish.guild_id == guild_id, Wish.user_id == user_id))).scalars()
+    )
+    animal = random.choice(dinos)
+    # Wishlist boost: a chance to take one of the player's wishes among the
+    # dinosaurs that can come (only the chosen group's with Cuirassés 3/3).
+    wished = [a for a in dinos if a.id in wished_ids]
+    boosted = bool(wished) and random.random() * 100 < WISH_BOOST_CHANCE[status.wish_boost_level]
+    if boosted:
+        animal = random.choice(wished)
+    # Re-roll: a dinosaur already owned may be swapped for another of the
+    # same choice, again while it lands on owned ones, never one already seen
+    # in the chain nor away from a wished one (wished for a better aura).
+    rerolled: list[Animal] = []
+    chance = REROLL_CHANCE[status.reroll_level]
+    while chance and animal.id in owned and animal.id not in wished_ids and random.random() * 100 < chance:
+        seen = {animal.id, *(a.id for a in rerolled)}
+        others = [a for a in dinos if a.id not in seen]
+        if not others:
+            break
+        rerolled.append(animal)
+        animal = random.choice(others)
     # A new species can complete a collection or a dinosaur bonus.
     await bank_reserve(session, guild_id, user_id)
     rescue = Rescue(guild_id=guild_id, user_id=user_id, animal=animal, appeal=roll_appeal(status.appeal_level))
     session.add(rescue)
-    return rescue
+    # Like a rescue, it leaves the wishlist unless the player's settings keep it.
+    unwished = False
+    if animal.id in wished_ids and (await get_settings(session, guild_id, user_id))["wish_autoremove"] == "on":
+        await session.execute(
+            delete(Wish).where(Wish.guild_id == guild_id, Wish.user_id == user_id, Wish.animal_id == animal.id)
+        )
+        unwished = True
+    return Hatch(rescue, rerolled, boosted, unwished)
 
 
 @dataclass(frozen=True)

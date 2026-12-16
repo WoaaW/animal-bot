@@ -330,20 +330,27 @@ class ShopView(discord.ui.View):
         async def callback(interaction: discord.Interaction) -> None:
             async with SessionLocal() as session:
                 before = await dinosaurs.active_dinos(session, self.guild_id, self.owner_id)
-                rescue = await hatch_fossils(session, self.guild_id, self.owner_id, group_key)
+                hatch = await hatch_fossils(session, self.guild_id, self.owner_id, group_key)
                 await session.commit()
                 self.status = await get_status(session, self.guild_id, self.owner_id)
             self._sync_buttons()
             await interaction.response.edit_message(embed=shop_embed(self.status), view=self)
-            if rescue is None:
+            if hatch is None:
                 await interaction.followup.send("Tu n'as plus assez de fragments.", ephemeral=True)
                 return
-            animal = rescue.animal
+            animal = hatch.rescue.animal
             message = (
                 f"⛏️ {interaction.user.mention} a réveillé **{animal.name}** · "
-                f"{rarity_initials(animal.rarity)} ({format_appeal(rescue.appeal)}) grâce aux fouilles !"
-                + new_dino_perks(before, animal)
+                f"{rarity_initials(animal.rarity)} ({format_appeal(hatch.rescue.appeal)}) grâce aux fouilles !"
             )
+            if hatch.wish_boosted:
+                message += "\n🔶 Boost de wishlist !"
+            if hatch.rerolled:
+                chain = " → ".join([*(a.name for a in hatch.rerolled), f"**{animal.name}**"])
+                message += f"\n🔴 Re-roll : {chain}"
+            message += new_dino_perks(before, animal)
+            if hatch.unwished:
+                message += "\n⭐ Retiré de sa wishlist."
             await interaction.followup.send(message, allowed_mentions=discord.AllowedMentions.none())
 
         return callback
