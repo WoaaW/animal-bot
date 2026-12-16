@@ -9,7 +9,7 @@ from ..db import SessionLocal
 from ..dinosaurs import DINO_TIER, dino_bonus, is_active
 from ..economy import CURRENCY_NAME, CURRENCY_WORD, animal_score, milestone_bonus, reserve_income, reserve_rate
 from ..models import PlayerState, Rescue
-from ..species_collections import COLLECTIONS, completed, total_bonus
+from ..species_collections import collections_of, completed, total_bonus
 from .rolls import MENU_COLOR, format_number, format_rate
 
 # Players shown per ranking.
@@ -93,6 +93,7 @@ class Top(commands.Cog):
         # here, the same way /profile and /totem compute it for one player.
         async with SessionLocal() as session:
             pool = await worlds.pool(session, gid)
+            world = await worlds.world_of(session, gid)
             rows = (
                 await session.execute(
                     select(Rescue.user_id, Rescue.animal_id, Rescue.appeal, Rescue.in_reserve, Rescue.traded_at).where(
@@ -146,7 +147,7 @@ class Top(commands.Cog):
             ("Revenu", f"Revenu des totems ({CURRENCY_NAME}/h)", _ranking(income, format_rate, ctx.author.id)),
             (
                 "Collections",
-                f"Collections complétées (sur {len(COLLECTIONS)})",
+                f"Collections complétées (sur {len(collections_of(world))})",
                 _ranking(collections, str, ctx.author.id),
             ),
             ("Baies", f"{CURRENCY_NAME} récoltées en tout", _ranking(earned, format_number, ctx.author.id)),

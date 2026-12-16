@@ -95,6 +95,14 @@ async def scope(guild_id: int, user_id: int) -> int:
         return await player_scope(session, guild_id, user_id)
 
 
+async def player_world(guild_id: int, user_id: int) -> int:
+    """current_world with its own session, for commands and autocompletes."""
+    from .db import SessionLocal
+
+    async with SessionLocal() as session:
+        return await current_world(session, guild_id, user_id)
+
+
 def animals_of(world: int):
     """The condition keeping a query of animals to one world."""
     return Animal.world == world

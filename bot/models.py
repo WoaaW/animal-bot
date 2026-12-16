@@ -100,7 +100,7 @@ class CollectionWish(Base):
     guild_id: Mapped[int] = mapped_column(BigInteger)
     user_id: Mapped[int] = mapped_column(BigInteger)
     # Collection.label: collections live in code, not in a table, so renaming
-    # one in COLLECTIONS orphans its wishes (they're then just ignored).
+    # one among the world's collections orphans its wishes (they're then just ignored).
     collection: Mapped[str] = mapped_column(String(100))
 
 

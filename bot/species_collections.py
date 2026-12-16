@@ -29,13 +29,22 @@ class Collection:
     # group if its Animal.taxa contains any of them.
     taxa: tuple[str, ...]
     difficulty: str
+    # The world (bot/worlds.py) whose animals it groups.
+    world: int = 1
+    # Taxa left out even when one of `taxa` matches.
+    exclude: tuple[str, ...] = ()
 
     @property
     def bonus(self) -> int:
         return DIFFICULTY[self.difficulty][1]
 
     def includes(self, animal: Animal) -> bool:
-        return bool(animal.taxa) and any(f"|{taxon}|" in animal.taxa for taxon in self.taxa)
+        return (
+            animal.world == self.world
+            and bool(animal.taxa)
+            and any(f"|{taxon}|" in animal.taxa for taxon in self.taxa)
+            and not any(f"|{taxon}|" in animal.taxa for taxon in self.exclude)
+        )
 
 
 COLLECTIONS = [
@@ -82,13 +91,65 @@ COLLECTIONS = [
 ]
 
 
+# World 2, the Prehistory: groups can be clades (see milestones.py).
+# Difficulties computed the same way as world 1's, on world 2's pool.
+PREHISTORY_COLLECTIONS = [
+    Collection("Plésiosaures", ("Plesiosauria",), "easy", 2),
+    Collection("Crocodylomorphes", ("Crocodylomorpha",), "easy", 2),
+    Collection("Artiodactyles", ("Artiodactyla",), "easy", 2, ("Cetacea",)),
+    Collection("Oiseaux", ("Aves",), "easy", 2),
+    Collection("Primates", ("Primates",), "easy", 2, ("Hominini",)),
+    Collection("Temnospondyles", ("Temnospondyli",), "easy", 2),
+    Collection("Cétacés", ("Cetacea",), "easy", 2),
+    Collection("Proboscidiens", ("Proboscidea",), "easy", 2),
+    Collection("Ichthyosaures", ("Ichthyopterygia",), "medium", 2),
+    Collection("Marsupiaux", ("Metatheria",), "medium", 2),
+    Collection("Requins et raies", ("Chondrichthyes",), "medium", 2),
+    Collection("Équidés", ("Equidae",), "medium", 2),
+    Collection("Félidés", ("Felidae",), "medium", 2),
+    Collection("Arthropodes du Cambrien", ("Dinocaridida", "Lobopodia", "Artiopoda"), "medium", 2),
+    Collection(
+        "Pélycosaures",
+        ("Pelycosauria", "Sphenacodontidae", "Caseidae", "Edaphosauridae", "Ophiacodontidae", "Varanopidae"),
+        "medium",
+        2,
+    ),
+    Collection("Mosasaures", ("Mosasauria",), "medium", 2),
+    Collection("Canidés", ("Canidae",), "hard", 2),
+    Collection("Ursidés", ("Ursidae",), "hard", 2),
+    Collection("Dicynodontes", ("Dicynodontia",), "hard", 2),
+    Collection("Rhinocérotidés", ("Rhinocerotidae",), "hard", 2),
+    Collection("Xénarthres", ("Xenarthra",), "hard", 2),
+    Collection("Céphalopodes", ("Cephalopoda",), "hard", 2),
+    # Lizards and snakes: the mosasaurs have their own collection.
+    Collection("Squamates", ("Squamata",), "hard", 2, ("Mosasauria",)),
+    Collection("Gorgonopsiens", ("Gorgonopsia",), "hard", 2),
+    Collection("Ongulés d'Amérique du Sud", ("Meridiungulata", "Notoungulata", "Litopterna"), "very_hard", 2),
+    Collection("Tortues", ("Testudinata", "Pantestudines"), "very_hard", 2),
+    Collection("Euryptérides", ("Eurypterida",), "very_hard", 2),
+    Collection("Dinocéphales", ("Dinocephalia",), "very_hard", 2),
+    # Ten dinosaurs and Archaeopteryx, nearly all legendary or mythic.
+    Collection("Dinosaures", ("Dinosauria",), "extreme", 2, ("Aves",)),
+    Collection("Homininés", ("Hominini",), "extreme", 2),
+]
+
+COLLECTIONS_BY_WORLD = {1: COLLECTIONS, 2: PREHISTORY_COLLECTIONS}
+ALL_COLLECTIONS = [c for group in COLLECTIONS_BY_WORLD.values() for c in group]
+
+
+def collections_of(world: int) -> list[Collection]:
+    """A world's collections, in display order."""
+    return COLLECTIONS_BY_WORLD.get(world, [])
+
+
 def progress(species: list[Animal], collection: Collection) -> int:
     """How many of `species` (distinct animals) count toward `collection`."""
     return sum(collection.includes(a) for a in species)
 
 
 def completed(species: list[Animal]) -> list[Collection]:
-    return [a for a in COLLECTIONS if progress(species, a) >= COLLECTION_TARGET]
+    # Species are one world's: other worlds' collections include none of them.
+    return [a for a in ALL_COLLECTIONS if progress(species, a) >= COLLECTION_TARGET]
 
 
 def total_bonus(species: list[Animal]) -> int:

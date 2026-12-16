@@ -2,7 +2,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from ..species_collections import COLLECTION_TARGET, COLLECTIONS, DIFFICULTY, progress, rescued_species, total_bonus
+from ..species_collections import COLLECTION_TARGET, DIFFICULTY, collections_of, progress, rescued_species, total_bonus
 from .. import worlds
 from ..db import SessionLocal
 from ..models import Animal
@@ -32,9 +32,10 @@ class Collections(commands.Cog):
             await ctx.send("Utilise cette commande dans un serveur.")
             return
         gid = await worlds.scope(ctx.guild.id, ctx.author.id)
+        world = await worlds.player_world(ctx.guild.id, ctx.author.id)
         collection = None
         if group is not None:
-            collection = find_group(group)
+            collection = find_group(group, world)
             if collection is None:
                 await ctx.send(f"Aucune collection ni aucun milestone ne s'appelle « {group} ».")
                 return
@@ -46,7 +47,7 @@ class Collections(commands.Cog):
         async with SessionLocal() as session:
             species = await rescued_species(session, gid, ctx.author.id)
         if collection is None:
-            await ctx.send(embed=self._overview(ctx.author, species))
+            await ctx.send(embed=self._overview(ctx.author, species, world))
             return
         # Same list and cards as /animals <groupe>, with the player's progress
         # and the collection's reward above.
@@ -58,7 +59,7 @@ class Collections(commands.Cog):
         await self.bot.get_cog("Rolls").send_animal_list(ctx, None, collection, content=content)
 
     @staticmethod
-    def _overview(member: discord.abc.User, species: list[Animal]) -> discord.Embed:
+    def _overview(member: discord.abc.User, species: list[Animal], world: int) -> discord.Embed:
         embed = discord.Embed(
             title=f"Collections de {member.display_name} · +{total_bonus(species)} % de revenu des totems",
             description=(
@@ -71,7 +72,7 @@ class Collections(commands.Cog):
         # each, well under the 1024-char field limit).
         for key, (label, bonus) in DIFFICULTY.items():
             lines = []
-            for collection in COLLECTIONS:
+            for collection in collections_of(world):
                 if collection.difficulty != key:
                     continue
                 count = progress(species, collection)
@@ -83,7 +84,7 @@ class Collections(commands.Cog):
 
     @collections.autocomplete("group")
     async def group_autocomplete(self, interaction: discord.Interaction, current: str):
-        return group_choices(current)
+        return await group_choices(interaction, current)
 
 
 async def setup(bot: commands.Bot):

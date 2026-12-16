@@ -12,7 +12,7 @@ from discord.ext import commands
 from sqlalchemy import func, select
 
 from .. import dinosaurs, milestones, worlds
-from ..species_collections import COLLECTION_TARGET, COLLECTIONS, Collection, completed, progress, rescued_species
+from ..species_collections import COLLECTION_TARGET, Collection, collections_of, completed, progress, rescued_species
 from ..config import PREFIX
 from ..db import SessionLocal
 from ..economy import (
@@ -276,7 +276,7 @@ def add_collections_field(embed: discord.Embed, animal: Animal, species: list[An
     player owning `species` in each (✓ once complete). No progress shown
     when `species` is None (no player to measure, e.g. outside a guild)."""
     lines = []
-    for collection in COLLECTIONS:
+    for collection in collections_of(animal.world):
         if not collection.includes(animal):
             continue
         if species is None:
@@ -309,9 +309,9 @@ def add_copies_field(embed: discord.Embed, animal: Animal, copies: list[tuple[in
 
 async def _collection_wishers(session, guild_id: int, animal: Animal) -> dict[int, list[str]]:
     """Players who wished for a collection `animal` counts for and don't own
-    it yet, with those collections' labels (in COLLECTIONS order). Lives here
+    it yet, with those collections' labels (in display order). Lives here
     rather than in wishes.py, which imports from this module."""
-    labels = [c.label for c in COLLECTIONS if c.includes(animal)]
+    labels = [c.label for c in collections_of(animal.world) if c.includes(animal)]
     if not labels:
         return {}
     rows = (
@@ -772,24 +772,36 @@ def paginate(title: str, lines: list[str], color: discord.Color) -> list[discord
     return _pages(title, chunks, color)
 
 
-def find_group(text: str) -> "Collection | milestones.Milestone | None":
-    """The collection or milestone named `text` (accent- and case-insensitive)."""
+def find_group(text: str, world: int) -> "Collection | milestones.Milestone | None":
+    """The collection or milestone of `world` named `text` (accent- and
+    case-insensitive). A collection wins over a milestone of the same name."""
     needle = _fold(text)
-    return next((g for g in [*COLLECTIONS, *milestones.MILESTONES] if _fold(g.label) == needle), None)
+    groups = [*collections_of(world), *milestones.milestones_of(world)]
+    return next((g for g in groups if _fold(g.label) == needle), None)
 
 
-def group_choices(current: str) -> list[app_commands.Choice[str]]:
-    """Autocomplete over collections then milestones (badge before the latter)."""
+async def context_world(guild: discord.Guild | None, user: discord.abc.User) -> int:
+    """The world a command's invoker is in (world 1 outside a guild)."""
+    return await worlds.player_world(guild.id, user.id) if guild is not None else 1
+
+
+async def group_choices(interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
+    """Autocomplete over the invoker's world's collections then milestones
+    (badge before the latter)."""
+    world = await context_world(interaction.guild, interaction.user)
     needle = _fold(current)
-    choices = [app_commands.Choice(name=c.label, value=c.label) for c in COLLECTIONS if needle in _fold(c.label)]
+    choices = [
+        app_commands.Choice(name=c.label, value=c.label) for c in collections_of(world) if needle in _fold(c.label)
+    ]
+    world_milestones = milestones.milestones_of(world)
     choices += [
         app_commands.Choice(name=f"{m.badge} {m.label} (milestone)", value=m.label)
-        for m in milestones.MILESTONES
+        for m in world_milestones
         if needle in _fold(m.label)
     ]
     # Discord caps autocomplete at 25 choices: keep milestones in when typing nothing.
     if len(choices) > 25:
-        choices = choices[: 25 - len(milestones.MILESTONES)] + choices[-len(milestones.MILESTONES):]
+        choices = choices[: 25 - len(world_milestones)] + choices[-len(world_milestones):]
     return choices
 
 
@@ -956,7 +968,7 @@ def reserve_pages(
         count = f" ×{len(rescues)}" if len(rescues) > 1 else ""
         marker = "🔺 " if any(r.in_reserve for r in rescues) else ""
         # The collections it counts for, rather than the scientific name.
-        labels = [c.label for c in COLLECTIONS if c.includes(a)]
+        labels = [c.label for c in collections_of(a.world) if c.includes(a)]
         groups = f" — {', '.join(labels)}" if labels else ""
         sections.setdefault(a.rarity, []).append(
             f"{marker}**{a.name}**{count}{groups} · {shown} · <t:{first}:d>"
@@ -1019,9 +1031,10 @@ class Rolls(commands.Cog):
             await ctx.send("Le roll spécial se fait un par un.")
             return
         needle = _fold(group)
-        special = next((m for m in milestones.MILESTONES if _fold(m.label) == needle), None)
+        world_milestones = milestones.milestones_of(await context_world(ctx.guild, ctx.author))
+        special = next((m for m in world_milestones if _fold(m.label) == needle), None)
         if special is None:
-            labels = ", ".join(m.label for m in milestones.MILESTONES)
+            labels = ", ".join(m.label for m in world_milestones)
             await ctx.send(f"Aucun milestone ne s'appelle « {group} ». Choisis parmi : {labels}.")
             return
         await self._roll(ctx, special)
@@ -1031,7 +1044,7 @@ class Rolls(commands.Cog):
         needle = _fold(current)
         return [
             app_commands.Choice(name=m.label, value=m.label)
-            for m in milestones.MILESTONES
+            for m in milestones.milestones_of(await context_world(interaction.guild, interaction.user))
             if needle in _fold(m.label)
         ][:25]
 
@@ -1467,7 +1480,7 @@ class Rolls(commands.Cog):
             return
         collection = None
         if group:
-            collection = find_group(group)
+            collection = find_group(group, await context_world(ctx.guild, ctx.author))
             if collection is None:
                 await ctx.send(f"Aucune collection ni aucun milestone ne s'appelle « {group} ».")
                 return
@@ -1512,7 +1525,7 @@ class Rolls(commands.Cog):
             return
         collection = None
         if group:
-            collection = find_group(group)
+            collection = find_group(group, await context_world(ctx.guild, ctx.author))
             if collection is None:
                 await ctx.send(f"Aucune collection ni aucun milestone ne s'appelle « {group} ».")
                 return
@@ -1521,7 +1534,7 @@ class Rolls(commands.Cog):
 
     @missing.autocomplete("group")
     async def missing_group_autocomplete(self, interaction: discord.Interaction, current: str):
-        return group_choices(current)
+        return await group_choices(interaction, current)
 
     async def send_animal_list(
         self,
@@ -1617,7 +1630,7 @@ class Rolls(commands.Cog):
 
     @animals.autocomplete("group")
     async def animals_group_autocomplete(self, interaction: discord.Interaction, current: str):
-        return group_choices(current)
+        return await group_choices(interaction, current)
 
     @commands.hybrid_command(name="info", description="Affiche la description Wikipédia complète d'un animal.")
     @app_commands.describe(animal="L'animal à rechercher")

@@ -15,6 +15,7 @@ from .models import Animal
 
 WIKIPEDIA_API = "https://fr.wikipedia.org/w/api.php"
 WIKIDATA_SPARQL = "https://query.wikidata.org/sparql"
+WIKIDATA_API = "https://www.wikidata.org/w/api.php"
 USER_AGENT = "animal-bot/0.1 (seed-script)"
 # Fields filled from Wikipedia/Wikidata unless animals.json sets them explicitly.
 WIKI_FIELDS = ("description", "image_url", "wiki_url", "iucn_status", "taxa")
@@ -101,13 +102,13 @@ def _title(scientific_name: str) -> str:
 
 
 def fetch_wikipedia(
-    scientific_names: list[str], titles: dict[str, str] | None = None, skip_iucn: set[str] = frozenset()
+    scientific_names: list[str], titles: dict[str, str] | None = None, later_worlds: set[str] = frozenset()
 ) -> dict[str, dict[str, str | None]]:
     """Wikipedia + Wikidata fields for each binomial, batched to keep the
     request count (and so the rate limiting) low. Names not found are absent.
     `titles`: the article to read instead of the name's own page (an entry's
-    "wiki_title"); `skip_iucn`: names whose IUCN status isn't wanted (later
-    worlds' extinct animals, which have none)."""
+    "wiki_title"); `later_worlds`: names of animals past world 1, extinct ones
+    with no IUCN status, whose taxa are their whole lineage (fetch_lineage)."""
     titles = titles or {}
     # Look up by binomial name: unlike common names it never lands on a
     # disambiguation page, and French Wikipedia redirects it to the species
@@ -138,9 +139,10 @@ def fetch_wikipedia(
                 item_ids[name] = item
 
     print(f"  fetching IUCN statuses for {len(item_ids)} items...")
-    statuses = fetch_iucn_statuses(list({item for name, item in item_ids.items() if name not in skip_iucn}))
+    statuses = fetch_iucn_statuses(list({item for name, item in item_ids.items() if name not in later_worlds}))
     print(f"  fetching taxonomy for {len(item_ids)} items...")
-    taxa = fetch_taxa(list(set(item_ids.values())))
+    taxa = fetch_taxa(list({item for name, item in item_ids.items() if name not in later_worlds}))
+    taxa |= fetch_lineage(list({item for name, item in item_ids.items() if name in later_worlds}))
     for name, item in item_ids.items():
         results[name]["iucn_status"] = statuses.get(item)
         results[name]["taxa"] = taxa.get(item)
@@ -217,6 +219,59 @@ def fetch_iucn_statuses(item_ids: list[str]) -> dict[str, str]:
     return statuses
 
 
+# Items per wbgetentities request (the API's maximum).
+LINEAGE_BATCH = 50
+
+
+def fetch_lineage(item_ids: list[str]) -> dict[str, str]:
+    """"|Name|Name|…|" by Wikidata item id: every ancestor's scientific name,
+    whatever its rank, for animals past world 1. Fossil taxa are mostly
+    attached to clades (Dinosauria, Synapsida, Cetacea…) rather than to a
+    family, order or class, so fetch_taxa's three ranks would miss most of
+    their groups. Walks P171 level by level with the action API, which copes
+    with a few thousand items better than SPARQL paths. Several parents
+    (competing classifications) are all followed."""
+    parents: dict[str, list[str]] = {}
+    names: dict[str, str] = {}
+    todo = list(dict.fromkeys(item_ids))
+    while todo:
+        batch, todo = todo[:LINEAGE_BATCH], todo[LINEAGE_BATCH:]
+        print(f"  walking the lineage ({len(parents)} taxa done, {len(batch) + len(todo)} to go)...")
+        query = urllib.parse.urlencode(
+            {"action": "wbgetentities", "ids": "|".join(batch), "props": "claims", "format": "json"}
+        )
+        try:
+            entities = _get_json(f"{WIKIDATA_API}?{query}")["entities"]
+        except Exception as exc:
+            print(f"  warn: couldn't fetch lineage: {exc}")
+            return {}
+        for item, entity in entities.items():
+            claims = entity.get("claims", {})
+
+            def values(prop: str) -> list:
+                return [
+                    c["mainsnak"]["datavalue"]["value"]
+                    for c in claims.get(prop, [])
+                    if c.get("rank") != "deprecated" and c["mainsnak"].get("datavalue")
+                ]
+
+            parents[item] = [v["id"] for v in values("P171")]
+            if sci := next((v.strip() for v in values("P225") if v.strip()), None):
+                names[item] = sci
+            todo += [p for p in parents[item] if p not in parents and p not in todo and p not in batch]
+    lineage: dict[str, str] = {}
+    for item in item_ids:
+        seen: set[str] = set()
+        stack = list(parents.get(item, []))
+        while stack:
+            if (taxon := stack.pop()) not in seen:
+                seen.add(taxon)
+                stack += parents.get(taxon, [])
+        if found := sorted({names[t] for t in seen if t in names}):
+            lineage[item] = "|" + "|".join(found) + "|"
+    return lineage
+
+
 def fetch_taxa(item_ids: list[str]) -> dict[str, str]:
     """"|Family|Order|Class|" by Wikidata item id. Going through the item of
     the French article means synonyms don't matter (unlike matching P225)."""
@@ -272,8 +327,8 @@ async def seed() -> None:
 
         to_fetch = [e["scientific_name"] for e in data if needs_fetch(e)]
         titles = {e["scientific_name"]: e["wiki_title"] for e in data if e.get("wiki_title")}
-        skip_iucn = {e["scientific_name"] for e in data if e.get("world", 1) != 1}
-        fetched_all = fetch_wikipedia(to_fetch, titles, skip_iucn) if to_fetch else {}
+        later_worlds = {e["scientific_name"] for e in data if e.get("world", 1) != 1}
+        fetched_all = fetch_wikipedia(to_fetch, titles, later_worlds) if to_fetch else {}
 
         for entry in data:
             name = entry["name"]

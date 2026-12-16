@@ -5,9 +5,9 @@ from discord.ext import commands
 from .. import worlds
 from ..db import SessionLocal
 from ..economy import CURRENCY_NAME, animal_score, completed_milestones, get_reserve_status, milestone_bonus, reserve_income
-from ..milestones import MILESTONES
+from ..milestones import milestones_of
 from ..models import Animal, Rescue
-from ..species_collections import COLLECTIONS, completed, rescued_species
+from ..species_collections import collections_of, completed, rescued_species
 from .totems import _income, _rescues
 from .rolls import MENU_COLOR, animal_embed, animal_header, format_appeal, format_number, format_rate, format_reserve_bonus, reserve_pages
 from .milestones import Milestones
@@ -115,6 +115,7 @@ class Profile(commands.Cog):
             await ctx.send("Utilise cette commande dans un serveur.")
             return
         gid = await worlds.scope(ctx.guild.id, ctx.author.id)
+        world = await worlds.player_world(ctx.guild.id, ctx.author.id)
         await ctx.defer()
         target = member or ctx.author
 
@@ -133,10 +134,10 @@ class Profile(commands.Cog):
         summary = discord.Embed(
             title=f"Profil de {target.display_name}",
             description=(
-                f"Score : **{format_number(score)}**\nMilestones : **{len(reached)}/{len(MILESTONES)}**"
+                f"Score : **{format_number(score)}**\nMilestones : **{len(reached)}/{len(milestones_of(world))}**"
                 + (f" (+{milestone_bonus(len(reached))} % de {CURRENCY_NAME})" if reached else "")
                 + f"\nBadges : {badges}\n"
-                f"Espèces : **{len(species)}/{pool_size}** · collections : **{len(completed(species))}/{len(COLLECTIONS)}**\n"
+                f"Espèces : **{len(species)}/{pool_size}** · collections : **{len(completed(species))}/{len(collections_of(world))}**\n"
                 f"Totems : **{reserve.used}/{reserve.max_slots}**, {format_rate(reserve.rate)} {CURRENCY_NAME}/h"
                 + format_reserve_bonus(reserve)
             ),
@@ -152,8 +153,8 @@ class Profile(commands.Cog):
         tabs = {
             "Totems": totems or [_empty("Aucun totem pour l'instant.")],
             "Réserve": animals if owned else [_empty("Aucun animal sauvé pour l'instant.")],
-            "Milestones": [Milestones._overview(target, species, pool)],
-            "Collections": [Collections._overview(target, species)],
+            "Milestones": [Milestones._overview(target, species, pool, world)],
+            "Collections": [Collections._overview(target, species, world)],
         }
         view = ProfileView(summary, tabs, ctx.author.id)
         view.message = await ctx.send(embeds=view.embeds, view=view)

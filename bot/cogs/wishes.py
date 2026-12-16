@@ -9,7 +9,7 @@ from sqlalchemy.dialects.sqlite import insert
 from .. import worlds
 from ..db import SessionLocal
 from ..models import Animal, CollectionWish, Rescue, Wish
-from ..species_collections import COLLECTION_TARGET, COLLECTIONS, Collection, progress, rescued_species
+from ..species_collections import COLLECTION_TARGET, Collection, collections_of, progress, rescued_species
 from .rolls import MENU_COLOR, RARITY_LABEL, RARITY_ORDER, _fold, paginate, send_pages
 
 # Wishlist size per player and guild. A long list would ping on most rolls.
@@ -27,15 +27,16 @@ async def _wished_collection(guild_id: int, user_id: int) -> Collection | None:
                 CollectionWish.guild_id == guild_id, CollectionWish.user_id == user_id
             )
         )
-    # A label no longer in COLLECTIONS (renamed) is ignored.
-    return next((c for c in COLLECTIONS if c.label == label), None)
+        world = await worlds.world_of(session, guild_id)
+    # A label no longer among the world's collections (renamed) is ignored.
+    return next((c for c in collections_of(world) if c.label == label), None)
 
 
-def _parse_collection(query: str) -> Collection | None:
-    """The collection `query` names, with or without COLLECTION_PREFIX."""
+def _parse_collection(query: str, world: int) -> Collection | None:
+    """The collection of `world` that `query` names, with or without COLLECTION_PREFIX."""
     # Typed by hand, the colon may come with or without spaces.
     needle = re.sub(r"^collection\s*:\s*", "", _fold(query).strip())
-    return next((c for c in COLLECTIONS if _fold(c.label) == needle), None)
+    return next((c for c in collections_of(world) if _fold(c.label) == needle), None)
 
 
 async def _wishlist(guild_id: int, user_id: int) -> list[Animal]:
@@ -115,7 +116,7 @@ class Wishes(commands.Cog):
         gid = await worlds.scope(ctx.guild.id, ctx.author.id)
         await ctx.defer()
 
-        collection = _parse_collection(animal)
+        collection = _parse_collection(animal, await worlds.player_world(ctx.guild.id, ctx.author.id))
         if collection is not None:
             await self._add_collection(ctx, collection)
             return
@@ -184,7 +185,7 @@ class Wishes(commands.Cog):
         gid = await worlds.scope(ctx.guild.id, ctx.author.id)
         await ctx.defer()
 
-        collection = _parse_collection(animal)
+        collection = _parse_collection(animal, await worlds.player_world(ctx.guild.id, ctx.author.id))
         if collection is not None:
             if await _wished_collection(gid, ctx.author.id) != collection:
                 await ctx.send(f"Tu ne souhaites pas la collection **{collection.label}**.")
@@ -217,8 +218,9 @@ class Wishes(commands.Cog):
         async with SessionLocal() as session:
             gid = await worlds.player_scope(session, interaction.guild.id, interaction.user.id) if interaction.guild else None
             names = sorted(a.name for a in await worlds.pool(session, gid))
+            world = await worlds.world_of(session, gid) if gid is not None else 1
         # Collections first, so they show up even before typing.
-        return _choices([f"{COLLECTION_PREFIX}{c.label}" for c in COLLECTIONS] + list(names), current)
+        return _choices([f"{COLLECTION_PREFIX}{c.label}" for c in collections_of(world)] + list(names), current)
 
     @wish_remove.autocomplete("animal")
     async def wish_remove_autocomplete(self, interaction: discord.Interaction, current: str):

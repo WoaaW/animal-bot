@@ -177,10 +177,10 @@ def milestone_points(amount: int, count: int) -> int:
 async def completed_milestones(session: AsyncSession, guild_id: int, user_id: int) -> list[Milestone]:
     """The milestones a player currently has, computed from their species."""
     species = await rescued_species(session, guild_id, user_id)
-    # Plain rows, not Animal entities: completed() only reads id and taxa.
+    # Plain rows, not Animal entities: completed() only reads id, world and taxa.
     pool = (
         await session.execute(
-            select(Animal.id, Animal.taxa).where(worlds.animals_of(await worlds.world_of(session, guild_id)))
+            select(Animal.id, Animal.world, Animal.taxa).where(worlds.animals_of(await worlds.world_of(session, guild_id)))
         )
     ).all()
     return milestones.completed(species, pool)
