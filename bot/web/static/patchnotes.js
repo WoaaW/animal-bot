@@ -3,6 +3,14 @@
 // interpreted (app.js escapes the rest).
 const PATCH_NOTES = [
   {
+    date: "2026-12-16",
+    title: "Wishlist ⭐",
+    items: [
+      "Un animal de ta **wishlist** que tu sauves en est maintenant **retiré automatiquement**.",
+      "Tu chasses une meilleure aura ? Dans `/settings`, le réglage **🧹 Wish sauvé** permet de le garder dans ta wishlist. Les réglages tiennent maintenant sur deux pages (◀️ ▶️).",
+    ],
+  },
+  {
     date: "2026-12-15",
     title: "Re-roll plus généreux 🔴",
     items: [

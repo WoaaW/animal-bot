@@ -9,7 +9,7 @@ from datetime import timezone
 import discord
 from discord import app_commands
 from discord.ext import commands
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 
 from .. import dinosaurs, milestones
 from ..species_collections import COLLECTION_TARGET, COLLECTIONS, Collection, completed, progress, rescued_species
@@ -431,6 +431,18 @@ class RescueView(discord.ui.View):
                 duplicate_reward = round(rate * dinosaurs.DUPLICATE_PCT[self.animal.rarity] / 100)
                 if duplicate_reward:
                     await add_points(session, self.guild_id, interaction.user.id, duplicate_reward)
+            # A wished animal leaves the wishlist once rescued, unless the
+            # player's /settings keep it (to hunt a better aura).
+            unwished = False
+            if (await get_settings(session, interaction.guild.id, interaction.user.id))["wish_autoremove"] == "on":
+                result = await session.execute(
+                    delete(Wish).where(
+                        Wish.guild_id == self.guild_id,
+                        Wish.user_id == interaction.user.id,
+                        Wish.animal_id == self.animal.id,
+                    )
+                )
+                unwished = result.rowcount > 0
             await session.commit()
         # A duplicate adds no species, so it can't complete anything.
         if any(a.id == self.animal.id for a in before):
@@ -464,6 +476,8 @@ class RescueView(discord.ui.View):
                 f"({dinosaurs.DUPLICATE_PCT[self.animal.rarity]} % de ton revenu de totem par heure)"
             )
         message += new_dino_perks(active_before, self.animal)
+        if unwished:
+            message += "\n⭐ Retiré de sa wishlist."
         await interaction.followup.send(message, allowed_mentions=discord.AllowedMentions.none())
 
     @discord.ui.button(label="En savoir plus", style=discord.ButtonStyle.secondary)

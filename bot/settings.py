@@ -59,6 +59,11 @@ SETTINGS = (
         "Quand on t'offre un animal sans rien demander en échange.",
         (("ask", "Me demander"), ("accept", "Accepter automatiquement"), ("refuse", "Refuser")),
     ),
+    Setting(
+        "wish_autoremove", "Wish sauvé", "🧹",
+        "Quand tu sauves un animal de ta wishlist.",
+        (("on", "Le retirer de ma wishlist"), ("off", "Le garder dans ma wishlist")),
+    ),
 )
 SETTING_BY_KEY = {s.key: s for s in SETTINGS}
 DEFAULTS = {s.key: s.default for s in SETTINGS}

@@ -202,3 +202,6 @@ class PlayerSettings(Base):
     # Gifts received (a trade where the player gives nothing): "ask", "accept"
     # (done at once) or "refuse".
     gifts: Mapped[str] = mapped_column(String(10), default="ask", server_default="ask")
+    # A wished animal the player rescues: "on" takes it off their wishlist,
+    # "off" keeps it (to hunt a better aura).
+    wish_autoremove: Mapped[str] = mapped_column(String(10), default="on", server_default="on")
