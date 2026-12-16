@@ -8,6 +8,9 @@ from ..settings import SETTING_BY_KEY, SETTINGS, get_settings, set_setting
 from .rolls import MENU_COLOR
 
 SETTINGS_TIMEOUT_SECONDS = 300
+# A message holds five rows of components: four selects per page, and the
+# fifth row for the page buttons when the settings don't fit on one.
+SELECTS_PER_PAGE = 4
 
 
 def settings_embed(member: discord.abc.User, values: dict) -> discord.Embed:
@@ -26,8 +29,9 @@ def settings_embed(member: discord.abc.User, values: dict) -> discord.Embed:
 
 
 class SettingsView(discord.ui.View):
-    """One select per setting (five rows, Discord's maximum), the current
-    choice preselected. Only the owner can change them."""
+    """One select per setting, the current choice preselected, on pages of
+    SELECTS_PER_PAGE (a message holds five rows at most) with ◀️▶️ below; the
+    embed shows every setting whatever the page. Only the owner can change them."""
 
     def __init__(self, guild_id: int, owner: discord.abc.User, values: dict):
         super().__init__(timeout=SETTINGS_TIMEOUT_SECONDS)
@@ -35,11 +39,17 @@ class SettingsView(discord.ui.View):
         self.owner = owner
         self.values = values
         self.message: discord.Message | None = None
+        self.page = 0
         self._build()
+
+    @property
+    def pages(self) -> int:
+        return -(-len(SETTINGS) // SELECTS_PER_PAGE)
 
     def _build(self) -> None:
         self.clear_items()
-        for row, setting in enumerate(SETTINGS):
+        start = self.page * SELECTS_PER_PAGE
+        for row, setting in enumerate(SETTINGS[start : start + SELECTS_PER_PAGE]):
             select = discord.ui.Select(
                 placeholder=f"{setting.emoji} {setting.label}",
                 options=[
@@ -55,6 +65,19 @@ class SettingsView(discord.ui.View):
             )
             select.callback = self._changer(setting.key, select)
             self.add_item(select)
+        if self.pages > 1:
+            for emoji, step in (("◀️", -1), ("▶️", 1)):
+                button = discord.ui.Button(emoji=emoji, style=discord.ButtonStyle.secondary, row=SELECTS_PER_PAGE)
+                button.callback = self._flipper(step)
+                self.add_item(button)
+
+    def _flipper(self, step: int):
+        async def callback(interaction: discord.Interaction):
+            self.page = (self.page + step) % self.pages
+            self._build()
+            await interaction.response.edit_message(view=self)
+
+        return callback
 
     def _changer(self, key: str, select: discord.ui.Select):
         async def callback(interaction: discord.Interaction):
