@@ -3,6 +3,7 @@ from discord import app_commands
 from discord.ext import commands
 from sqlalchemy import select
 
+from .. import worlds
 from ..db import SessionLocal
 from ..economy import (
     CURRENCY_NAME,
@@ -80,14 +81,15 @@ class Totems(commands.Cog):
         if ctx.guild is None:
             await ctx.send("Utilise cette commande dans un serveur.")
             return
+        gid = await worlds.scope(ctx.guild.id, ctx.author.id)
         await ctx.defer()
 
         # Opening the totems collects what they earned.
         async with SessionLocal() as session:
-            paid = await collect_reserve(session, ctx.guild.id, ctx.author.id)
+            paid = await collect_reserve(session, gid, ctx.author.id)
             await session.commit()
-            status = await get_reserve_status(session, ctx.guild.id, ctx.author.id)
-        rows = [row for row in await _rescues(ctx.guild.id, ctx.author.id) if row[0].in_reserve]
+            status = await get_reserve_status(session, gid, ctx.author.id)
+        rows = [row for row in await _rescues(gid, ctx.author.id) if row[0].in_reserve]
 
         rows.sort(key=_income, reverse=True)
         lines = [f"**{animal.name}** {format_appeal(rescue.appeal)} · {_income((rescue, animal))} {CURRENCY_NAME}/h"
@@ -112,16 +114,17 @@ class Totems(commands.Cog):
         if ctx.guild is None:
             await ctx.send("Utilise cette commande dans un serveur.")
             return
+        gid = await worlds.scope(ctx.guild.id, ctx.author.id)
         await ctx.defer()
 
-        row = _pick(await _rescues(ctx.guild.id, ctx.author.id), animal, in_reserve=False)
+        row = _pick(await _rescues(gid, ctx.author.id), animal, in_reserve=False)
         if row is None:
             await ctx.send(f"Tu n'as aucun « {animal} » qui ne soit pas déjà un totem.")
             return
         async with SessionLocal() as session:
-            placed = await place_in_reserve(session, ctx.guild.id, ctx.author.id, row[0].id)
+            placed = await place_in_reserve(session, gid, ctx.author.id, row[0].id)
             await session.commit()
-            status = await get_reserve_status(session, ctx.guild.id, ctx.author.id)
+            status = await get_reserve_status(session, gid, ctx.author.id)
 
         if not placed:
             await ctx.send(
@@ -140,16 +143,17 @@ class Totems(commands.Cog):
         if ctx.guild is None:
             await ctx.send("Utilise cette commande dans un serveur.")
             return
+        gid = await worlds.scope(ctx.guild.id, ctx.author.id)
         await ctx.defer()
 
-        row = _pick(await _rescues(ctx.guild.id, ctx.author.id), animal, in_reserve=True)
+        row = _pick(await _rescues(gid, ctx.author.id), animal, in_reserve=True)
         if row is None:
             await ctx.send(f"Aucun de tes totems ne s'appelle « {animal} ».")
             return
         async with SessionLocal() as session:
-            removed = await remove_from_reserve(session, ctx.guild.id, ctx.author.id, row[0].id)
+            removed = await remove_from_reserve(session, gid, ctx.author.id, row[0].id)
             await session.commit()
-            status = await get_reserve_status(session, ctx.guild.id, ctx.author.id)
+            status = await get_reserve_status(session, gid, ctx.author.id)
 
         if not removed:
             await ctx.send(f"Aucun de tes totems ne s'appelle « {animal} ».")
@@ -163,13 +167,13 @@ class Totems(commands.Cog):
     async def totem_add_autocomplete(self, interaction: discord.Interaction, current: str):
         if interaction.guild is None:
             return []
-        return _choices(await _rescues(interaction.guild.id, interaction.user.id), current, in_reserve=False)
+        return _choices(await _rescues(await worlds.scope(interaction.guild.id, interaction.user.id), interaction.user.id), current, in_reserve=False)
 
     @totem_remove.autocomplete("animal")
     async def totem_remove_autocomplete(self, interaction: discord.Interaction, current: str):
         if interaction.guild is None:
             return []
-        return _choices(await _rescues(interaction.guild.id, interaction.user.id), current, in_reserve=True)
+        return _choices(await _rescues(await worlds.scope(interaction.guild.id, interaction.user.id), interaction.user.id), current, in_reserve=True)
 
 
 async def setup(bot: commands.Bot):

@@ -1,8 +1,8 @@
 import discord
 from discord import app_commands
 from discord.ext import commands
-from sqlalchemy import select
 
+from .. import worlds
 from ..db import SessionLocal
 from ..economy import CURRENCY_NAME, animal_score, completed_milestones, get_reserve_status, milestone_bonus, reserve_income
 from ..milestones import MILESTONES
@@ -114,16 +114,17 @@ class Profile(commands.Cog):
         if ctx.guild is None:
             await ctx.send("Utilise cette commande dans un serveur.")
             return
+        gid = await worlds.scope(ctx.guild.id, ctx.author.id)
         await ctx.defer()
         target = member or ctx.author
 
         async with SessionLocal() as session:
-            reached = await completed_milestones(session, ctx.guild.id, target.id)
-            reserve = await get_reserve_status(session, ctx.guild.id, target.id)
-            species = await rescued_species(session, ctx.guild.id, target.id)
-            pool = (await session.execute(select(Animal))).scalars().all()
+            reached = await completed_milestones(session, gid, target.id)
+            reserve = await get_reserve_status(session, gid, target.id)
+            species = await rescued_species(session, gid, target.id)
+            pool = await worlds.pool(session, gid)
         pool_size = len(pool)
-        owned = await _rescues(ctx.guild.id, target.id)
+        owned = await _rescues(gid, target.id)
         score = sum(animal_score(animal.rarity, rescue.appeal) for rescue, animal in owned)
         rows = [row for row in owned if row[0].in_reserve]
         rows.sort(key=_income, reverse=True)

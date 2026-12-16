@@ -1,8 +1,8 @@
 import discord
 from discord import app_commands
 from discord.ext import commands
-from sqlalchemy import select
 
+from .. import worlds
 from ..db import SessionLocal
 from ..economy import CURRENCY_NAME, MILESTONE_POINTS_BONUS
 from ..milestones import MILESTONES, Milestone, progress
@@ -33,6 +33,7 @@ class Milestones(commands.Cog):
         if ctx.guild is None:
             await ctx.send("Utilise cette commande dans un serveur.")
             return
+        gid = await worlds.scope(ctx.guild.id, ctx.author.id)
         milestone = None
         if group is not None:
             needle = _fold(group)
@@ -45,16 +46,17 @@ class Milestones(commands.Cog):
             await self.send_group(ctx, milestone)
             return
         async with SessionLocal() as session:
-            species = await rescued_species(session, ctx.guild.id, ctx.author.id)
-            animals = (await session.execute(select(Animal))).scalars().all()
+            species = await rescued_species(session, gid, ctx.author.id)
+            animals = await worlds.pool(session, gid)
         await ctx.send(embed=self._overview(ctx.author, species, animals))
 
     async def send_group(self, ctx: commands.Context, milestone: Milestone) -> None:
         """Same list and cards as /animals and /collections <groupe>, with the
         player's progress above. Also what /collections <milestone> shows."""
         async with SessionLocal() as session:
-            species = await rescued_species(session, ctx.guild.id, ctx.author.id)
-            animals = (await session.execute(select(Animal))).scalars().all()
+            gid = await worlds.player_scope(session, ctx.guild.id, ctx.author.id)
+            species = await rescued_species(session, gid, ctx.author.id)
+            animals = await worlds.pool(session, gid)
         total = sum(milestone.includes(a) for a in animals)
         content = f"{milestone.badge} **{milestone.label}** {_bar(progress(species, milestone), total)}"
         await self.bot.get_cog("Rolls").send_animal_list(ctx, None, milestone, content=content)

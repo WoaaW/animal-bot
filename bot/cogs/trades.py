@@ -2,6 +2,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
+from .. import worlds
 from ..db import SessionLocal
 from ..dinosaurs import DINO_TRADE_DELAY
 from ..economy import (
@@ -123,6 +124,11 @@ class TradeView(discord.ui.View):
         if interaction.user.id != self.target.id:
             await interaction.response.send_message(f"Seul·e {self.target.mention} peut accepter cette offre.", ephemeral=True)
             return
+        # Both must still be in the offer's world (bot/worlds.py).
+        guild_id = interaction.guild.id
+        if {await worlds.scope(guild_id, self.author.id), await worlds.scope(guild_id, self.target.id)} != {self.guild_id}:
+            await interaction.response.send_message("Cet échange n'est plus possible… 🌀", ephemeral=True)
+            return
         # Flag set before any await, like RescueView: only the first click passes.
         if self.settled:
             await interaction.response.send_message("Cet échange est déjà en cours.", ephemeral=True)
@@ -201,13 +207,22 @@ class Trades(commands.Cog):
             )
             return
         await ctx.defer()
+        # Players in two different worlds (bot/worlds.py) can't trade; kept
+        # vague, worlds are a secret.
+        gid = await worlds.scope(ctx.guild.id, ctx.author.id)
+        if await worlds.scope(ctx.guild.id, member.id) != gid:
+            await ctx.send(
+                f"{member.mention} est hors d'atteinte pour l'instant… 🌀",
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
+            return
 
         # A gift: the member receives without giving. Their /settings may
         # refuse it, or accept it at once.
         is_gift = not offer.wants()
         async with SessionLocal() as session:
-            author_status = await get_status(session, ctx.guild.id, ctx.author.id)
-            member_status = await get_status(session, ctx.guild.id, member.id)
+            author_status = await get_status(session, gid, ctx.author.id)
+            member_status = await get_status(session, gid, member.id)
             gifts = (await get_settings(session, ctx.guild.id, member.id))["gifts"] if is_gift else "ask"
         if gifts == "refuse":
             await ctx.send(
@@ -226,7 +241,7 @@ class Trades(commands.Cog):
 
         given: list[tuple[Rescue, Animal]] = []
         if offer.gives():
-            rows = await _rescues(ctx.guild.id, ctx.author.id)
+            rows = await _rescues(gid, ctx.author.id)
             for query in offer.gives():
                 row = _pick_copy(rows, query, {r.id for r, _ in given})
                 if row is None:
@@ -239,7 +254,7 @@ class Trades(commands.Cog):
                 given.append(row)
         wanted: list[tuple[Rescue, Animal]] = []
         if offer.wants():
-            rows = await _rescues(ctx.guild.id, member.id)
+            rows = await _rescues(gid, member.id)
             for query in offer.wants():
                 row = _pick_copy(rows, query, {r.id for r, _ in wanted})
                 if row is None:
@@ -261,9 +276,9 @@ class Trades(commands.Cog):
         want_side = TradeSide(member.id, tuple(r.id for r, _ in wanted))
         if gifts == "accept":
             # Done right away, like an offer accepted at once.
-            view = TradeView(ctx.guild.id, ctx.author, member, give_side, want_side)
+            view = TradeView(gid, ctx.author, member, give_side, want_side)
             async with SessionLocal() as session:
-                result = await execute_trade(session, ctx.guild.id, give_side, want_side)
+                result = await execute_trade(session, gid, give_side, want_side)
                 if result.failure is None:
                     await session.commit()
             if result.failure is not None:
@@ -284,7 +299,7 @@ class Trades(commands.Cog):
         embed.add_field(name=f"{member.display_name} donne", value=_describe(wanted))
         embed.set_footer(text="Céder le dernier exemplaire d'une espèce peut faire perdre une collection ou un milestone.")
         view = TradeView(
-            ctx.guild.id,
+            gid,
             ctx.author,
             member,
             give_side,
@@ -301,7 +316,7 @@ class Trades(commands.Cog):
         if interaction.guild is None:
             return []
         taken = _taken_in_options(interaction, tuple(o for o in GIVE_OPTIONS if o != option))
-        rows = [row for row in await _rescues(interaction.guild.id, interaction.user.id) if row[0].id not in taken]
+        rows = [row for row in await _rescues(await worlds.scope(interaction.guild.id, interaction.user.id), interaction.user.id) if row[0].id not in taken]
         return _choices(rows, current, in_reserve=False)
 
     async def _want_choices(self, interaction: discord.Interaction, current: str, option: str):
@@ -309,7 +324,7 @@ class Trades(commands.Cog):
         if interaction.guild is None or member is None:
             return []
         taken = _taken_in_options(interaction, tuple(o for o in WANT_OPTIONS if o != option))
-        rows = [row for row in await _rescues(interaction.guild.id, member.id) if row[0].id not in taken]
+        rows = [row for row in await _rescues(await worlds.scope(interaction.guild.id, interaction.user.id), member.id) if row[0].id not in taken]
         return _choices(rows, current, in_reserve=False)
 
     # One callback per option (autocomplete needs one per parameter); each

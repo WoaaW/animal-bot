@@ -11,8 +11,9 @@ from discord import app_commands
 from discord.ext import commands
 from sqlalchemy import func, select
 
-from .. import dinosaurs, milestones
+from .. import dinosaurs, milestones, worlds
 from ..species_collections import COLLECTION_TARGET, COLLECTIONS, Collection, completed, progress, rescued_species
+from ..config import PREFIX
 from ..db import SessionLocal
 from ..economy import (
     BASE_MAX_APPEAL,
@@ -372,6 +373,11 @@ class RescueView(discord.ui.View):
 
     @discord.ui.button(label="Sauver", style=discord.ButtonStyle.primary)
     async def rescue(self, interaction: discord.Interaction, button: discord.ui.Button):
+        # Rolled in another world than the clicker's (bot/worlds.py): out of
+        # their reach. Kept vague, worlds are a secret.
+        if interaction.guild is not None and await worlds.scope(interaction.guild.id, interaction.user.id) != self.guild_id:
+            await interaction.response.send_message("Cet animal t'échappe… 🌀", ephemeral=True)
+            return
         if interaction.user.id != self.roller_id and time.time() < self.protected_until:
             await interaction.response.send_message(
                 f"Cet animal est réservé à <@{self.roller_id}> pour l'instant. "
@@ -411,7 +417,9 @@ class RescueView(discord.ui.View):
             await bank_reserve(session, self.guild_id, interaction.user.id)
             before = await rescued_species(session, self.guild_id, interaction.user.id)
             active_before = await dinosaurs.active_dinos(session, self.guild_id, interaction.user.id)
-            pool = (await session.execute(select(Animal))).scalars().all()
+            pool = (
+                await session.execute(select(Animal).where(worlds.animals_of(await worlds.world_of(session, self.guild_id))))
+            ).scalars().all()
             session.add(
                 Rescue(
                     guild_id=self.guild_id,
@@ -465,6 +473,14 @@ class RescueView(discord.ui.View):
             )
         message += new_dino_perks(active_before, self.animal)
         await interaction.followup.send(message, allowed_mentions=discord.AllowedMentions.none())
+        # A world's key species (the T-rex in world 1) opens the next world:
+        # a hint for the rescuer only, worlds are a secret.
+        async with SessionLocal() as session:
+            world = worlds.WORLD.get(await worlds.world_of(session, self.guild_id))
+        if world and world.key == self.animal.scientific_name and world.number < len(worlds.WORLDS):
+            await interaction.followup.send(
+                f"🌀 Quelque chose s'est ouvert quelque part… Tape `{PREFIX}monde`.", ephemeral=True
+            )
 
     @discord.ui.button(label="En savoir plus", style=discord.ButtonStyle.secondary)
     async def more(self, interaction: discord.Interaction, button: discord.ui.Button):
@@ -1035,25 +1051,28 @@ class Rolls(commands.Cog):
 
         rolled: list[RolledAnimal] = []
         async with SessionLocal() as session:
+            # The player's world (bot/worlds.py) stands in for the guild.
+            gid = await worlds.player_scope(session, ctx.guild.id, ctx.author.id)
+            world = await worlds.world_of(session, gid)
             prefs = await get_settings(session, ctx.guild.id, ctx.author.id)
             if special is not None:
                 count = 1
             elif count is None:
                 count = prefs["default_rolls"]
             # Rescued animals stay rollable, and rescuable again.
-            animals = list((await session.execute(select(Animal))).scalars().all())
+            animals = list((await session.execute(select(Animal).where(worlds.animals_of(world)))).scalars().all())
             pool = [a for a in animals if special.includes(a)] if special else animals
             # The rolls don't change them; read before so the bonus is known.
-            species = await rescued_species(session, ctx.guild.id, ctx.author.id)
+            species = await rescued_species(session, gid, ctx.author.id)
             reached = milestones.completed(species, animals)
             # The Tyrannosaure only comes once the nine other dinosaurs are owned.
-            dinos = await dinosaurs.owned_dino_bonus(session, ctx.guild.id, ctx.author.id)
+            dinos = await dinosaurs.owned_dino_bonus(session, gid, ctx.author.id)
             pool = dinosaurs.rollable(pool, dinos)
             owned_ids = {a.id for a in species}
             wished_ids = set(
                 (
                     await session.execute(
-                        select(Wish.animal_id).where(Wish.guild_id == ctx.guild.id, Wish.user_id == ctx.author.id)
+                        select(Wish.animal_id).where(Wish.guild_id == gid, Wish.user_id == ctx.author.id)
                     )
                 ).scalars()
             )
@@ -1063,7 +1082,7 @@ class Rolls(commands.Cog):
 
             # Rolls without a dinosaur so far (the pity), and fragments found
             # in this command's rolls (shop), both updated by draw().
-            pity = await dino_pity(session, ctx.guild.id, ctx.author.id)
+            pity = await dino_pity(session, gid, ctx.author.id)
             fossils_found = 0
             dino_level = RARITY_UNLOCK_LEVEL[dinosaurs.DINO_TIER]
 
@@ -1106,7 +1125,7 @@ class Rolls(commands.Cog):
                 appeal = roll_appeal(status.appeal_level)
                 session.add(
                     Roll(
-                        guild_id=ctx.guild.id,
+                        guild_id=gid,
                         user_id=ctx.author.id,
                         animal_id=animal.id,
                         rarity=animal.rarity,
@@ -1136,7 +1155,7 @@ class Rolls(commands.Cog):
 
             for _ in range(count if pool else 0):
                 # Stops at the first refusal: as many rolls as are left.
-                current = await consume(session, ctx.guild.id, ctx.author.id)
+                current = await consume(session, gid, ctx.author.id)
                 if current is None:
                     break
                 status = current
@@ -1157,9 +1176,9 @@ class Rolls(commands.Cog):
                 rolled.append(draw(odds, pack=True))
                 rolled[-1].rolls_left, rolled[-1].bonus_rolls = status.rolls_left, status.bonus_rolls
             for roll in rolled:
-                await add_points(session, ctx.guild.id, ctx.author.id, roll.points)
+                await add_points(session, gid, ctx.author.id, roll.points)
             if fossils_found:
-                await add_fossils(session, ctx.guild.id, ctx.author.id, fossils_found)
+                await add_fossils(session, gid, ctx.author.id, fossils_found)
             await session.commit()
             for roll in rolled:
                 # The roller's own copies of this animal, best appeal first.
@@ -1168,7 +1187,7 @@ class Rolls(commands.Cog):
                         await session.execute(
                             select(Rescue.appeal)
                             .where(
-                                Rescue.guild_id == ctx.guild.id,
+                                Rescue.guild_id == gid,
                                 Rescue.user_id == ctx.author.id,
                                 Rescue.animal_id == roll.animal.id,
                             )
@@ -1180,12 +1199,12 @@ class Rolls(commands.Cog):
                     (
                         await session.execute(
                             select(Wish.user_id).where(
-                                Wish.guild_id == ctx.guild.id, Wish.animal_id == roll.animal.id
+                                Wish.guild_id == gid, Wish.animal_id == roll.animal.id
                             )
                         )
                     ).scalars()
                 )
-                roll.collection_wishers = await _collection_wishers(session, ctx.guild.id, roll.animal)
+                roll.collection_wishers = await _collection_wishers(session, gid, roll.animal)
             # How each wisher wants to hear about it (ping, private message, nothing).
             wisher_prefs = await settings_of(
                 session, ctx.guild.id, {u for r in rolled for u in [*r.wishers, *r.collection_wishers]}
@@ -1196,7 +1215,7 @@ class Rolls(commands.Cog):
             return
         if status is None and special is not None:
             async with SessionLocal() as session:
-                unlocked = (await get_status(session, ctx.guild.id, ctx.author.id)).special_roll
+                unlocked = (await get_status(session, gid, ctx.author.id)).special_roll
             if unlocked:
                 await ctx.send(
                     f"Tu as déjà utilisé tes rolls spéciaux ! Ils reviennent à midi et à minuit, "
@@ -1229,7 +1248,7 @@ class Rolls(commands.Cog):
         if len(rolled) == 1:
             counters += f" · {claims_text(status)}"
             roll = rolled[0]
-            view = RescueView(roll.animal, ctx.guild.id, roll.appeal, ctx.author.id)
+            view = RescueView(roll.animal, gid, roll.appeal, ctx.author.id)
             notices = _wish_lines(roll, ctx.author.id, view.protected_until, wisher_prefs)
             view.message = await ctx.send(
                 "\n".join([*_bonus_lines(roll), *notices.lines, counters]),
@@ -1241,7 +1260,7 @@ class Rolls(commands.Cog):
             return
 
         if prefs["multi_display"] == "table":
-            view = MultiRollView(rolled, species, ctx.guild.id, ctx.author)
+            view = MultiRollView(rolled, species, gid, ctx.author)
             line = f"-# Roll de {ctx.author.mention} · +{format_number(total)} {CURRENCY_NAME} · {status.rolls_left}/{status.max_rolls} rolls restants"
             if status.bonus_rolls:
                 line += f" (+{status.bonus_rolls} bonus)"
@@ -1273,10 +1292,10 @@ class Rolls(commands.Cog):
         # while the next ones are being posted).
         compact = prefs["multi_display"] != "full"
         for index, roll in enumerate(rolled, 1):
-            view = RescueView(roll.animal, ctx.guild.id, roll.appeal, ctx.author.id)
+            view = RescueView(roll.animal, gid, roll.appeal, ctx.author.id)
             notices = _wish_lines(roll, ctx.author.id, view.protected_until, wisher_prefs)
             async with SessionLocal() as session:
-                claims = claims_text(await get_status(session, ctx.guild.id, ctx.author.id))
+                claims = claims_text(await get_status(session, gid, ctx.author.id))
             rolls = f"{roll.rolls_left}/{status.max_rolls} rolls restants"
             if roll.bonus_rolls:
                 rolls += f" (+{roll.bonus_rolls} bonus)"
@@ -1356,13 +1375,14 @@ class Rolls(commands.Cog):
             return
         target = member or ctx.author
         await ctx.defer()
+        gid = await worlds.scope(ctx.guild.id, ctx.author.id)
 
         async with SessionLocal() as session:
             stmt = (
                 select(Animal, Rescue)
                 .join(Rescue, Rescue.animal_id == Animal.id)
                 .where(
-                    Rescue.guild_id == ctx.guild.id,
+                    Rescue.guild_id == gid,
                     Rescue.user_id == target.id,
                 )
                 .order_by(Rescue.rescued_at)
@@ -1390,13 +1410,14 @@ class Rolls(commands.Cog):
             return
         target = member or ctx.author
         await ctx.defer()
+        gid = await worlds.scope(ctx.guild.id, ctx.author.id)
 
         async with SessionLocal() as session:
             rows = (
                 await session.execute(
                     select(Animal, Rescue)
                     .join(Rescue, Rescue.animal_id == Animal.id)
-                    .where(Rescue.guild_id == ctx.guild.id, Rescue.user_id == target.id)
+                    .where(Rescue.guild_id == gid, Rescue.user_id == target.id)
                     .order_by(Rescue.rescued_at)
                 )
             ).all()
@@ -1521,7 +1542,10 @@ class Rolls(commands.Cog):
         if ctx.interaction is None or not ctx.interaction.response.is_done():
             await ctx.defer()
         async with SessionLocal() as session:
-            stmt = select(Animal)
+            # The invoker's world (bot/worlds.py): its animals and players. Out
+            # of a server, world 1.
+            gid = await worlds.player_scope(session, ctx.guild.id, ctx.author.id) if ctx.guild else None
+            stmt = select(Animal).where(worlds.animals_of(await worlds.world_of(session, gid) if gid else 1))
             if rarity is not None:
                 stmt = stmt.where(Animal.rarity == rarity)
             animals = list((await session.execute(stmt)).scalars().all())
@@ -1531,10 +1555,10 @@ class Rolls(commands.Cog):
             # The invoker's species, for collection progress on the cards.
             species = None
             if ctx.guild is not None:
-                species = await rescued_species(session, ctx.guild.id, ctx.author.id)
+                species = await rescued_species(session, gid, ctx.author.id)
                 rescues = await session.execute(
                     select(Rescue.animal_id, Rescue.user_id)
-                    .where(Rescue.guild_id == ctx.guild.id)
+                    .where(Rescue.guild_id == gid)
                     .distinct()
                 )
                 for animal_id, user_id in rescues.all():
@@ -1601,7 +1625,9 @@ class Rolls(commands.Cog):
         # The "*" makes "!info Panda roux" take the whole rest of the message.
         await ctx.defer()
         async with SessionLocal() as session:
-            animals = (await session.execute(select(Animal))).scalars().all()
+            gid = await worlds.player_scope(session, ctx.guild.id, ctx.author.id) if ctx.guild else None
+            world = await worlds.world_of(session, gid) if gid else 1
+            animals = (await session.execute(select(Animal).where(worlds.animals_of(world)))).scalars().all()
             # The invoker's progress in each collection, like on a roll.
             species = None
             # Autocomplete sends the exact name, but "!info panda roux" is typed
@@ -1610,14 +1636,14 @@ class Rolls(commands.Cog):
             found = next((a for a in animals if _fold(a.name) == needle), None)
             copies: list[tuple[int, bool]] = []
             if ctx.guild is not None:
-                species = await rescued_species(session, ctx.guild.id, ctx.author.id)
+                species = await rescued_species(session, gid, ctx.author.id)
                 if found is not None:
                     # The invoker's copies: (appeal, is a totem).
                     copies = list(
                         (
                             await session.execute(
                                 select(Rescue.appeal, Rescue.in_reserve).where(
-                                    Rescue.guild_id == ctx.guild.id,
+                                    Rescue.guild_id == gid,
                                     Rescue.user_id == ctx.author.id,
                                     Rescue.animal_id == found.id,
                                 )
@@ -1639,7 +1665,13 @@ class Rolls(commands.Cog):
         self, interaction: discord.Interaction, current: str
     ) -> list[app_commands.Choice[str]]:
         async with SessionLocal() as session:
-            names = (await session.execute(select(Animal.name).order_by(Animal.name))).scalars().all()
+            world = 1
+            if interaction.guild is not None:
+                gid = await worlds.player_scope(session, interaction.guild.id, interaction.user.id)
+                world = await worlds.world_of(session, gid)
+            names = (
+                await session.execute(select(Animal.name).where(worlds.animals_of(world)).order_by(Animal.name))
+            ).scalars().all()
         needle = _fold(current)
         # Discord caps autocomplete at 25 choices.
         return [app_commands.Choice(name=n, value=n) for n in names if needle in _fold(n)][:25]

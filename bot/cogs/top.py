@@ -4,11 +4,11 @@ import discord
 from discord.ext import commands
 from sqlalchemy import select
 
-from .. import milestones
+from .. import milestones, worlds
 from ..db import SessionLocal
 from ..dinosaurs import DINO_TIER, dino_bonus, is_active
 from ..economy import CURRENCY_NAME, CURRENCY_WORD, animal_score, milestone_bonus, reserve_income, reserve_rate
-from ..models import Animal, PlayerState, Rescue
+from ..models import PlayerState, Rescue
 from ..species_collections import COLLECTIONS, completed, total_bonus
 from .rolls import MENU_COLOR, format_number, format_rate
 
@@ -86,16 +86,17 @@ class Top(commands.Cog):
         if ctx.guild is None:
             await ctx.send("Utilise cette commande dans un serveur.")
             return
+        gid = await worlds.scope(ctx.guild.id, ctx.author.id)
         await ctx.defer()
 
         # One query for every rescue of the guild; everything else is computed
         # here, the same way /profile and /totem compute it for one player.
         async with SessionLocal() as session:
-            pool = list((await session.execute(select(Animal))).scalars())
+            pool = await worlds.pool(session, gid)
             rows = (
                 await session.execute(
                     select(Rescue.user_id, Rescue.animal_id, Rescue.appeal, Rescue.in_reserve, Rescue.traded_at).where(
-                        Rescue.guild_id == ctx.guild.id
+                        Rescue.guild_id == gid
                     )
                 )
             ).all()
@@ -103,7 +104,7 @@ class Top(commands.Cog):
                 (
                     await session.execute(
                         select(PlayerState.user_id, PlayerState.total_earned).where(
-                            PlayerState.guild_id == ctx.guild.id
+                            PlayerState.guild_id == gid
                         )
                     )
                 ).all()

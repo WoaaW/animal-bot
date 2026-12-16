@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from .species_collections import Collection, completed, rescued_species, total_bonus
-from . import milestones
+from . import milestones, worlds
 from .milestones import Milestone
 from .dinosaurs import (
     DINO_GROUPS, DINO_TIER, FOSSIL_PRICE, FOSSILS_PER_DINO, NO_DINOS, DinoBonus, active_dinos, owned_dino_bonus, perk_changes,
@@ -178,7 +178,11 @@ async def completed_milestones(session: AsyncSession, guild_id: int, user_id: in
     """The milestones a player currently has, computed from their species."""
     species = await rescued_species(session, guild_id, user_id)
     # Plain rows, not Animal entities: completed() only reads id and taxa.
-    pool = (await session.execute(select(Animal.id, Animal.taxa))).all()
+    pool = (
+        await session.execute(
+            select(Animal.id, Animal.taxa).where(worlds.animals_of(await worlds.world_of(session, guild_id)))
+        )
+    ).all()
     return milestones.completed(species, pool)
 
 
@@ -905,7 +909,7 @@ async def execute_trade(session: AsyncSession, guild_id: int, a: TradeSide, b: T
                 return TradeResult(failure=reason, failed_user_id=side.user_id)
 
     result = TradeResult()
-    pool = (await session.execute(select(Animal))).scalars().all()
+    pool = await worlds.pool(session, guild_id)
     for side in (a, b):
         species_after = await rescued_species(session, guild_id, side.user_id)
         done_before = completed(species_before[side.user_id])
@@ -940,7 +944,7 @@ async def prestige(session: AsyncSession, guild_id: int, user_id: int, from_leve
         return None
     await _ensure_player(session, guild_id, user_id)
     species = await rescued_species(session, guild_id, user_id)
-    pool = (await session.execute(select(Animal))).scalars().all()
+    pool = await worlds.pool(session, guild_id)
     if milestone not in milestones.completed(species, pool):
         return None
     status = await _update_player(

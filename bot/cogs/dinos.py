@@ -8,7 +8,7 @@ from discord import app_commands
 from discord.ext import commands
 from sqlalchemy import select
 
-from .. import dinosaurs
+from .. import dinosaurs, worlds
 from ..db import SessionLocal
 from ..economy import get_status, refresh_rolls, seconds_until_day_reset, set_hunt
 from ..models import Animal
@@ -78,16 +78,17 @@ class Dinos(commands.Cog):
         if ctx.guild is None:
             await ctx.send("Utilise cette commande dans un serveur.")
             return
+        gid = await worlds.scope(ctx.guild.id, ctx.author.id)
         await ctx.defer()
         target = member or ctx.author
         async with SessionLocal() as session:
-            active = await dinosaurs.active_dinos(session, ctx.guild.id, target.id)
-            waking = await dinosaurs.waking_dinos(session, ctx.guild.id, target.id)
+            active = await dinosaurs.active_dinos(session, gid, target.id)
+            waking = await dinosaurs.waking_dinos(session, gid, target.id)
             pool = list(
                 (await session.execute(select(Animal).where(Animal.rarity == dinosaurs.DINO_TIER))).scalars()
             )
-            status = await get_status(session, ctx.guild.id, target.id)
-            pity = await dino_pity(session, ctx.guild.id, target.id)
+            status = await get_status(session, gid, target.id)
+            pity = await dino_pity(session, gid, target.id)
         embed = dinos_embed(active, waking, pool, target)
         footer = pity_line(status, pity).strip()
         if status.fossils or status.fossil_roll_level or status.dinos.fossils:
@@ -102,16 +103,17 @@ class Dinos(commands.Cog):
         if ctx.guild is None:
             await ctx.send("Utilise cette commande dans un serveur.")
             return
+        gid = await worlds.scope(ctx.guild.id, ctx.author.id)
         await ctx.defer()
         async with SessionLocal() as session:
-            status = await get_status(session, ctx.guild.id, ctx.author.id)
+            status = await get_status(session, gid, ctx.author.id)
             if not status.dinos.hunt:
                 await ctx.send(
                     "La chasse se débloque avec **2 Théropodes** 🦖 (voir `/dinos`). "
                     f"L'animal chassé sort alors ×{dinosaurs.HUNT_WEIGHT} plus souvent dans sa rareté."
                 )
                 return
-            pool = list((await session.execute(select(Animal))).scalars())
+            pool = await worlds.pool(session, gid)
             if animal is None:
                 current = next((a for a in pool if a.id == status.hunt_animal_id), None)
                 if current is None:
@@ -127,7 +129,7 @@ class Dinos(commands.Cog):
             if found is None:
                 await ctx.send(f"Aucun animal ne s'appelle « {animal} ».")
                 return
-            await set_hunt(session, ctx.guild.id, ctx.author.id, found.id)
+            await set_hunt(session, gid, ctx.author.id, found.id)
             await session.commit()
         await ctx.send(
             f"🎯 Tu chasses maintenant **{found.name}** ({RARITY_LABEL[found.rarity]}) : il sortira "
@@ -137,7 +139,8 @@ class Dinos(commands.Cog):
     @hunt.autocomplete("animal")
     async def hunt_autocomplete(self, interaction: discord.Interaction, current: str):
         async with SessionLocal() as session:
-            names = (await session.execute(select(Animal.name).order_by(Animal.name))).scalars().all()
+            gid = await worlds.player_scope(session, interaction.guild.id, interaction.user.id) if interaction.guild else None
+            names = sorted(a.name for a in await worlds.pool(session, gid))
         needle = _fold(current)
         return [app_commands.Choice(name=n, value=n) for n in names if needle in _fold(n)][:25]
 
@@ -148,12 +151,13 @@ class Dinos(commands.Cog):
         if ctx.guild is None:
             await ctx.send("Utilise cette commande dans un serveur.")
             return
+        gid = await worlds.scope(ctx.guild.id, ctx.author.id)
         await ctx.defer()
         async with SessionLocal() as session:
-            status = await refresh_rolls(session, ctx.guild.id, ctx.author.id)
+            status = await refresh_rolls(session, gid, ctx.author.id)
             await session.commit()
             if status is None:
-                current = await get_status(session, ctx.guild.id, ctx.author.id)
+                current = await get_status(session, gid, ctx.author.id)
         if status is not None:
             message = (
                 f"🛡️ Recharge complète ! Rolls **{status.rolls_left}/{status.max_rolls}** · "

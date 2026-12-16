@@ -1,7 +1,7 @@
 import discord
 from discord.ext import commands
 
-from .. import dinosaurs
+from .. import dinosaurs, worlds
 from ..db import SessionLocal
 from ..economy import (
     CLAIM_REGEN_SECONDS,
@@ -433,12 +433,13 @@ class Economy(commands.Cog):
         if ctx.guild is None:
             await ctx.send("Utilise cette commande dans un serveur.")
             return
+        gid = await worlds.scope(ctx.guild.id, ctx.author.id)
         await ctx.defer()
 
         async with SessionLocal() as session:
-            status = await get_status(session, ctx.guild.id, ctx.author.id)
-            reserve = await get_reserve_status(session, ctx.guild.id, ctx.author.id)
-            pity = await dino_pity(session, ctx.guild.id, ctx.author.id)
+            status = await get_status(session, gid, ctx.author.id)
+            reserve = await get_reserve_status(session, gid, ctx.author.id)
+            pity = await dino_pity(session, gid, ctx.author.id)
 
         claims = f"Claims : **{status.claims}/{status.max_claims}**"
         if status.bonus_claims:
@@ -467,15 +468,16 @@ class Economy(commands.Cog):
         if ctx.guild is None:
             await ctx.send("Utilise cette commande dans un serveur.")
             return
+        gid = await worlds.scope(ctx.guild.id, ctx.author.id)
         await ctx.defer()
 
         # Opening the shop collects the totems, so their berries can be spent.
         async with SessionLocal() as session:
-            paid = await collect_reserve(session, ctx.guild.id, ctx.author.id)
+            paid = await collect_reserve(session, gid, ctx.author.id)
             await session.commit()
-            status = await get_status(session, ctx.guild.id, ctx.author.id)
+            status = await get_status(session, gid, ctx.author.id)
 
-        view = ShopView(ctx.author.id, ctx.guild.id, status)
+        view = ShopView(ctx.author.id, gid, status)
         content = f"Tu as récolté **{format_number(paid)}** {CURRENCY_NAME} grâce à tes totems !" if paid else None
         view.message = await ctx.send(content, embed=shop_embed(status), view=view)
 

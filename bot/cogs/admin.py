@@ -6,6 +6,7 @@ from discord.ext import commands
 
 from sqlalchemy import select
 
+from .. import worlds
 from ..db import SessionLocal
 from ..economy import (
     APPEAL,
@@ -60,15 +61,17 @@ class Admin(commands.Cog):
             await ctx.send("Utilise cette commande dans un serveur.", ephemeral=True)
             return
         target = member or ctx.author
+        # The target's current world (bot/worlds.py).
+        gid = await worlds.scope(ctx.guild.id, target.id)
         async with SessionLocal() as session:
             if what == "points":
-                await add_points(session, ctx.guild.id, target.id, amount, earned=False)
+                await add_points(session, gid, target.id, amount, earned=False)
             elif what == "special":
-                await give_special_rolls(session, ctx.guild.id, target.id, amount)
+                await give_special_rolls(session, gid, target.id, amount)
             else:
-                await give_bonus(session, ctx.guild.id, target.id, **{what: amount})
+                await give_bonus(session, gid, target.id, **{what: amount})
             await session.commit()
-            status = await get_status(session, ctx.guild.id, target.id)
+            status = await get_status(session, gid, target.id)
 
         await ctx.send(
             f"{target.mention} reçoit **{format_number(amount)}** "
@@ -101,9 +104,11 @@ class Admin(commands.Cog):
             await ctx.send("Utilise cette commande dans un serveur.", ephemeral=True)
             return
         target = member or ctx.author
+        # The target's current world (bot/worlds.py).
+        gid = await worlds.scope(ctx.guild.id, target.id)
         await ctx.defer(ephemeral=True)
         async with SessionLocal() as session:
-            animals = (await session.execute(select(Animal))).scalars().all()
+            animals = await worlds.pool(session, gid)
             needle = _fold(animal)
             found = next((a for a in animals if _fold(a.name) == needle), None)
             if found is None:
@@ -112,8 +117,8 @@ class Admin(commands.Cog):
             appeal = aura or roll_appeal()
             # Like a rescue: a new species may complete a collection, which
             # raises totem income, so bank what was earned at the old rate.
-            await bank_reserve(session, ctx.guild.id, target.id)
-            session.add(Rescue(guild_id=ctx.guild.id, user_id=target.id, animal_id=found.id, appeal=appeal))
+            await bank_reserve(session, gid, target.id)
+            session.add(Rescue(guild_id=gid, user_id=target.id, animal_id=found.id, appeal=appeal))
             await session.commit()
         await ctx.send(
             f"{target.mention} reçoit **{found.name}** · {rarity_initials(found.rarity)} ({format_appeal(appeal)}).",
@@ -136,8 +141,10 @@ class Admin(commands.Cog):
             await ctx.send("Utilise cette commande dans un serveur.", ephemeral=True)
             return
         target = member or ctx.author
+        # The target's current world (bot/worlds.py).
+        gid = await worlds.scope(ctx.guild.id, target.id)
         async with SessionLocal() as session:
-            await reset_player(session, ctx.guild.id, target.id)
+            await reset_player(session, gid, target.id)
             await session.commit()
         await ctx.send(
             f"{CURRENCY_WORD.capitalize()}, rolls, claims, échanges, prestige et améliorations de {target.mention} "

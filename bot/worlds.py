@@ -1,0 +1,149 @@
+"""Worlds: a secret beyond the Tyrannosaure. Owning a world's key species
+(the T-rex in world 1) unlocks the next one, with its own animals, and a
+player moves between the worlds they've unlocked with the prefix-only
+`!monde` command (left out of /help, /tutorial and the patch notes).
+
+Each world of a guild is a separate game: berries, rolls, claims, shop,
+reserve, totems, wishes, trades and rankings. Rather than adding a world to
+every per-guild table, the code keys them by a *scope* standing in for the
+guild id: the guild id itself for world 1, and -WorldScope.id for the others
+(real guild ids are positive, so they never collide). Commands take the
+invoker's scope (`scope`) where they used ctx.guild.id, so players in two
+different worlds never see or touch each other's data. Per-player settings
+stay on the real guild: they're about the player, not a world.
+"""
+
+from dataclasses import dataclass
+
+from sqlalchemy import select
+from sqlalchemy.dialects.sqlite import insert
+
+from .models import Animal, PlayerWorld, Rescue, WorldScope
+
+
+@dataclass(frozen=True)
+class World:
+    number: int
+    name: str
+    emoji: str
+    # Scientific name of the species whose owner, in this world, unlocks the
+    # next one; None for the last world.
+    key: str | None
+
+
+# Names and themes are placeholders until each world's content is decided.
+WORLDS = (
+    World(1, "Le monde d'aujourd'hui", "🌍", "Tyrannosaurus rex"),
+    World(2, "Le deuxième monde", "🌀", None),
+)
+WORLD = {w.number: w for w in WORLDS}
+
+# Caches: a scope never changes, and only !monde moves a player (it updates
+# _current), so both can live in memory for the bot's lifetime.
+_scopes: dict[tuple[int, int], int] = {}  # (guild id, world) → scope
+_worlds: dict[int, int] = {}  # scope → world
+_current: dict[tuple[int, int], int] = {}  # (guild id, user id) → world
+
+
+async def scope_for_world(session, guild_id: int, world: int) -> int:
+    """The scope of a guild's world, created the first time. Commits it."""
+    if world == 1:
+        return guild_id
+    key = (guild_id, world)
+    if key not in _scopes:
+        stmt = select(WorldScope.id).where(WorldScope.guild_id == guild_id, WorldScope.world == world)
+        row_id = await session.scalar(stmt)
+        if row_id is None:
+            await session.execute(insert(WorldScope).values(guild_id=guild_id, world=world).on_conflict_do_nothing())
+            await session.commit()
+            row_id = await session.scalar(stmt)
+        _scopes[key] = -row_id
+        _worlds[-row_id] = world
+    return _scopes[key]
+
+
+async def world_of(session, scope: int) -> int:
+    """The world a scope belongs to."""
+    if scope > 0:
+        return 1
+    if scope not in _worlds:
+        _worlds[scope] = await session.scalar(select(WorldScope.world).where(WorldScope.id == -scope))
+    return _worlds[scope]
+
+
+async def current_world(session, guild_id: int, user_id: int) -> int:
+    key = (guild_id, user_id)
+    if key not in _current:
+        world = await session.scalar(
+            select(PlayerWorld.current).where(PlayerWorld.guild_id == guild_id, PlayerWorld.user_id == user_id)
+        )
+        _current[key] = world or 1
+    return _current[key]
+
+
+async def player_scope(session, guild_id: int, user_id: int) -> int:
+    """The scope of the world a player is in: what their commands use in
+    place of the guild id."""
+    return await scope_for_world(session, guild_id, await current_world(session, guild_id, user_id))
+
+
+async def scope(guild_id: int, user_id: int) -> int:
+    """player_scope with its own session, for commands and callbacks."""
+    from .db import SessionLocal
+
+    async with SessionLocal() as session:
+        return await player_scope(session, guild_id, user_id)
+
+
+def animals_of(world: int):
+    """The condition keeping a query of animals to one world."""
+    return Animal.world == world
+
+
+async def unlocked_worlds(session, guild_id: int, user_id: int) -> int:
+    """The last world a player has unlocked, checking the keys: owning a
+    world's key species unlocks the next one for good (stored, so trading
+    the key away later doesn't lock it again). Commits a new unlock."""
+    row = await session.scalar(
+        select(PlayerWorld).where(PlayerWorld.guild_id == guild_id, PlayerWorld.user_id == user_id)
+    )
+    unlocked = row.unlocked if row else 1
+    while unlocked < len(WORLDS) and WORLD[unlocked].key:
+        key_scope = await scope_for_world(session, guild_id, unlocked)
+        owns_key = await session.scalar(
+            select(Rescue.id)
+            .join(Animal, Animal.id == Rescue.animal_id)
+            .where(
+                Rescue.guild_id == key_scope, Rescue.user_id == user_id,
+                Animal.scientific_name == WORLD[unlocked].key,
+            )
+            .limit(1)
+        )
+        if owns_key is None:
+            break
+        unlocked += 1
+    if unlocked != (row.unlocked if row else 1):
+        await session.execute(
+            insert(PlayerWorld)
+            .values(guild_id=guild_id, user_id=user_id, current=row.current if row else 1, unlocked=unlocked)
+            .on_conflict_do_update(index_elements=["guild_id", "user_id"], set_={"unlocked": unlocked})
+        )
+        await session.commit()
+    return unlocked
+
+
+async def move_to(session, guild_id: int, user_id: int, world: int) -> None:
+    """Put a player in a world (already checked as unlocked). Commits."""
+    await session.execute(
+        insert(PlayerWorld)
+        .values(guild_id=guild_id, user_id=user_id, current=world)
+        .on_conflict_do_update(index_elements=["guild_id", "user_id"], set_={"current": world})
+    )
+    await session.commit()
+    _current[(guild_id, user_id)] = world
+
+
+async def pool(session, scope: int | None) -> list[Animal]:
+    """Every animal of a scope's world (world 1 without a scope)."""
+    world = await world_of(session, scope) if scope is not None else 1
+    return list((await session.execute(select(Animal).where(animals_of(world)))).scalars())

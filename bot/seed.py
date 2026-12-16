@@ -308,6 +308,12 @@ async def seed() -> None:
                 current.rarity = rarity
                 changed.append("rarity")
 
+            # The world it belongs to (bot/worlds.py), 1 unless set.
+            world = entry.get("world", 1)
+            if current.world != world:
+                current.world = world
+                changed.append("world")
+
             if is_new:
                 session.add(current)
                 print(f"  + {name} ({entry['scientific_name']}, {current.iucn_status}, {current.rarity})")

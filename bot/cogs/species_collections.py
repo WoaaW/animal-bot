@@ -3,6 +3,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from ..species_collections import COLLECTION_TARGET, COLLECTIONS, DIFFICULTY, progress, rescued_species, total_bonus
+from .. import worlds
 from ..db import SessionLocal
 from ..models import Animal
 from ..milestones import Milestone
@@ -30,6 +31,7 @@ class Collections(commands.Cog):
         if ctx.guild is None:
             await ctx.send("Utilise cette commande dans un serveur.")
             return
+        gid = await worlds.scope(ctx.guild.id, ctx.author.id)
         collection = None
         if group is not None:
             collection = find_group(group)
@@ -42,7 +44,7 @@ class Collections(commands.Cog):
             await self.bot.get_cog("Milestones").send_group(ctx, collection)
             return
         async with SessionLocal() as session:
-            species = await rescued_species(session, ctx.guild.id, ctx.author.id)
+            species = await rescued_species(session, gid, ctx.author.id)
         if collection is None:
             await ctx.send(embed=self._overview(ctx.author, species))
             return

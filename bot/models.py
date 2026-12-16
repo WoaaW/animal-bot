@@ -25,6 +25,9 @@ class Animal(Base):
     # when Wikidata lists competing classifications), as "|Felidae|Carnivora|
     # Mammalia|". Collections (species_collections.py) match groups against it.
     taxa: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # The world it belongs to (bot/worlds.py): it's only rolled, listed or
+    # counted there.
+    world: Mapped[int] = mapped_column(default=1, server_default="1")
 
 
 class Rescue(Base):
@@ -202,3 +205,28 @@ class PlayerSettings(Base):
     # Gifts received (a trade where the player gives nothing): "ask", "accept"
     # (done at once) or "refuse".
     gifts: Mapped[str] = mapped_column(String(10), default="ask", server_default="ask")
+
+
+class PlayerWorld(Base):
+    """Which world a player is in (bot/worlds.py), per guild, and the last one
+    they've unlocked. No row means world 1, nothing else unlocked."""
+
+    __tablename__ = "player_worlds"
+
+    guild_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    current: Mapped[int] = mapped_column(default=1, server_default="1")
+    unlocked: Mapped[int] = mapped_column(default=1, server_default="1")
+
+
+class WorldScope(Base):
+    """The id standing in for a guild in every per-guild table, for one world
+    of it past the first (bot/worlds.py): the scope is -id, so it never meets
+    a real (positive) guild id. World 1 uses the guild id itself."""
+
+    __tablename__ = "world_scopes"
+    __table_args__ = (UniqueConstraint("guild_id", "world"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    guild_id: Mapped[int] = mapped_column(BigInteger)
+    world: Mapped[int] = mapped_column()

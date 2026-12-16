@@ -6,6 +6,7 @@ from discord.ext import commands
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.sqlite import insert
 
+from .. import worlds
 from ..db import SessionLocal
 from ..models import Animal, CollectionWish, Rescue, Wish
 from ..species_collections import COLLECTION_TARGET, COLLECTIONS, Collection, progress, rescued_species
@@ -75,21 +76,22 @@ class Wishes(commands.Cog):
         if ctx.guild is None:
             await ctx.send("Utilise cette commande dans un serveur.")
             return
+        gid = await worlds.scope(ctx.guild.id, ctx.author.id)
         await ctx.defer()
 
-        animals = await _wishlist(ctx.guild.id, ctx.author.id)
-        collection = await _wished_collection(ctx.guild.id, ctx.author.id)
+        animals = await _wishlist(gid, ctx.author.id)
+        collection = await _wished_collection(gid, ctx.author.id)
         async with SessionLocal() as session:
             owned = set(
                 (
                     await session.execute(
                         select(Rescue.animal_id).where(
-                            Rescue.guild_id == ctx.guild.id, Rescue.user_id == ctx.author.id
+                            Rescue.guild_id == gid, Rescue.user_id == ctx.author.id
                         )
                     )
                 ).scalars()
             )
-            species = await rescued_species(session, ctx.guild.id, ctx.author.id) if collection else []
+            species = await rescued_species(session, gid, ctx.author.id) if collection else []
         # 🏠 like /animals: already in the player's reserve.
         lines = [
             f"**{a.name}** — *{a.scientific_name}* ({RARITY_LABEL[a.rarity]}){' · 🏠' if a.id in owned else ''}"
@@ -110,6 +112,7 @@ class Wishes(commands.Cog):
         if ctx.guild is None:
             await ctx.send("Utilise cette commande dans un serveur.")
             return
+        gid = await worlds.scope(ctx.guild.id, ctx.author.id)
         await ctx.defer()
 
         collection = _parse_collection(animal)
@@ -118,14 +121,14 @@ class Wishes(commands.Cog):
             return
 
         async with SessionLocal() as session:
-            found = _find(list((await session.execute(select(Animal))).scalars()), animal)
+            found = _find(await worlds.pool(session, gid), animal)
             if found is None:
                 await ctx.send(f"Aucun animal ni aucune collection ne s'appelle « {animal} ».")
                 return
             # Count then insert: two simultaneous adds could overshoot the cap
             # by one, which is harmless (nothing is spent).
             count = await session.scalar(
-                select(func.count()).where(Wish.guild_id == ctx.guild.id, Wish.user_id == ctx.author.id)
+                select(func.count()).where(Wish.guild_id == gid, Wish.user_id == ctx.author.id)
             )
             if count >= MAX_WISHES:
                 await ctx.send(
@@ -134,7 +137,7 @@ class Wishes(commands.Cog):
                 return
             result = await session.execute(
                 insert(Wish)
-                .values(guild_id=ctx.guild.id, user_id=ctx.author.id, animal_id=found.id)
+                .values(guild_id=gid, user_id=ctx.author.id, animal_id=found.id)
                 .on_conflict_do_nothing()
             )
             await session.commit()
@@ -149,19 +152,20 @@ class Wishes(commands.Cog):
 
     async def _add_collection(self, ctx: commands.Context, collection: Collection) -> None:
         # One collection per player: a new one replaces the old.
-        previous = await _wished_collection(ctx.guild.id, ctx.author.id)
+        gid = await worlds.scope(ctx.guild.id, ctx.author.id)
+        previous = await _wished_collection(gid, ctx.author.id)
         if previous == collection:
             await ctx.send(f"Tu souhaites déjà la collection **{collection.label}**.")
             return
         async with SessionLocal() as session:
             await session.execute(
                 delete(CollectionWish).where(
-                    CollectionWish.guild_id == ctx.guild.id, CollectionWish.user_id == ctx.author.id
+                    CollectionWish.guild_id == gid, CollectionWish.user_id == ctx.author.id
                 )
             )
             await session.execute(
                 insert(CollectionWish)
-                .values(guild_id=ctx.guild.id, user_id=ctx.author.id, collection=collection.label)
+                .values(guild_id=gid, user_id=ctx.author.id, collection=collection.label)
                 .on_conflict_do_nothing()
             )
             await session.commit()
@@ -177,31 +181,32 @@ class Wishes(commands.Cog):
         if ctx.guild is None:
             await ctx.send("Utilise cette commande dans un serveur.")
             return
+        gid = await worlds.scope(ctx.guild.id, ctx.author.id)
         await ctx.defer()
 
         collection = _parse_collection(animal)
         if collection is not None:
-            if await _wished_collection(ctx.guild.id, ctx.author.id) != collection:
+            if await _wished_collection(gid, ctx.author.id) != collection:
                 await ctx.send(f"Tu ne souhaites pas la collection **{collection.label}**.")
                 return
             async with SessionLocal() as session:
                 await session.execute(
                     delete(CollectionWish).where(
-                        CollectionWish.guild_id == ctx.guild.id, CollectionWish.user_id == ctx.author.id
+                        CollectionWish.guild_id == gid, CollectionWish.user_id == ctx.author.id
                     )
                 )
                 await session.commit()
             await ctx.send(f"Collection retirée de ta wishlist : **{collection.label}**.")
             return
 
-        found = _find(await _wishlist(ctx.guild.id, ctx.author.id), animal)
+        found = _find(await _wishlist(gid, ctx.author.id), animal)
         if found is None:
             await ctx.send(f"Il n'y a aucun « {animal} » dans ta wishlist.")
             return
         async with SessionLocal() as session:
             await session.execute(
                 delete(Wish).where(
-                    Wish.guild_id == ctx.guild.id, Wish.user_id == ctx.author.id, Wish.animal_id == found.id
+                    Wish.guild_id == gid, Wish.user_id == ctx.author.id, Wish.animal_id == found.id
                 )
             )
             await session.commit()
@@ -210,7 +215,8 @@ class Wishes(commands.Cog):
     @wish_add.autocomplete("animal")
     async def wish_add_autocomplete(self, interaction: discord.Interaction, current: str):
         async with SessionLocal() as session:
-            names = (await session.execute(select(Animal.name).order_by(Animal.name))).scalars().all()
+            gid = await worlds.player_scope(session, interaction.guild.id, interaction.user.id) if interaction.guild else None
+            names = sorted(a.name for a in await worlds.pool(session, gid))
         # Collections first, so they show up even before typing.
         return _choices([f"{COLLECTION_PREFIX}{c.label}" for c in COLLECTIONS] + list(names), current)
 
@@ -218,8 +224,9 @@ class Wishes(commands.Cog):
     async def wish_remove_autocomplete(self, interaction: discord.Interaction, current: str):
         if interaction.guild is None:
             return []
-        names = [a.name for a in await _wishlist(interaction.guild.id, interaction.user.id)]
-        collection = await _wished_collection(interaction.guild.id, interaction.user.id)
+        gid = await worlds.scope(interaction.guild.id, interaction.user.id)
+        names = [a.name for a in await _wishlist(gid, interaction.user.id)]
+        collection = await _wished_collection(gid, interaction.user.id)
         if collection is not None:
             names.insert(0, f"{COLLECTION_PREFIX}{collection.label}")
         return _choices(names, current)

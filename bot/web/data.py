@@ -53,14 +53,15 @@ UPGRADE_LABEL = {
 
 
 async def guild_ids(session) -> list[int]:
-    """Guilds with at least one rescue or player."""
+    """Guilds with at least one rescue or player. Only their first world:
+    the others (negative scopes, bot/worlds.py) stay off the site, a secret."""
     rescued = set((await session.execute(select(Rescue.guild_id).distinct())).scalars())
     players = set((await session.execute(select(PlayerState.guild_id).distinct())).scalars())
-    return sorted(rescued | players)
+    return sorted(g for g in rescued | players if g > 0)
 
 
 async def guild_data(session, guild_id: int) -> dict:
-    pool = list((await session.execute(select(Animal))).scalars())
+    pool = list((await session.execute(select(Animal).where(Animal.world == 1))).scalars())
     animals = {a.id: a for a in pool}
     rescues = list(
         (await session.execute(select(Rescue).where(Rescue.guild_id == guild_id).order_by(Rescue.rescued_at))).scalars()
