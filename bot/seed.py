@@ -100,9 +100,15 @@ def _title(scientific_name: str) -> str:
     return scientific_name[:1].upper() + scientific_name[1:].lower()
 
 
-def fetch_wikipedia(scientific_names: list[str]) -> dict[str, dict[str, str | None]]:
+def fetch_wikipedia(
+    scientific_names: list[str], titles: dict[str, str] | None = None, skip_iucn: set[str] = frozenset()
+) -> dict[str, dict[str, str | None]]:
     """Wikipedia + Wikidata fields for each binomial, batched to keep the
-    request count (and so the rate limiting) low. Names not found are absent."""
+    request count (and so the rate limiting) low. Names not found are absent.
+    `titles`: the article to read instead of the name's own page (an entry's
+    "wiki_title"); `skip_iucn`: names whose IUCN status isn't wanted (later
+    worlds' extinct animals, which have none)."""
+    titles = titles or {}
     # Look up by binomial name: unlike common names it never lands on a
     # disambiguation page, and French Wikipedia redirects it to the species
     # article (e.g. "Inia geoffrensis" -> "Boto").
@@ -110,9 +116,9 @@ def fetch_wikipedia(scientific_names: list[str]) -> dict[str, dict[str, str | No
     item_ids: dict[str, str] = {}
     for batch in _batches(scientific_names, WIKIPEDIA_BATCH):
         print(f"  fetching Wikipedia ({len(results)}/{len(scientific_names)} done)...")
-        pages, renames = _query_pages([_title(n) for n in batch])
+        pages, renames = _query_pages([titles.get(n) or _title(n) for n in batch])
         for name in batch:
-            title = _title(name)
+            title = titles.get(name) or _title(name)
             # Follow normalization then redirects, as the API reports them.
             title = renames.get(title, title)
             title = renames.get(title, title)
@@ -132,7 +138,7 @@ def fetch_wikipedia(scientific_names: list[str]) -> dict[str, dict[str, str | No
                 item_ids[name] = item
 
     print(f"  fetching IUCN statuses for {len(item_ids)} items...")
-    statuses = fetch_iucn_statuses(list(set(item_ids.values())))
+    statuses = fetch_iucn_statuses(list({item for name, item in item_ids.items() if name not in skip_iucn}))
     print(f"  fetching taxonomy for {len(item_ids)} items...")
     taxa = fetch_taxa(list(set(item_ids.values())))
     for name, item in item_ids.items():
@@ -259,10 +265,15 @@ async def seed() -> None:
         # doesn't re-fetch.
         def needs_fetch(entry: dict) -> bool:
             current = existing.get(entry["name"])
-            return any(not entry.get(f) and not (current and getattr(current, f)) for f in WIKI_FIELDS)
+            # Later worlds' extinct animals have no IUCN status: don't refetch
+            # them for it on every run.
+            fields = WIKI_FIELDS if entry.get("world", 1) == 1 else [f for f in WIKI_FIELDS if f != "iucn_status"]
+            return any(not entry.get(f) and not (current and getattr(current, f)) for f in fields)
 
         to_fetch = [e["scientific_name"] for e in data if needs_fetch(e)]
-        fetched_all = fetch_wikipedia(to_fetch) if to_fetch else {}
+        titles = {e["scientific_name"]: e["wiki_title"] for e in data if e.get("wiki_title")}
+        skip_iucn = {e["scientific_name"] for e in data if e.get("world", 1) != 1}
+        fetched_all = fetch_wikipedia(to_fetch, titles, skip_iucn) if to_fetch else {}
 
         for entry in data:
             name = entry["name"]
@@ -291,7 +302,7 @@ async def seed() -> None:
                     setattr(current, field, value)
                     changed.append(field)
 
-            missing = [f for f in WIKI_FIELDS if not getattr(current, f)]
+            missing = [f for f in WIKI_FIELDS if not getattr(current, f) and (f != "iucn_status" or entry.get("world", 1) == 1)]
             if missing:
                 print(f"  warn: {name} has no {', '.join(missing)}")
 
