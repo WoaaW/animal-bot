@@ -40,7 +40,7 @@ PACK_MIN_RARITY = "rare"  # 3: a full /rc 5 gets a free 6th animal, at least thi
 # Sauropodes: totems.
 SAUROPOD_INCOME_PCT = 15  # 1+: added to the collection bonus
 SAUROPOD_SLOTS = 1        # 2+: extra totem slots, past the shop's cap
-HERD_PCT = 1              # 3: every non-totem copy earns this % of its totem income
+HERD_PCT = 2              # 3: every non-totem copy earns this % of its totem income
 # Cuirassés: their own perks, not shop upgrades.
 # 1+: rescuing a species you already own pays this % of the player's hourly
 # totem income (bonuses included), by the rarity of the animal rescued.
