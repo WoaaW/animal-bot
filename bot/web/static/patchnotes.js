@@ -3,6 +3,13 @@
 // interpreted (app.js escapes the rest).
 const PATCH_NOTES = [
   {
+    date: "2026-12-18",
+    title: "Troupeau renforcé 🦕",
+    items: [
+      "Le **troupeau** des 3 Sauropodes double : chaque animal de ta réserve qui n'est pas totem rapporte maintenant **2 %** de son revenu de totem (au lieu de 1 %), bonus de collections et de milestones compris.",
+    ],
+  },
+  {
     date: "2026-12-16",
     title: "Wishlist ⭐",
     items: [
