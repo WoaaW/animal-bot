@@ -67,8 +67,9 @@ PREHISTORY_MILESTONES = [
     # Every vertebrate that isn't a tetrapod, Tiktaalik included.
     Milestone("Poissons", ("Vertebrata",), "🐟", 2, ("Tetrapoda",)),
     # Birds and Archaeopteryx: Wikidata nests them in Dinosauria, the
-    # dinosaurs themselves being the dinosaur tier.
-    Milestone("Oiseaux", ("Dinosauria",), "🐦", 2),
+    # dinosaurs themselves being the dinosaur tier. Not "Oiseaux": a group
+    # name must be unique in its world (find_group), and that's a collection's.
+    Milestone("Plumes", ("Dinosauria",), "🪶", 2),
     # Pikaia and the other non-vertebrate chordates too.
     Milestone("Invertébrés", ("Animalia",), "🐚", 2, ("Vertebrata",)),
     Milestone("Ancêtres des mammifères", ("Synapsida",), "🦎", 2, ("Mammalia",)),
