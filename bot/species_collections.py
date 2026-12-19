@@ -41,6 +41,9 @@ class Collection:
     def includes(self, animal: Animal) -> bool:
         return (
             animal.world == self.world
+            # The dinosaur tier stands apart (bot/dinosaurs.py): world 2's
+            # dinosaurs carry Dinosauria in their lineage like its birds.
+            and animal.rarity != "dinosaur"
             and bool(animal.taxa)
             and any(f"|{taxon}|" in animal.taxa for taxon in self.taxa)
             and not any(f"|{taxon}|" in animal.taxa for taxon in self.exclude)
@@ -111,7 +114,7 @@ PREHISTORY_COLLECTIONS = [
     Collection("Cétacés", ("Cetacea",), "easy", 2),
     Collection("Caniformes", ("Caniformia",), "easy", 2),
     Collection("Ichthyosaures", ("Ichthyopterygia",), "easy", 2),
-    Collection("Oiseaux", ("Aves",), "medium", 2),
+    Collection("Oiseaux", ("Aves",), "easy", 2),
     Collection("Arthropodes du Cambrien", ("Dinocaridida", "Lobopodia", "Artiopoda"), "medium", 2),
     Collection("Marsupiaux", ("Metatheria",), "medium", 2),
     Collection("Requins et raies", ("Chondrichthyes",), "medium", 2),
@@ -129,21 +132,19 @@ PREHISTORY_COLLECTIONS = [
         2,
     ),
     Collection("Cynodontes", ("Cynodontia",), "medium", 2, ("Mammalia",)),
-    Collection("Xénarthres", ("Xenarthra",), "hard", 2),
+    Collection("Xénarthres", ("Xenarthra",), "medium", 2),
     Collection("Dicynodontes", ("Dicynodontia",), "hard", 2),
     Collection("Dinocéphales", ("Dinocephalia",), "hard", 2),
-    Collection("Placodermes", ("Placodermi",), "very_hard", 2),
+    Collection("Placodermes", ("Placodermi",), "hard", 2),
     Collection("Céphalopodes", ("Cephalopoda",), "very_hard", 2),
     Collection("Ongulés d'Amérique du Sud", ("Meridiungulata", "Notoungulata", "Litopterna"), "very_hard", 2),
-    Collection("Tortues", ("Testudinata", "Pantestudines"), "extreme", 2),
+    Collection("Tortues", ("Testudinata", "Pantestudines"), "very_hard", 2),
     Collection(
         "Créodontes",
         ("Creodonta", "Hyaenodonta", "Oxyaenidae", "Hyaenodontidae"),
         "extreme",
         2,
     ),
-    # Ten dinosaurs and Archaeopteryx, nearly all legendary or mythic.
-    Collection("Dinosaures", ("Dinosauria",), "extreme", 2, ("Aves",)),
 ]
 
 COLLECTIONS_BY_WORLD = {1: COLLECTIONS, 2: PREHISTORY_COLLECTIONS}

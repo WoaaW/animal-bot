@@ -23,6 +23,9 @@ class Milestone:
     def includes(self, animal: Animal) -> bool:
         return (
             animal.world == self.world
+            # The dinosaur tier stands apart (bot/dinosaurs.py): world 2's
+            # dinosaurs carry Dinosauria in their lineage like its birds.
+            and animal.rarity != "dinosaur"
             and bool(animal.taxa)
             and any(f"|{taxon}|" in animal.taxa for taxon in self.taxa)
             and not any(f"|{taxon}|" in animal.taxa for taxon in self.exclude)
@@ -63,7 +66,9 @@ PREHISTORY_MILESTONES = [
     Milestone("Amphibiens", ("Tetrapoda",), "🐸", 2, ("Amniota", "Synapsida", "Reptilia", "Sauropsida")),
     # Every vertebrate that isn't a tetrapod, Tiktaalik included.
     Milestone("Poissons", ("Vertebrata",), "🐟", 2, ("Tetrapoda",)),
-    Milestone("Dinosaures et oiseaux", ("Dinosauria",), "🦖", 2),
+    # Birds and Archaeopteryx: Wikidata nests them in Dinosauria, the
+    # dinosaurs themselves being the dinosaur tier.
+    Milestone("Oiseaux", ("Dinosauria",), "🐦", 2),
     # Pikaia and the other non-vertebrate chordates too.
     Milestone("Invertébrés", ("Animalia",), "🐚", 2, ("Vertebrata",)),
     Milestone("Ancêtres des mammifères", ("Synapsida",), "🦎", 2, ("Mammalia",)),

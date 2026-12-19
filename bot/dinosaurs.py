@@ -88,6 +88,23 @@ DINO_GROUPS = (
 TREX = "Tyrannosaurus rex"
 TREX_BADGE = "👑"
 
+# World 2's dinosaurs (bot/worlds.py): the same tier, rollable and hatched
+# the same way, but nine on their own, each to get a perk of its own (not
+# decided yet, so they give none); no group and no tenth. Scientific names,
+# as in animals.json (genera, like the rest of world 2).
+PREHISTORY_DINOS = (
+    "Apatosaurus", "Iguanodon", "Ceratosaurus", "Parasaurolophus", "Carnotaurus",
+    "Compsognathus", "Albertosaurus", "Deinonychus", "Pachycephalosaurus",
+)
+PREHISTORY_BADGE = "🦴"
+
+
+def world_dinos(world: int) -> tuple[str, ...]:
+    """A world's dinosaurs that fossils can hatch: every one but the T-rex."""
+    if world == 1:
+        return tuple(s for g in DINO_GROUPS for s in g.species)
+    return PREHISTORY_DINOS if world == 2 else ()
+
 
 def group_of(animal) -> DinoGroup | None:
     return next((g for g in DINO_GROUPS if g.includes(animal)), None)
@@ -100,6 +117,8 @@ def is_trex(animal) -> bool:
 def badge_of(animal) -> str | None:
     if is_trex(animal):
         return TREX_BADGE
+    if animal.scientific_name in PREHISTORY_DINOS:
+        return PREHISTORY_BADGE
     group = group_of(animal)
     return group.badge if group else None
 

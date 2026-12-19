@@ -221,7 +221,8 @@ def _fossil_text(status: PlayerStatus) -> str:
     if status.dinos.fossils:
         text += f"Un fragment par jour. Avec {total} fragments, tu réveilles un dinosaure de la famille de ton choix."
     else:
-        text += f"Avec {total} fragments, tu réveilles un dinosaure au hasard (3 Cuirassés 🛡️ te laissent choisir sa famille)."
+        text += f"Avec {total} fragments, tu réveilles un dinosaure au hasard"
+        text += " (3 Cuirassés 🛡️ te laissent choisir sa famille)." if status.first_world else "."
     if status.fossils >= total:
         text += "\n**Choisis sa famille avec les boutons !**" if status.dinos.fossils else "\n**Réveille-le avec le bouton !**"
     elif status.dinos.fossils and not status.fossil_ready:

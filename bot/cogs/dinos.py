@@ -6,7 +6,6 @@ from datetime import datetime, timezone
 import discord
 from discord import app_commands
 from discord.ext import commands
-from sqlalchemy import select
 
 from .. import dinosaurs, worlds
 from ..db import SessionLocal
@@ -59,6 +58,31 @@ def dinos_embed(
     return embed
 
 
+def prehistory_dinos_embed(
+    active: list[Animal], waking: dict[str, datetime], pool: list[Animal], member: discord.abc.User
+) -> discord.Embed:
+    """/dinos in world 2 (bot/worlds.py): its nine dinosaurs, each to get a
+    perk of its own once they're decided."""
+    owned = {a.scientific_name for a in active}
+    names = {a.scientific_name: a.name for a in pool}
+    count = sum(s in owned for s in dinosaurs.PREHISTORY_DINOS)
+    lines = [
+        f"{_species_mark(s, owned, waking, names)} · *pouvoir encore inconnu…*" for s in dinosaurs.PREHISTORY_DINOS
+    ]
+    embed = discord.Embed(
+        title=f"{dinosaurs.PREHISTORY_BADGE} Dinosaures de {member.display_name} · {count}/{len(lines)}",
+        description=(
+            f"Les dinosaures sont plus rares que les mythiques : ils apparaissent dans les rolls à partir du "
+            f"niveau {RARITY_UNLOCK_LEVEL[dinosaurs.DINO_TIER]} de chance.\n\n" + "\n".join(lines)
+        ),
+        color=MENU_COLOR,
+    )
+    if waking:
+        hours = int(dinosaurs.DINO_TRADE_DELAY.total_seconds() // 3600)
+        embed.set_footer(text=f"⏳ Un dinosaure reçu par échange donne ses bonus {hours} h après l'échange.")
+    return embed
+
+
 def _species_mark(name: str, owned: set[str], waking: dict[str, datetime], names: dict[str, str]) -> str:
     if name in owned:
         return f"✅ {names.get(name, name)}"
@@ -84,12 +108,11 @@ class Dinos(commands.Cog):
         async with SessionLocal() as session:
             active = await dinosaurs.active_dinos(session, gid, target.id)
             waking = await dinosaurs.waking_dinos(session, gid, target.id)
-            pool = list(
-                (await session.execute(select(Animal).where(Animal.rarity == dinosaurs.DINO_TIER))).scalars()
-            )
+            world = await worlds.world_of(session, gid)
+            pool = [a for a in await worlds.pool(session, gid) if a.rarity == dinosaurs.DINO_TIER]
             status = await get_status(session, gid, target.id)
             pity = await dino_pity(session, gid, target.id)
-        embed = dinos_embed(active, waking, pool, target)
+        embed = (dinos_embed if world == 1 else prehistory_dinos_embed)(active, waking, pool, target)
         footer = pity_line(status, pity).strip()
         if status.fossils or status.fossil_roll_level or status.dinos.fossils:
             footer += f"\n⛏️ Fragments de fossile : {status.fossils}/{dinosaurs.FOSSILS_PER_DINO}"

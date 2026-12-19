@@ -15,6 +15,7 @@ from . import milestones, worlds
 from .milestones import Milestone
 from .dinosaurs import (
     DINO_GROUPS, DINO_TIER, FOSSIL_PRICE, FOSSILS_PER_DINO, NO_DINOS, DinoBonus, active_dinos, owned_dino_bonus, perk_changes,
+    world_dinos,
 )
 from .models import Animal, PlayerState, Rescue, Wish
 from .settings import get_settings
@@ -178,10 +179,10 @@ def milestone_points(amount: int, count: int) -> int:
 async def completed_milestones(session: AsyncSession, guild_id: int, user_id: int) -> list[Milestone]:
     """The milestones a player currently has, computed from their species."""
     species = await rescued_species(session, guild_id, user_id)
-    # Plain rows, not Animal entities: completed() only reads id, world and taxa.
+    # Plain rows, not Animal entities: completed() only reads id, world, rarity and taxa.
     pool = (
         await session.execute(
-            select(Animal.id, Animal.world, Animal.taxa).where(worlds.animals_of(await worlds.world_of(session, guild_id)))
+            select(Animal.id, Animal.world, Animal.rarity, Animal.taxa).where(worlds.animals_of(await worlds.world_of(session, guild_id)))
         )
     ).all()
     return milestones.completed(species, pool)
@@ -236,6 +237,8 @@ class PlayerStatus:
     reroll_level: int = 0  # shop level, see REROLL_CHANCE
     wish_boost_level: int = 0  # shop level, see WISH_BOOST_CHANCE
     fossil_roll_level: int = 0  # shop level, see FOSSIL_ROLL_CHANCE
+    # World 1 (bot/worlds.py), whose dinosaurs come in groups; later worlds' scopes are negative.
+    first_world: bool = True
 
     @property
     def shop_extra_rolls(self) -> int:
@@ -330,6 +333,7 @@ def _status(state: PlayerState, dinos: DinoBonus = NO_DINOS) -> PlayerStatus:
         refresh_ready=dinos.refresh and state.refresh_period != today,
         fossils=state.fossils,
         fossil_ready=dinos.fossils and state.fossil_period != today,
+        first_world=state.guild_id > 0,
     )
 
 
@@ -815,13 +819,19 @@ async def hatch_fossils(
     session: AsyncSession, guild_id: int, user_id: int, group_key: str | None, settings_guild_id: int | None = None
 ) -> Hatch | None:
     """Turn FOSSILS_PER_DINO fragments into a dinosaur of the chosen group
-    (Cuirassés 3/3), or of any group (`group_key` None, for everyone else),
+    (Cuirassés 3/3), or of any group (`group_key` None, for everyone else;
+    always in a world past the first, whose dinosaurs have no group),
     drawn uniformly, with an appeal rolled at the player's level. Never the
     Tyrannosaure. The shop's wishlist boost and re-roll apply as in a roll,
     among those dinosaurs only: no boost when none of them is wished. None if
     the player doesn't have the fragments. `settings_guild_id`: the real guild,
     where /settings live, when `guild_id` is another world's scope. Doesn't commit."""
-    groups = [g for g in DINO_GROUPS if group_key is None or g.key == group_key]
+    # The scope's world's dinosaurs: world 1's groups, or another world's own.
+    world = await worlds.world_of(session, guild_id)
+    if world == 1:
+        names = [s for g in DINO_GROUPS if group_key is None or g.key == group_key for s in g.species]
+    else:
+        names = list(world_dinos(world))
     status = await _update_player(
         session, guild_id, user_id,
         PlayerState.fossils >= FOSSILS_PER_DINO,
@@ -831,7 +841,7 @@ async def hatch_fossils(
         return None
     dinos = (
         await session.execute(
-            select(Animal).where(Animal.scientific_name.in_([s for g in groups for s in g.species]))
+            select(Animal).where(worlds.animals_of(world), Animal.scientific_name.in_(names))
         )
     ).scalars().all()
     owned = {a.id for a in await rescued_species(session, guild_id, user_id)}
