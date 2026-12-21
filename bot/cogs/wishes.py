@@ -122,7 +122,7 @@ class Wishes(commands.Cog):
             return
 
         async with SessionLocal() as session:
-            # The arena's opponents (bot/combat.py) are never rolled: nothing to wish for.
+            # The raid bosses (bot/raids.py) are never rolled: nothing to wish for.
             found = _find([a for a in await worlds.pool(session, gid) if not a.boss], animal)
             if found is None:
                 await ctx.send(f"Aucun animal ni aucune collection ne s'appelle « {animal} ».")

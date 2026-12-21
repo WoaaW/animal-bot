@@ -19,6 +19,7 @@ from .dinosaurs import (
 )
 from .models import Animal, PlayerState, Rescue, Wish
 from .settings import get_settings
+from .items import unequip_rescue
 from .stats import give_stats
 
 # Display name of the currency — the only place to change when it gets renamed.
@@ -923,6 +924,8 @@ async def _give_rescue(session: AsyncSession, guild_id: int, rescue_id: int, fro
         .execution_options(synchronize_session=False)
     )
     if result.rowcount == 1:
+        # Its items stay with the giver, back in their bag (bot/items.py).
+        await session.execute(unequip_rescue(rescue_id))
         return None
     in_reserve = await session.scalar(
         select(Rescue.in_reserve).where(Rescue.id == rescue_id, Rescue.guild_id == guild_id, Rescue.user_id == from_id)

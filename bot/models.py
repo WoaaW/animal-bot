@@ -29,8 +29,8 @@ class Animal(Base):
     # counted there.
     world: Mapped[int] = mapped_column(default=1, server_default="1")
     # Fights (bot/combat.py), in worlds past the first: the species' trait
-    # (a key of combat.TRAITS), and whether it's an opponent of the arena,
-    # which can't be rolled and is won by beating it.
+    # (a key of combat.TRAITS), and whether it's a raid boss (bot/raids.py),
+    # which can't be rolled or obtained.
     trait: Mapped[str | None] = mapped_column(String(20), nullable=True)
     boss: Mapped[bool] = mapped_column(default=False, server_default="0")
 
@@ -249,19 +249,51 @@ class WorldScope(Base):
     world: Mapped[int] = mapped_column()
 
 
-class ArenaProgress(Base):
-    """A player's progress against an opponent of the arena (bot/combat.py),
-    per scope (bot/worlds.py): the aura levels beaten in the current run (a
-    win at the last one gives a copy and starts over) and the last fight,
-    for the cooldown."""
+class RaidBoss(Base):
+    """A scope's raid boss of one day (bot/raids.py), created by the first
+    look at it that day: its animal, its shared hit points (set from the
+    players active then) and the damage dealt so far. `killed_at` is set by
+    the attack that brings the damage to max_hp."""
 
-    __tablename__ = "arena_progress"
-    __table_args__ = (UniqueConstraint("guild_id", "user_id", "animal_id"),)
+    __tablename__ = "raid_bosses"
+    __table_args__ = (UniqueConstraint("guild_id", "day"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    guild_id: Mapped[int] = mapped_column(BigInteger)
-    user_id: Mapped[int] = mapped_column(BigInteger)
+    guild_id: Mapped[int] = mapped_column(BigInteger)  # scope
+    day: Mapped[int] = mapped_column()  # date ordinal, in Belgium
     animal_id: Mapped[int] = mapped_column(ForeignKey("animals.id"))
-    beaten: Mapped[int] = mapped_column(default=0, server_default="0")
-    last_fight: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    copies_won: Mapped[int] = mapped_column(default=0, server_default="0")
+    max_hp: Mapped[int] = mapped_column()
+    damage: Mapped[int] = mapped_column(default=0, server_default="0")
+    killed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class RaidAttack(Base):
+    """A player's attack on a raid boss, one per day: the damage dealt and
+    whether they got the kill bonus (given to every participant once the
+    boss falls, at once to later attackers)."""
+
+    __tablename__ = "raid_attacks"
+    __table_args__ = (UniqueConstraint("raid_id", "user_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    raid_id: Mapped[int] = mapped_column(ForeignKey("raid_bosses.id"))
+    user_id: Mapped[int] = mapped_column(BigInteger)
+    damage: Mapped[int] = mapped_column(default=0, server_default="0")
+    attacked_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    bonus: Mapped[bool] = mapped_column(default=False, server_default="0")
+
+
+class Item(Base):
+    """An item a player owns (bot/items.py), per scope, dropped by raids.
+    `rescue_id` is the copy it's equipped on (ITEMS_PER_ANIMAL at most),
+    None while it's in the bag; a trade of the copy puts it back in the bag."""
+
+    __tablename__ = "items"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    guild_id: Mapped[int] = mapped_column(BigInteger, index=True)  # scope
+    user_id: Mapped[int] = mapped_column(BigInteger)
+    kind: Mapped[str] = mapped_column(String(20))  # a key of items.ITEMS
+    rarity: Mapped[str] = mapped_column(String(20))  # the raid boss's
+    rescue_id: Mapped[int | None] = mapped_column(ForeignKey("rescues.id"), nullable=True, index=True)
+    obtained_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

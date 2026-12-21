@@ -1,33 +1,27 @@
-"""The arena (bot/combat.py), in worlds past the first: !equipe, !arene,
-!combat.
+"""Raids and teams (bot/raids.py, bot/combat.py, bot/items.py), in worlds
+past the first: !equipe, !raid, !items.
 
 Prefix-only and silent in the first world, like !monde: a slash command
 would show up in everyone's list, and worlds are a secret."""
 
 import asyncio
 import math
-from datetime import datetime, timedelta
 
 import discord
 from discord.ext import commands
-from sqlalchemy import func, or_, select, update
-from sqlalchemy.dialects.sqlite import insert
+from sqlalchemy import select, update
 
-from .. import worlds
-from ..combat import (
-    BACK, COOLDOWN_HOURS, FRONT, LEVELS, MAX_BACK, ROW_LABEL, TRAIT, FightResult, Fighter, boss_fighter,
-    simulate, team_fighter, trait_levels,
-)
+from .. import raids, worlds
+from ..combat import BACK, FRONT, MAX_BACK, RAID_ROUNDS, ROW_LABEL, TRAIT, FightResult, Fighter, trait_levels
 from ..config import PREFIX
 from ..db import SessionLocal
-from ..economy import get_status, roll_appeal
-from ..models import Animal, ArenaProgress, Rescue
-from ..stats import format_stats, give_stats, has_stats, power, profile_of
-from .rolls import RARITY_COLOR, RARITY_LABEL, RARITY_ODDS, _fold, format_appeal, format_number
+from ..economy import get_status
+from ..items import ITEMS_PER_ANIMAL, equip, equipped_on, format_item, items_of, unequip
+from ..models import Animal, Item, Rescue
+from ..stats import format_stats, has_stats, power, profile_of
+from .rolls import RARITY_COLOR, RARITY_LABEL, _fold, format_appeal, format_number
 
 FRAME_SECONDS = 1.5   # between two rounds of the animation
-FAST_FRAME_SECONDS = 1.0  # for long fights
-LONG_FIGHT = 12       # rounds
 SHOWN_LINES = 6       # action lines shown per frame
 BAR_CELLS = 10
 NAME_CHARS = 16
@@ -58,7 +52,7 @@ def _traits_line(levels: dict[str, int]) -> str:
     )
 
 
-def _fight_embed(result: FightResult, level: int, image: str | None, team_hp: list[int], boss_hp: int,
+def _fight_embed(result: FightResult, image: str | None, team_hp: list[int], boss_hp: int,
                  lines: list[str], title: str, color: discord.Color) -> discord.Embed:
     boss = result.boss
     rows = [_fighter_line(boss, boss_hp), "──────────────"]
@@ -87,18 +81,18 @@ class SkipView(discord.ui.View):
     @discord.ui.button(label="Passer", emoji="⏩", style=discord.ButtonStyle.secondary)
     async def skip(self, interaction: discord.Interaction, button: discord.ui.Button):
         if interaction.user.id != self.owner_id:
-            await interaction.response.send_message("Ce n'est pas ton combat.", ephemeral=True)
+            await interaction.response.send_message("Ce n'est pas ton attaque.", ephemeral=True)
             return
         await interaction.response.defer()
         self.skipped.set()
 
 
-class Arena(commands.Cog):
+class Raids(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
 
     async def _scope(self, session, ctx: commands.Context) -> int | None:
-        """The invoker's scope if their world has fights, else None (and the
+        """The invoker's scope if their world has raids, else None (and the
         command stays silent)."""
         if ctx.guild is None:
             return None
@@ -124,9 +118,11 @@ class Arena(commands.Cog):
                 return
             team = await self._team(session, gid, ctx.author.id)
             size = (await get_status(session, gid, ctx.author.id)).max_reserve
-        await ctx.send(embed=self._team_embed(ctx.author, team, size))
+            held = await equipped_on(session, [r.id for r, _ in team])
+        await ctx.send(embed=self._team_embed(ctx.author, team, size, held))
 
-    def _team_embed(self, member: discord.abc.User, team: list[tuple[Rescue, Animal]], size: int) -> discord.Embed:
+    def _team_embed(self, member: discord.abc.User, team: list[tuple[Rescue, Animal]], size: int,
+                    held: dict[int, list[Item]]) -> discord.Embed:
         lines = []
         for row in (FRONT, BACK):
             members = [(r, a) for r, a in team if r.team == row]
@@ -139,6 +135,7 @@ class Arena(commands.Cog):
                     f"{profile_of(a).emoji} **{a.name}** {format_appeal(r.appeal)} · 💪 {power(r, a)}"
                     + (f" · {trait.emoji} {trait.label}" if trait else "")
                     + f"\n  {format_stats(r)}"
+                    + "".join(f"\n  {format_item(i, RARITY_LABEL)}" for i in held.get(r.id, []))
                 )
         levels = trait_levels(list({a.name: a.trait for _, a in team}.values()))
         traits = "\n".join(
@@ -153,7 +150,7 @@ class Arena(commands.Cog):
         embed.add_field(name="Traits actifs", value=traits, inline=False)
         embed.add_field(
             name="Placement",
-            value="L'adversaire frappe l'avant d'abord, l'arrière seulement quand l'avant est tombé. "
+            value="Le boss frappe l'avant d'abord, l'arrière seulement quand l'avant est tombé. "
                   "Tant que l'avant tient, l'arrière frappe 25 % plus fort.",
             inline=False,
         )
@@ -209,10 +206,11 @@ class Arena(commands.Cog):
             rescue.team = row
             await session.commit()
             team = await self._team(session, gid, ctx.author.id)
+            held = await equipped_on(session, [r.id for r, _ in team])
         verb = "passe" if moved else "rejoint l'équipe"
         await ctx.send(
             f"**{found.name}** {format_appeal(rescue.appeal)} {verb} à l'{ROW_LABEL[row].lower()}.",
-            embed=self._team_embed(ctx.author, team, size),
+            embed=self._team_embed(ctx.author, team, size, held),
         )
 
     @equipe.command(name="retirer", aliases=["remove"])
@@ -231,7 +229,8 @@ class Arena(commands.Cog):
             await session.commit()
             team = await self._team(session, gid, ctx.author.id)
             size = (await get_status(session, gid, ctx.author.id)).max_reserve
-        await ctx.send(f"**{found.name}** quitte l'équipe.", embed=self._team_embed(ctx.author, team, size))
+            held = await equipped_on(session, [r.id for r, _ in team])
+        await ctx.send(f"**{found.name}** quitte l'équipe.", embed=self._team_embed(ctx.author, team, size, held))
 
     @equipe.command(name="vider", aliases=["clear"])
     async def equipe_clear(self, ctx: commands.Context):
@@ -246,184 +245,224 @@ class Arena(commands.Cog):
             await session.commit()
         await ctx.send("Ton équipe est vide.")
 
-    # ------------------------------------------------------------ !arene
+    # ------------------------------------------------------------ !raid
 
-    @commands.command(name="arene", aliases=["arène", "arena"], hidden=True)
-    async def arene(self, ctx: commands.Context):
+    @commands.group(name="raid", invoke_without_command=True, hidden=True)
+    async def raid(self, ctx: commands.Context):
         async with SessionLocal() as session:
             gid = await self._scope(session, ctx)
             if gid is None:
                 return
-            world = await worlds.world_of(session, gid)
-            bosses = (
-                await session.execute(select(Animal).where(worlds.animals_of(world), Animal.boss))
-            ).scalars().all()
-            progress = {
-                p.animal_id: p
-                for p in (
-                    await session.execute(
-                        select(ArenaProgress).where(
-                            ArenaProgress.guild_id == gid, ArenaProgress.user_id == ctx.author.id
-                        )
-                    )
-                ).scalars()
-            }
-            team_size = await session.scalar(
-                select(func.count()).select_from(Rescue)
-                .where(Rescue.guild_id == gid, Rescue.user_id == ctx.author.id, Rescue.team > 0)
-            )
-        now = datetime.utcnow()
-        embed = discord.Embed(
-            title="🏟️ L'arène",
-            description=(
-                "Bats les six auras d'un adversaire, une par combat, pour gagner un exemplaire de l'animal. "
-                + (f"Un combat par adversaire toutes les {COOLDOWN_HOURS:g} h, gagné ou perdu.\n" if COOLDOWN_HOURS else "Sans temps de repos (test).\n")
-                + f"Ton équipe : {team_size} {'animaux' if team_size > 1 else 'animal'} · `{PREFIX}equipe`"
-            ),
-            color=discord.Color.dark_red(),
+            today = await raids.todays_raid(session, gid)
+            if today is None:
+                return
+            boss, animal = today
+            attacks = await raids.attacks_of(session, boss.id)
+        left = max(0, boss.max_hp - boss.damage)
+        state = (
+            "☠️ **Vaincu !** Chaque participant a reçu un item bonus, "
+            "et ceux qui l'attaquent encore aujourd'hui le reçoivent aussi."
+            if boss.killed_at else
+            f"`{_bar(left, boss.max_hp)}` {format_number(left)}/{format_number(boss.max_hp)} PV"
         )
-        order = list(RARITY_ODDS)
-        for rarity in order:
-            group = sorted((b for b in bosses if b.rarity == rarity), key=lambda b: b.name)
-            if not group:
-                continue
-            lines = []
-            for boss in group:
-                p = progress.get(boss.id)
-                beaten = p.beaten if p else 0
-                ready_at = p.last_fight + timedelta(hours=COOLDOWN_HOURS) if p and p.last_fight else None
-                state = (
-                    f"⏳ <t:{int((ready_at - datetime(1970, 1, 1)).total_seconds())}:R>"
-                    if ready_at and ready_at > now else "✅ prêt"
-                )
-                won = f" · 🏆×{p.copies_won}" if p and p.copies_won else ""
-                lines.append(
-                    f"{profile_of(boss).emoji} **{boss.name}** · {format_appeal(beaten + 1)} ({beaten}/{LEVELS}) · {state}{won}"
-                )
-            embed.add_field(name=RARITY_LABEL[rarity], value="\n".join(lines), inline=False)
-        embed.set_footer(text=f"{PREFIX}combat <adversaire>")
-        await ctx.send(embed=embed)
+        lines = [
+            f"{profile_of(animal).emoji} *{animal.scientific_name}* — **{RARITY_LABEL[animal.rarity]}**",
+            state,
+            "",
+            "Chaque joueur l'attaque **une fois par jour** avec son équipe "
+            f"(`{PREFIX}equipe`), {RAID_ROUNDS} tours au plus. Chaque attaque rapporte un item ; "
+            "s'il tombe avant minuit, **tous les participants** en reçoivent un de plus.",
+            f"Nouveau boss <t:{raids.next_reset()}:R>.",
+        ]
+        embed = discord.Embed(
+            title=f"🦴 Boss du jour : {animal.name}", url=animal.wiki_url, description="\n".join(lines),
+            color=RARITY_COLOR.get(animal.rarity, discord.Color.dark_red()),
+        )
+        if attacks:
+            embed.add_field(
+                name=f"Participants ({len(attacks)})",
+                value="\n".join(f"<@{a.user_id}> · {format_number(a.damage)} dégâts" for a in attacks[:20])
+                + (f"\n… et {len(attacks) - 20} autres" if len(attacks) > 20 else ""),
+                inline=False,
+            )
+        mine = next((a for a in attacks if a.user_id == ctx.author.id), None)
+        embed.set_footer(text="Tu as déjà attaqué aujourd'hui." if mine else f"{PREFIX}raid attaquer pour lancer ton équipe.")
+        if animal.image_url:
+            embed.set_image(url=animal.image_url)
+        await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
 
-    # ------------------------------------------------------------ !combat
-
-    @commands.command(name="combat", aliases=["fight"], hidden=True)
-    async def combat(self, ctx: commands.Context, *, adversaire: str):
+    @raid.command(name="attaquer", aliases=["attaque", "attack"])
+    async def raid_attack(self, ctx: commands.Context):
         async with SessionLocal() as session:
             gid = await self._scope(session, ctx)
             if gid is None:
-                return
-            world = await worlds.world_of(session, gid)
-            bosses = (
-                await session.execute(select(Animal).where(worlds.animals_of(world), Animal.boss))
-            ).scalars().all()
-            needle = _fold(adversaire)
-            found = next((b for b in bosses if _fold(b.name) == needle), None)
-            if found is None:
-                starts = [b for b in bosses if _fold(b.name).startswith(needle)]
-                found = starts[0] if len(starts) == 1 else None
-            if found is None:
-                await ctx.send(f"Aucun adversaire de ce nom dans l'arène. `{PREFIX}arene` pour la liste.")
                 return
             team = await self._team(session, gid, ctx.author.id)
-            status = await get_status(session, gid, ctx.author.id)
-            team = team[: status.max_reserve]
+            team = team[: (await get_status(session, gid, ctx.author.id)).max_reserve]
             if not team:
                 await ctx.send(f"Ton équipe est vide : `{PREFIX}equipe ajouter <animal>`.")
                 return
-
-            # The cooldown, taken atomically before the fight is played.
-            now = datetime.utcnow()
-            key = (ArenaProgress.guild_id == gid, ArenaProgress.user_id == ctx.author.id,
-                   ArenaProgress.animal_id == found.id)
-            await session.execute(
-                insert(ArenaProgress).values(guild_id=gid, user_id=ctx.author.id, animal_id=found.id)
-                .on_conflict_do_nothing()
-            )
-            beaten = (
-                await session.execute(
-                    update(ArenaProgress)
-                    .where(*key, or_(ArenaProgress.last_fight.is_(None),
-                                     ArenaProgress.last_fight <= now - timedelta(hours=COOLDOWN_HOURS)))
-                    .values(last_fight=now)
-                    .returning(ArenaProgress.beaten)
-                )
-            ).scalar_one_or_none()
-            if beaten is None:
-                name = found.name  # the rollback expires it
-                await session.rollback()
-                last = await session.scalar(select(ArenaProgress.last_fight).where(*key))
-                ready = int((last + timedelta(hours=COOLDOWN_HOURS) - datetime(1970, 1, 1)).total_seconds())
-                await ctx.send(f"**{name}** se repose encore. Prochain combat <t:{ready}:R>.")
+            if await raids.todays_raid(session, gid) is None:
                 return
+            outcome = await raids.attack(session, gid, ctx.author.id, team)
+            if outcome is None:
+                await ctx.send(f"Tu as déjà attaqué le boss aujourd'hui. Nouveau boss <t:{raids.next_reset()}:R>.")
+                return
+            loot = [format_item(i, RARITY_LABEL) for i in outcome.items]
+            image = outcome.animal.image_url
+            rarity = outcome.animal.rarity
+        await self._animate(ctx, outcome, loot, image, rarity)
 
-            level = beaten + 1
-            result = simulate([team_fighter(r, a, r.team) for r, a in team], boss_fighter(found, level))
-            prize = None
-            if result.won:
-                if level == LEVELS:
-                    prize = Rescue(guild_id=gid, user_id=ctx.author.id, animal_id=found.id,
-                                   appeal=roll_appeal(status.appeal_level))
-                    give_stats(prize, found)
-                    session.add(prize)
-                    values = {"beaten": 0, "copies_won": ArenaProgress.copies_won + 1}
-                else:
-                    values = {"beaten": level}
-                await session.execute(update(ArenaProgress).where(*key).values(**values))
-            await session.commit()
-            image = found.image_url
-            rarity = found.rarity
-        await self._animate(ctx, result, level, image, rarity, prize)
-
-    async def _animate(self, ctx: commands.Context, result: FightResult, level: int, image: str | None,
-                       rarity: str, prize: Rescue | None) -> None:
-        title = f"⚔️ {ctx.author.display_name} contre {result.boss.name} {format_appeal(level)}"
+    async def _animate(self, ctx: commands.Context, outcome: raids.AttackOutcome, loot: list[str],
+                       image: str | None, rarity: str) -> None:
+        result = outcome.result
+        fallen = outcome.hp_before == 0
+        title = f"⚔️ {ctx.author.display_name} attaque {result.boss.name}"
         color = RARITY_COLOR.get(rarity, discord.Color.dark_red())
         start_hp = [f.max_hp for f in result.team]
+        boss_start = outcome.hp_before or outcome.max_hp
+        opening = ["Le boss est déjà tombé aujourd'hui : ton attaque compte quand même pour le butin."
+                   if fallen else "L'attaque commence !"]
         view = SkipView(ctx.author.id)
         message = await ctx.send(
-            embed=_fight_embed(result, level, image, start_hp, result.boss.max_hp, ["Le combat commence !"], title, color),
-            view=view,
+            embed=_fight_embed(result, image, start_hp, boss_start, opening, title, color), view=view,
         )
-        delay = FAST_FRAME_SECONDS if len(result.rounds) > LONG_FIGHT else FRAME_SECONDS
         for rnd in result.rounds:
             try:
-                await asyncio.wait_for(view.skipped.wait(), timeout=delay)
+                await asyncio.wait_for(view.skipped.wait(), timeout=FRAME_SECONDS)
                 break
             except asyncio.TimeoutError:
                 pass
             header = "**Attaque éclair**" if rnd.number == 0 else f"**Tour {rnd.number}**"
             try:
                 await message.edit(embed=_fight_embed(
-                    result, level, image, rnd.team_hp, rnd.boss_hp, [header] + rnd.lines, title, color
+                    result, image, rnd.team_hp, rnd.boss_hp, [header] + rnd.lines, title, color
                 ))
             except discord.HTTPException:
                 break
         view.stop()
         last = result.rounds[-1] if result.rounds else None
         team_hp = last.team_hp if last else start_hp
-        boss_hp = last.boss_hp if last else result.boss.max_hp
-        if result.won:
-            outcome = [f"🏆 **Victoire !** {result.boss.name} {format_appeal(level)} est battu."]
-            if prize:
-                outcome.append(
-                    f"Tu as vaincu ses six auras : **{result.boss.name}** {format_appeal(prize.appeal)} "
-                    f"rejoint ta réserve !\n{format_stats(prize)}"
+        boss_hp = last.boss_hp if last else boss_start
+        ending = (
+            "Tous tes animaux sont tombés." if not any(f.alive for f in result.team)
+            else "Le boss est à terre !" if result.won else f"Les {RAID_ROUNDS} tours sont passés."
+        )
+        if fallen:
+            ending = "Le boss était déjà tombé aujourd'hui" + (
+                " : tu le remets à terre !" if result.won else ". " + ending
+            )
+        outcome_lines = [f"{ending} **{format_number(result.damage)}** dégâts infligés."]
+        if outcome.killed:
+            outcome_lines.append("☠️ **Tu portes le coup final !** Le boss tombe.")
+            if outcome.bonus_users:
+                outcome_lines.append(
+                    "Item bonus pour les autres participants : " + ", ".join(f"<@{u}>" for u in outcome.bonus_users)
                 )
-            else:
-                wait = f", dans {COOLDOWN_HOURS:g} h" if COOLDOWN_HOURS else ""
-                outcome.append(f"Prochain niveau : {format_appeal(level + 1)}{wait}.")
-            color = discord.Color.gold()
-        else:
-            ready = int((datetime.utcnow() + timedelta(hours=COOLDOWN_HOURS) - datetime(1970, 1, 1)).total_seconds())
-            reason = "Le temps est écoulé" if result.boss.alive and any(f.alive for f in result.team) else "Ton équipe est tombée"
-            outcome = [f"💀 **Défaite…** {reason}. " + (f"Revanche <t:{ready}:R>." if COOLDOWN_HOURS else "Revanche quand tu veux.")]
-            color = discord.Color.dark_grey()
-        final = _fight_embed(result, level, image, team_hp, boss_hp, outcome, title, color)
+        elif not fallen:
+            outcome_lines.append(f"Il reste au boss {format_number(outcome.hp_after)} PV.")
+        outcome_lines.append("🎁 Butin : " + " · ".join(loot))
+        final = _fight_embed(result, image, team_hp, boss_hp, outcome_lines, title,
+                             discord.Color.gold() if outcome.killed else color)
         try:
             await message.edit(embed=final, view=None)
         except discord.HTTPException:
             await ctx.send(embed=final)
 
+    # ------------------------------------------------------------ !items
+
+    @commands.group(name="items", aliases=["item", "sac"], invoke_without_command=True, hidden=True)
+    async def items(self, ctx: commands.Context):
+        async with SessionLocal() as session:
+            gid = await self._scope(session, ctx)
+            if gid is None:
+                return
+            owned = await items_of(session, gid, ctx.author.id)
+            holders = {
+                r.id: a.name
+                for r, a in (
+                    await session.execute(
+                        select(Rescue, Animal).join(Animal, Animal.id == Rescue.animal_id)
+                        .where(Rescue.id.in_({i.rescue_id for i in owned if i.rescue_id}))
+                    )
+                ).all()
+            }
+        bag = [format_item(i, RARITY_LABEL) for i in owned if not i.rescue_id]
+        worn = [f"{format_item(i, RARITY_LABEL)} → **{holders.get(i.rescue_id, '?')}**" for i in owned if i.rescue_id]
+        lines = []
+        if worn:
+            lines += ["__Équipés__"] + worn
+        lines += ["__Dans le sac__"] + (bag or ["*vide*"])
+        embed = discord.Embed(
+            title=f"🎒 Items de {ctx.author.display_name} · {len(owned)}",
+            description="\n".join(lines)[:4000], color=discord.Color.dark_gold(),
+        )
+        embed.add_field(
+            name="Comment ça marche",
+            value=f"Le boss du jour (`{PREFIX}raid`) en fait tomber. {ITEMS_PER_ANIMAL} items au plus par animal. "
+                  "*Leurs effets arrivent bientôt…*",
+            inline=False,
+        )
+        embed.set_footer(text=f"{PREFIX}items equiper <#n> <animal> · {PREFIX}items retirer <#n>")
+        await ctx.send(embed=embed)
+
+    @items.command(name="equiper", aliases=["équiper", "equip"])
+    async def items_equip(self, ctx: commands.Context, item: str, *, animal: str):
+        item_id = _item_id(item)
+        async with SessionLocal() as session:
+            gid = await self._scope(session, ctx)
+            if gid is None:
+                return
+            if item_id is None:
+                await ctx.send(f"Donne le numéro de l'item, par exemple `{PREFIX}items equiper #3 {animal}`.")
+                return
+            found = await session.get(Item, item_id)
+            if found is None or found.guild_id != gid or found.user_id != ctx.author.id:
+                await ctx.send(f"Tu n'as pas d'item `#{item_id}`.")
+                return
+            copies = [
+                (r, a)
+                for r, a in (
+                    await session.execute(
+                        select(Rescue, Animal).join(Animal, Animal.id == Rescue.animal_id)
+                        .where(Rescue.guild_id == gid, Rescue.user_id == ctx.author.id)
+                    )
+                ).all()
+                if _fold(a.name) == _fold(animal)
+            ]
+            if not copies:
+                await ctx.send(f"Tu n'as pas de **{animal}** dans ta réserve.")
+                return
+            # The copy in the team first, then the strongest.
+            rescue, target = max(copies, key=lambda ra: (ra[0].team > 0, power(*ra)))
+            label = format_item(found, RARITY_LABEL)
+            if not await equip(session, gid, ctx.author.id, item_id, rescue.id):
+                await ctx.send(
+                    f"**{target.name}** {format_appeal(rescue.appeal)} porte déjà {ITEMS_PER_ANIMAL} items : "
+                    f"retires-en un avec `{PREFIX}items retirer <#n>`."
+                )
+                return
+            await session.commit()
+        await ctx.send(f"{label} équipé sur **{target.name}** {format_appeal(rescue.appeal)}.")
+
+    @items.command(name="retirer", aliases=["remove", "desequiper"])
+    async def items_remove(self, ctx: commands.Context, item: str):
+        item_id = _item_id(item)
+        async with SessionLocal() as session:
+            gid = await self._scope(session, ctx)
+            if gid is None:
+                return
+            if item_id is None or not await unequip(session, gid, ctx.author.id, item_id):
+                await ctx.send(f"Aucun item `{item}` équipé à toi.")
+                return
+            await session.commit()
+        await ctx.send(f"Item `#{item_id}` remis dans le sac.")
+
+
+def _item_id(text: str) -> int | None:
+    text = text.lstrip("#")
+    return int(text) if text.isdigit() else None
+
 
 async def setup(bot: commands.Bot):
-    await bot.add_cog(Arena(bot))
+    await bot.add_cog(Raids(bot))

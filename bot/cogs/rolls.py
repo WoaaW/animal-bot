@@ -157,7 +157,7 @@ def special_odds(luck_level: int) -> dict[str, float]:
     return {tier: w / total * 100 for tier, w in weights.items()}
 
 
-# The arena's opponents (bot/combat.py), which belong to no milestone.
+# The raid bosses (bot/raids.py), which belong to no milestone.
 ARENA_BADGE = "⚔️"
 
 
@@ -337,7 +337,7 @@ def add_stats_field(embed: discord.Embed, animal: Animal, rescues: list[Rescue])
     if trait:
         lines.append(f"Trait : {trait.emoji} **{trait.label}** (à deux dans l'équipe : {trait.description})")
     if animal.boss:
-        lines.append(f"{ARENA_BADGE} Adversaire de l'arène : ne se roll pas, se gagne au combat.")
+        lines.append(f"{ARENA_BADGE} Boss de raid : ne se roll pas.")
     lines += [legend, f"Possibles : {ranges}"]
     ranked = sorted((r for r in rescues if r.hp), key=lambda r: power(r, animal), reverse=True)
     for rescue in ranked[:MAX_STAT_COPIES]:
@@ -1131,7 +1131,7 @@ class Rolls(commands.Cog):
                 count = prefs["default_rolls"]
             # Rescued animals stay rollable, and rescuable again.
             animals = list((await session.execute(select(Animal).where(worlds.animals_of(world)))).scalars().all())
-            # The arena's opponents (bot/combat.py) are never rolled.
+            # The raid bosses (bot/raids.py) are never rolled.
             rollable_animals = [a for a in animals if not a.boss]
             pool = [a for a in rollable_animals if special.includes(a)] if special else rollable_animals
             # The rolls don't change them; read before so the bonus is known.

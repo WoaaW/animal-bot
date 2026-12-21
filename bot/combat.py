@@ -1,22 +1,20 @@
-"""Fights (worlds past the first): a player's team against an opponent of
-the arena, at one of its six aura levels.
+"""Fights (worlds past the first): a player's team against the server's
+raid boss of the day (bot/raids.py).
 
 The team is chosen from the player's reserve (not the totems), as many
 animals as they have totem places, each in the front or the back row. The
-opponent hits the front row first, the back row only once the front has
-fallen; the back row hits harder while the front still stands. Every species
-has a trait (`Animal.trait`): two animals of different species sharing one
+boss hits the front row first, the back row only once the front has fallen;
+the back row hits harder while the front still stands. Every species has a
+trait (`Animal.trait`): two animals of different species sharing one
 activate its bonus for the whole team, three or more double it.
 
-`simulate` plays the whole fight at once and returns its rounds, for the
-cog's animation (cogs/arena.py). Opponents (`Animal.boss`) can't be rolled;
-beating the sixth aura level wins a copy.
+`simulate` plays a whole attack at once and returns its rounds, for the
+cog's animation (cogs/raids.py).
 """
 
 import random
 from dataclasses import dataclass, field
 
-from .config import ARENA_COOLDOWN_HOURS
 from .stats import STATS, profile_of, stat_bounds
 
 # ---------------------------------------------------------------- traits
@@ -70,32 +68,24 @@ BACK_DAMAGE = 1.25        # the back row's damage while the front still stands
 MAX_DODGE = 600           # tenths of a percent
 SWEEP_EVERY = 3           # every third round the opponent hits the whole team…
 SWEEP_DAMAGE = 0.5        # …at this share of a normal hit
-MAX_ROUNDS = 30           # a fight still going on then is lost
-COOLDOWN_HOURS = ARENA_COOLDOWN_HOURS  # per opponent, won or lost (24 unless set, see config)
-LEVELS = 6                # aura levels of an opponent; beating the last wins a copy
-
-# The opponent's boost, on top of its aura: a multiplier of its hit points
-# (its attack and defense take the square root of it), at aura level 1 and
-# at level 6, geometric in between. Set by simulation so that a team of the
-# opponent's rarity, of the size a player has by then (1 animal for commons,
-# 2, 3, 4, then 5 from legendary), well composed (trait pairs, sturdy animals
-# in front), wins level 1 about 85 % of the time with ★★ copies and level 6
-# about 35 % of the time with ★★★★★ ones; the dinosaurs' level 6 takes
-# 🌟×6 copies for that (★★★★★ ones: about 13 %, one 🌟×6 dinosaur alone: 0).
-BOSS_MULT = {
-    "common": (1.36, 1.12),
-    "uncommon": (2.31, 1.85),
-    "rare": (3.37, 2.29),
-    "epic": (3.83, 2.9),
-    "legendary": (5.88, 3.83),
-    "mythic": (5.53, 3.65),
-    "dinosaur": (5.64, 4.95),
+RAID_ROUNDS = 10          # one attack lasts this many rounds at most
+# The raid boss: its animal at this aura level (the middle of that aura's
+# bounds), attack ×RAID_MULT[rarity] (defense and dodge untouched); its hit
+# points are the raid's shared pool (bot/raids.py). Set by simulation so that
+# a well-built team of the boss's rarity, ★★★, of the size a player has by
+# then (1 animal for commons, 2, 3, 4, then 5 from legendary) lasts about
+# 7.5 of the RAID_ROUNDS on average. (Uncommon is above rare: the team
+# doubles from commons to uncommons.)
+RAID_LEVEL = 3
+RAID_MULT = {
+    "common": 2.73,
+    "uncommon": 6.98,
+    "rare": 5.03,
+    "epic": 8.79,
+    "legendary": 8.35,
+    "mythic": 8.07,
+    "dinosaur": 12.35,
 }
-
-
-def boss_mult(rarity: str, level: int) -> float:
-    low, high = BOSS_MULT[rarity]
-    return low * (high / low) ** ((level - 1) / (LEVELS - 1))
 
 
 # ---------------------------------------------------------------- fighters
@@ -129,15 +119,12 @@ def team_fighter(rescue, animal, row: int) -> Fighter:
     )
 
 
-def boss_fighter(animal, level: int) -> Fighter:
-    """The opponent at an aura level: the middle of that aura's stats for its
-    profile, boosted by boss_mult (dodge isn't, it would make it untouchable)."""
-    mid = {s.key: sum(stat_bounds(animal, level, s)) / 2 for s in STATS}
-    mult = boss_mult(animal.rarity, level)
+def raid_boss_fighter(animal, hp: int, max_hp: int) -> Fighter:
+    """The raid boss with `hp` of its shared pool of `max_hp` left."""
+    mid = {s.key: sum(stat_bounds(animal, RAID_LEVEL, s)) / 2 for s in STATS}
     return Fighter(
-        animal.name, profile_of(animal).emoji,
-        round(mid["hp"] * mult), round(mid["attack"] * mult ** 0.5), round(mid["defense"] * mult ** 0.5),
-        round(mid["dodge"]),
+        animal.name, profile_of(animal).emoji, max_hp,
+        round(mid["attack"] * RAID_MULT[animal.rarity]), round(mid["defense"]), round(mid["dodge"]), hp=hp,
     )
 
 
@@ -154,15 +141,18 @@ class Round:
 
 @dataclass
 class FightResult:
-    won: bool
+    won: bool  # the boss fell
+    damage: int  # dealt to the boss
     team: list[Fighter]
     boss: Fighter
     traits: dict[str, int]
     rounds: list[Round] = field(default_factory=list)
 
 
-def simulate(team: list[Fighter], boss: Fighter, rng: random.Random | None = None) -> FightResult:
-    """Play a fight to the end. `team`'s fighters are changed in place (trait
+def simulate(team: list[Fighter], boss: Fighter, rng: random.Random | None = None,
+             max_rounds: int = RAID_ROUNDS) -> FightResult:
+    """Play an attack to the end: the boss falls, the team falls or
+    `max_rounds` pass. `team`'s fighters are changed in place (trait
     bonuses, hit points); their traits must be one per distinct species."""
     rng = rng or random.Random()
     # One trait per species: two copies of the same animal don't pair.
@@ -176,7 +166,8 @@ def simulate(team: list[Fighter], boss: Fighter, rng: random.Random | None = Non
     lifesteal = LIFESTEAL_STEP * (lvl("vampirique") or 0)
     crit = CRIT_STEP * (lvl("precis") or 0)
     counter = COUNTER_STEP * (lvl("rancunier") or 0)
-    result = FightResult(False, team, boss, levels)
+    start_hp = boss.hp
+    result = FightResult(False, 0, team, boss, levels)
 
     def front_stands() -> bool:
         return any(f.alive and f.row == FRONT for f in team)
@@ -237,7 +228,7 @@ def simulate(team: list[Fighter], boss: Fighter, rng: random.Random | None = Non
         lines = ["⚡ Attaque éclair de l'équipe !"]
         team_turn(lines)
         snapshot(0, lines)
-    for number in range(1, MAX_ROUNDS + 1):
+    for number in range(1, max_rounds + 1):
         if not boss.alive or not any(f.alive for f in team):
             break
         lines: list[str] = []
@@ -250,4 +241,5 @@ def simulate(team: list[Fighter], boss: Fighter, rng: random.Random | None = Non
                 team_turn(lines)
         snapshot(number, lines)
     result.won = not boss.alive
+    result.damage = start_hp - boss.hp
     return result
