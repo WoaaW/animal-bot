@@ -55,7 +55,8 @@ class Rescue(Base):
     hp: Mapped[int] = mapped_column(default=0, server_default="0")
     attack: Mapped[int] = mapped_column(default=0, server_default="0")
     defense: Mapped[int] = mapped_column(default=0, server_default="0")
-    speed: Mapped[int] = mapped_column(default=0, server_default="0")
+    # Tenths of a percent. (An old unused "speed" column may linger in existing DBs.)
+    dodge: Mapped[int] = mapped_column(default=0, server_default="0")
 
     animal: Mapped[Animal] = relationship()
 

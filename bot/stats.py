@@ -3,16 +3,19 @@ gets stats, for the fights to come. Aura has two uses there: the totem
 income, as everywhere, and the stats.
 
 Each stat is drawn when the copy is created (rescue, fossils, /admin animal),
-uniformly between two bounds set by the copy's rarity and aura: the rarity
-gives a base, the aura a band of it, and the bands of two neighbouring auras
-overlap, so a lucky ★★ can beat an unlucky ★★★, and two copies of the same
-animal with the same aura still differ. Stored on the Rescue, so a trade
-carries them over; 0 means none (world 1, or not drawn yet: init_db draws
-the missing ones).
+uniformly between two bounds: the rarity gives a base, the animal's profile
+(predator, armored…) shifts it stat by stat, and the aura picks a band of it.
+The bands of two auras don't overlap, so a copy is better than any copy of
+the same rarity with less aura, stat by stat for the same animal and in
+`power` (the profiles average out) for any two animals; within its band, two
+copies still differ. Stored on the Rescue, so a trade carries them over; 0
+means none (world 1, or not drawn yet: init_db draws the missing ones).
 """
 
+import math
 import random
 from dataclasses import dataclass
+from fractions import Fraction
 
 # The first world whose copies have stats.
 STATS_WORLD = 2
@@ -23,67 +26,167 @@ class Stat:
     key: str  # Rescue column
     label: str
     emoji: str
-    # Multiplies the base: hit points run on a bigger scale than the rest.
-    scale: int
+    # Multiplies the base: hit points run on a bigger scale, dodge is stored
+    # in tenths of a percent (the chance to dodge a hit).
+    scale: float
+    percent: bool = False
 
 
 STATS = (
     Stat("hp", "PV", "❤️", 10),
     Stat("attack", "Attaque", "⚔️", 1),
     Stat("defense", "Défense", "🛡️", 1),
-    Stat("speed", "Vitesse", "💨", 1),
+    Stat("dodge", "Esquive", "🌀", 1.5, percent=True),
 )
 
 # Base of every stat by rarity, about ×1.3 a tier (the dinosaurs a bigger jump).
 STAT_BASE = {
-    "common": 10,
-    "uncommon": 13,
-    "rare": 17,
-    "epic": 22,
-    "legendary": 28,
-    "mythic": 36,
-    "dinosaur": 50,
+    "common": 20,
+    "uncommon": 26,
+    "rare": 34,
+    "epic": 44,
+    "legendary": 56,
+    "mythic": 72,
+    "dinosaur": 100,
 }
 
-# The aura's band, as fractions of the base: ★ 0.6-1.0, then 0.2 higher a
-# star (★★★★★ 1.4-1.8, ★★★★★★ 1.6-2.0). Each band overlaps the next by half.
-BAND_LOW = 0.6
-BAND_STEP = 0.2
-BAND_WIDTH = 0.4
+# The aura's band, as fractions of the base: ★ 0.6 to 0.8, then 0.2 higher a
+# star, up to ★★★★★★ 1.6 to 1.8. Lower bound included, upper excluded. Exact
+# fractions: with floats, one band's top and the next one's bottom could round
+# to different integers and let two auras share a value.
+BAND_LOW = Fraction(6, 10)
+BAND_STEP = Fraction(2, 10)
+
+
+def band(appeal: int) -> tuple[Fraction, Fraction]:
+    low = BAND_LOW + BAND_STEP * (max(appeal, 1) - 1)
+    return low, low + BAND_STEP
+
+
+@dataclass(frozen=True)
+class Profile:
+    key: str
+    label: str
+    emoji: str
+    # Multiplier of each stat (by key). They average to 1, so no profile is
+    # stronger than another overall (see power).
+    weights: dict[str, float]
+    # Taxa of the animals that have it (any of them in Animal.taxa).
+    taxa: tuple[str, ...] = ()
+
+
+PROFILES = (
+    Profile(
+        "predator", "Prédateur", "🦷", {"hp": 1.0, "attack": 1.4, "defense": 0.8, "dodge": 0.8},
+        (
+            "Carnivora", "Creodonta", "Hyaenodonta", "Oxyaenidae", "Hyaenodontidae", "Nimravidae", "Barbourofelidae",
+            "Thylacoleonidae", "Mesonychia", "Basilosauridae", "Chondrichthyes", "Arthrodira", "Mosasauria",
+            "Pliosauridae", "Pliosauroidea", "Crocodylomorpha", "Squamata", "Erythrosuchidae", "Rauisuchidae",
+            "Poposauroidea", "Gorgonopsia", "Therocephalia", "Sphenacodontidae", "Phorusrhacidae", "Eurypterida",
+            "Dinocaridida",
+        ),
+    ),
+    Profile(
+        "armored", "Cuirassé", "🐢", {"hp": 1.1, "attack": 0.6, "defense": 1.6, "dodge": 0.7},
+        (
+            "Testudinata", "Pantestudines", "Placodontia", "Aetosauria", "Pareiasauria", "Cingulata", "Placodermi",
+            "Heterostraci", "Osteostraci", "Galeaspida", "Trilobita", "Cephalopoda", "Echinodermata",
+        ),
+    ),
+    Profile(
+        "agile", "Agile", "🪶", {"hp": 0.8, "attack": 0.9, "defense": 0.7, "dodge": 1.6},
+        ("Pterosauria", "Aves", "Ichthyopterygia", "Primates", "Glires", "Equidae", "Lepidosauria", "Insecta"),
+    ),
+    Profile(
+        "colossus", "Colosse", "🦣", {"hp": 1.6, "attack": 0.9, "defense": 1.0, "dodge": 0.5},
+        (
+            "Proboscidea", "Perissodactyla", "Artiodactyla", "Cetacea", "Sirenia", "Desmostylia", "Embrithopoda",
+            "Pilosa", "Notoungulata", "Litopterna", "Astrapotheria", "Pyrotheria", "Dinocephalia", "Dicynodontia",
+        ),
+    ),
+)
+BALANCED = Profile("balanced", "Équilibré", "⚖️", {"hp": 1.0, "attack": 1.0, "defense": 1.0, "dodge": 1.0})
+# The dinosaur tier, by scientific name: their lineage would make them all
+# alike, and there are only nine (bot/dinosaurs.py).
+DINO_PROFILES = {
+    "Apatosaurus": "colossus",
+    "Iguanodon": "colossus",
+    "Parasaurolophus": "colossus",
+    "Pachycephalosaurus": "armored",
+    "Compsognathus": "agile",
+    "Ceratosaurus": "predator",
+    "Carnotaurus": "predator",
+    "Albertosaurus": "predator",
+    "Deinonychus": "predator",
+}
+PROFILE = {p.key: p for p in (*PROFILES, BALANCED)}
+
+for _profile in PROFILE.values():
+    assert set(_profile.weights) == {s.key for s in STATS}, f"{_profile.key}: one weight per stat"
+    assert math.isclose(sum(_profile.weights.values()), len(STATS)), f"{_profile.key}: weights must average 1"
+# Every band must hold at least one value of every stat, or two auras could share one.
+assert all(
+    STAT_BASE[r] * s.scale * p.weights[s.key] * BAND_STEP >= 1
+    for r in STAT_BASE for s in STATS for p in PROFILE.values()
+), "a stat's base is too small for its aura bands"
+
+
+def profile_of(animal) -> Profile:
+    """The first profile whose taxa the animal has (in PROFILES' order, so a
+    predator among armored fish stays a predator), else balanced."""
+    if animal.scientific_name in DINO_PROFILES:
+        return PROFILE[DINO_PROFILES[animal.scientific_name]]
+    taxa = animal.taxa or ""
+    return next((p for p in PROFILES if any(f"|{t}|" in taxa for t in p.taxa)), BALANCED)
 
 
 def has_stats(world: int) -> bool:
     return world >= STATS_WORLD
 
 
-def stat_bounds(rarity: str, appeal: int, stat: Stat) -> tuple[int, int]:
-    """The lowest and highest value `stat` can take for this rarity and aura."""
-    low = BAND_LOW + BAND_STEP * (max(appeal, 1) - 1)
-    base = STAT_BASE[rarity] * stat.scale
-    return round(base * low), round(base * (low + BAND_WIDTH))
+def _base(animal, stat: Stat) -> Fraction:
+    weight = profile_of(animal).weights[stat.key]
+    return STAT_BASE[animal.rarity] * Fraction(str(stat.scale)) * Fraction(str(weight))
 
 
-def roll_stats(rarity: str, appeal: int) -> dict[str, int]:
+def stat_bounds(animal, appeal: int, stat: Stat) -> tuple[int, int]:
+    """The lowest and highest value `stat` can take for this animal and aura.
+    Rounded up at both ends of the band (the top one then minus 1), so a
+    value's fraction of the base is always inside its aura's band."""
+    low, high = band(appeal)
+    base = _base(animal, stat)
+    return math.ceil(base * low), max(math.ceil(base * low), math.ceil(base * high) - 1)
+
+
+def roll_stats(animal, appeal: int) -> dict[str, int]:
     """One value per stat, each drawn uniformly within its bounds."""
-    return {s.key: random.randint(*stat_bounds(rarity, appeal, s)) for s in STATS}
+    return {s.key: random.randint(*stat_bounds(animal, appeal, s)) for s in STATS}
 
 
 def give_stats(rescue, animal) -> None:
     """Draw a new copy's stats, if its animal's world has them. `rescue`'s
     appeal must be set."""
     if has_stats(animal.world):
-        for key, value in roll_stats(animal.rarity, rescue.appeal).items():
+        for key, value in roll_stats(animal, rescue.appeal).items():
             setattr(rescue, key, value)
 
 
-def power(rescue) -> int:
-    """One number to rank copies by: every stat at the same weight, hit
-    points brought back to the others' scale."""
-    return sum(getattr(rescue, s.key) * 10 // s.scale for s in STATS) // 10
+def power(rescue, animal) -> int:
+    """Overall strength: each stat's fraction of its base, averaged, ×100.
+    It falls in the aura's band (★ 60-79, ★★ 80-99… ★★★★★★ 160-179) whatever
+    the animal, so it ranks copies of a rarity by aura first."""
+    fractions = [getattr(rescue, s.key) / _base(animal, s) for s in STATS]
+    return math.floor(100 * sum(fractions) / len(fractions))  # exact: Fractions
+
+
+def format_value(stat: Stat, value: int) -> str:
+    if stat.percent:
+        return f"{value / 10:.1f} %".replace(".", ",")
+    return str(value)
 
 
 def format_stats(rescue) -> str:
-    """"❤️ 120 · ⚔️ 14 · 🛡️ 11 · 💨 13", empty for a copy without stats."""
+    """"❤️ 240 · ⚔️ 28 · 🛡️ 16 · 🌀 2,4 %", empty for a copy without stats."""
     if not rescue.hp:
         return ""
-    return " · ".join(f"{s.emoji} {getattr(rescue, s.key)}" for s in STATS)
+    return " · ".join(f"{s.emoji} {format_value(s, getattr(rescue, s.key))}" for s in STATS)

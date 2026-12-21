@@ -1,4 +1,4 @@
-from sqlalchemy import UniqueConstraint, func, inspect, select, update
+from sqlalchemy import UniqueConstraint, func, inspect, or_, select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from .config import DATABASE_URL
@@ -62,15 +62,16 @@ def _roll_missing_appeal(conn) -> None:
 
 def _roll_missing_stats(conn) -> None:
     # Copies of worlds with combat stats (bot/stats.py) made before them, or
-    # before their appeal was rolled, have none (hp 0): draw them now. After
+    # before their appeal was rolled, have none (hp 0); dodge 0 means stats
+    # from before dodge replaced speed. Draw them all now. After
     # _roll_missing_appeal, since they depend on the appeal.
     rows = conn.execute(
-        select(Rescue.id, Animal.rarity, Rescue.appeal)
+        select(Rescue.id, Rescue.appeal, Animal.rarity, Animal.scientific_name, Animal.taxa, Animal.world)
         .join(Animal, Animal.id == Rescue.animal_id)
-        .where(Rescue.hp == 0, Animal.world >= STATS_WORLD)
+        .where(or_(Rescue.hp == 0, Rescue.dodge == 0), Animal.world >= STATS_WORLD)
     ).all()
-    for rescue_id, rarity, appeal in rows:
-        conn.execute(update(Rescue).where(Rescue.id == rescue_id).values(**roll_stats(rarity, appeal)))
+    for row in rows:
+        conn.execute(update(Rescue).where(Rescue.id == row.id).values(**roll_stats(row, row.appeal)))
 
 
 def _refund_multi_roll(conn) -> None:

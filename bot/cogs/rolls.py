@@ -42,7 +42,7 @@ from ..economy import (
 )
 from ..models import Animal, CollectionWish, Rescue, Roll, Wish
 from ..settings import get_settings, settings_of
-from ..stats import STATS, format_stats, give_stats, has_stats, power, stat_bounds
+from ..stats import STATS, format_stats, format_value, give_stats, has_stats, power, profile_of, stat_bounds
 
 # Base weight of each tier, in % of the full table. A roll picks the tier
 # first, then an animal uniformly within it, so the odds don't depend on how
@@ -314,19 +314,21 @@ MAX_STAT_COPIES = 10
 
 
 def add_stats_field(embed: discord.Embed, animal: Animal, rescues: list[Rescue]) -> None:
-    """Combat stats (bot/stats.py), in the worlds that have them: the range
-    each stat can take for this animal (worst aura to best), then the
-    player's copies, strongest first."""
+    """Combat stats (bot/stats.py), in the worlds that have them: the
+    animal's profile and the range each stat can take (worst aura to best),
+    then the player's copies, strongest first, with their power."""
+    profile = profile_of(animal)
     lowest, highest = min(APPEAL), max(APPEAL)
     ranges = " · ".join(
-        f"{s.emoji} {stat_bounds(animal.rarity, lowest, s)[0]}-{stat_bounds(animal.rarity, highest, s)[1]}"
+        f"{s.emoji} {format_value(s, stat_bounds(animal, lowest, s)[0])}-"
+        f"{format_value(s, stat_bounds(animal, highest, s)[1])}"
         for s in STATS
     )
     legend = " · ".join(f"{s.emoji} {s.label}" for s in STATS)
-    lines = [f"{legend}\nPossibles : {ranges}"]
-    ranked = sorted((r for r in rescues if r.hp), key=power, reverse=True)
+    lines = [f"Profil : {profile.emoji} **{profile.label}**", legend, f"Possibles : {ranges}"]
+    ranked = sorted((r for r in rescues if r.hp), key=lambda r: power(r, animal), reverse=True)
     for rescue in ranked[:MAX_STAT_COPIES]:
-        lines.append(f"{format_appeal(rescue.appeal)} · {format_stats(rescue)}")
+        lines.append(f"{format_appeal(rescue.appeal)} · 💪 {power(rescue, animal)} · {format_stats(rescue)}")
     if len(ranked) > MAX_STAT_COPIES:
         lines.append(f"… et {len(ranked) - MAX_STAT_COPIES} autres")
     embed.add_field(name="Stats de combat", value="\n".join(lines), inline=False)
