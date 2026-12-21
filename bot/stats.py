@@ -26,18 +26,29 @@ class Stat:
     key: str  # Rescue column
     label: str
     emoji: str
-    # Multiplies the base: hit points run on a bigger scale, dodge is stored
-    # in tenths of a percent (the chance to dodge a hit).
+    # Multiplies the base: hit points run on a bigger scale, dodge and crit
+    # are stored in tenths of a percent (the chance to dodge a hit, to land
+    # a critical one), speed in hundredths of an attack per round.
     scale: float
-    percent: bool = False
+    # Shown divided by this, with this many decimals and this suffix.
+    divisor: int = 1
+    decimals: int = 0
+    suffix: str = ""
+    # The same base whatever the rarity (speed: a rare animal already hits
+    # harder; faster on top of it would double its edge).
+    flat: bool = False
 
 
 STATS = (
     Stat("hp", "PV", "❤️", 10),
     Stat("attack", "Attaque", "⚔️", 1),
     Stat("defense", "Défense", "🛡️", 1),
-    Stat("dodge", "Esquive", "🌀", 1.5, percent=True),
+    Stat("dodge", "Esquive", "🌀", 1.5, divisor=10, decimals=1, suffix=" %"),
+    Stat("crit", "Critique", "🎯", 1.5, divisor=10, decimals=1, suffix=" %"),
+    # 1.00: one attack a round; 0.25, one every four rounds; 2.00, two a round.
+    Stat("attack_speed", "Vitesse", "⚡", 100, divisor=100, decimals=2, flat=True),
 )
+STAT = {s.key: s for s in STATS}
 
 # Base of every stat by rarity, about ×1.3 a tier (the dinosaurs a bigger jump).
 STAT_BASE = {
@@ -77,7 +88,8 @@ class Profile:
 
 PROFILES = (
     Profile(
-        "predator", "Prédateur", "🦷", {"hp": 1.0, "attack": 1.4, "defense": 0.8, "dodge": 0.8},
+        "predator", "Prédateur", "🦷",
+        {"hp": 0.9, "attack": 1.3, "defense": 0.8, "dodge": 0.8, "crit": 1.3, "attack_speed": 0.9},
         (
             "Carnivora", "Creodonta", "Hyaenodonta", "Oxyaenidae", "Hyaenodontidae", "Nimravidae", "Barbourofelidae",
             "Thylacoleonidae", "Mesonychia", "Basilosauridae", "Chondrichthyes", "Arthrodira", "Mosasauria",
@@ -87,25 +99,28 @@ PROFILES = (
         ),
     ),
     Profile(
-        "armored", "Cuirassé", "🐢", {"hp": 1.1, "attack": 0.6, "defense": 1.6, "dodge": 0.7},
+        "armored", "Cuirassé", "🐢",
+        {"hp": 1.3, "attack": 0.7, "defense": 1.8, "dodge": 0.6, "crit": 0.8, "attack_speed": 0.8},
         (
             "Testudinata", "Pantestudines", "Placodontia", "Aetosauria", "Pareiasauria", "Cingulata", "Placodermi",
             "Heterostraci", "Osteostraci", "Galeaspida", "Trilobita", "Cephalopoda", "Echinodermata",
         ),
     ),
     Profile(
-        "agile", "Agile", "🪶", {"hp": 0.8, "attack": 0.9, "defense": 0.7, "dodge": 1.6},
+        "agile", "Agile", "🪶",
+        {"hp": 0.8, "attack": 0.8, "defense": 0.7, "dodge": 1.4, "crit": 0.9, "attack_speed": 1.4},
         ("Pterosauria", "Aves", "Ichthyopterygia", "Primates", "Glires", "Equidae", "Lepidosauria", "Insecta"),
     ),
     Profile(
-        "colossus", "Colosse", "🦣", {"hp": 1.6, "attack": 0.9, "defense": 1.0, "dodge": 0.5},
+        "colossus", "Colosse", "🦣",
+        {"hp": 1.8, "attack": 1.1, "defense": 1.2, "dodge": 0.5, "crit": 0.8, "attack_speed": 0.6},
         (
             "Proboscidea", "Perissodactyla", "Artiodactyla", "Cetacea", "Sirenia", "Desmostylia", "Embrithopoda",
             "Pilosa", "Notoungulata", "Litopterna", "Astrapotheria", "Pyrotheria", "Dinocephalia", "Dicynodontia",
         ),
     ),
 )
-BALANCED = Profile("balanced", "Équilibré", "⚖️", {"hp": 1.0, "attack": 1.0, "defense": 1.0, "dodge": 1.0})
+BALANCED = Profile("balanced", "Équilibré", "⚖️", {s.key: 1.0 for s in STATS})
 # The dinosaur tier, by scientific name: their lineage would make them all
 # alike, and there are only nine (bot/dinosaurs.py).
 DINO_PROFILES = {
@@ -130,7 +145,7 @@ for _profile in PROFILE.values():
     assert math.isclose(sum(_profile.weights.values()), len(STATS)), f"{_profile.key}: weights must average 1"
 # Every band must hold at least one value of every stat, or two auras could share one.
 assert all(
-    STAT_BASE[r] * s.scale * p.weights[s.key] * BAND_STEP >= 1
+    (1 if s.flat else STAT_BASE[r]) * s.scale * p.weights[s.key] * BAND_STEP >= 1
     for r in STAT_BASE for s in STATS for p in PROFILE.values()
 ), "a stat's base is too small for its aura bands"
 
@@ -150,7 +165,8 @@ def has_stats(world: int) -> bool:
 
 def _base(animal, stat: Stat) -> Fraction:
     weight = profile_of(animal).weights[stat.key]
-    return STAT_BASE[animal.rarity] * Fraction(str(stat.scale)) * Fraction(str(weight))
+    base = 1 if stat.flat else STAT_BASE[animal.rarity]
+    return base * Fraction(str(stat.scale)) * Fraction(str(weight))
 
 
 def stat_bounds(animal, appeal: int, stat: Stat) -> tuple[int, int]:
@@ -162,9 +178,10 @@ def stat_bounds(animal, appeal: int, stat: Stat) -> tuple[int, int]:
     return math.ceil(base * low), max(math.ceil(base * low), math.ceil(base * high) - 1)
 
 
-def roll_stats(animal, appeal: int) -> dict[str, int]:
-    """One value per stat, each drawn uniformly within its bounds."""
-    return {s.key: random.randint(*stat_bounds(animal, appeal, s)) for s in STATS}
+def roll_stats(animal, appeal: int, keys: tuple[str, ...] | None = None) -> dict[str, int]:
+    """One value per stat (or per stat of `keys`), each drawn uniformly
+    within its bounds."""
+    return {s.key: random.randint(*stat_bounds(animal, appeal, s)) for s in STATS if keys is None or s.key in keys}
 
 
 def give_stats(rescue, animal) -> None:
@@ -184,13 +201,13 @@ def power(rescue, animal) -> int:
 
 
 def format_value(stat: Stat, value: int) -> str:
-    if stat.percent:
-        return f"{value / 10:.1f} %".replace(".", ",")
-    return str(value)
+    if stat.divisor == 1:
+        return str(value)
+    return f"{value / stat.divisor:.{stat.decimals}f}".replace(".", ",") + stat.suffix
 
 
 def format_stats(rescue) -> str:
-    """"❤️ 240 · ⚔️ 28 · 🛡️ 16 · 🌀 2,4 %", empty for a copy without stats."""
+    """"❤️ 240 · ⚔️ 28 · 🛡️ 16 · 🌀 2,4 % · 🎯 3,1 % · ⚡ 0,92", empty for a copy without stats."""
     if not rescue.hp:
         return ""
     return " · ".join(f"{s.emoji} {format_value(s, getattr(rescue, s.key))}" for s in STATS)

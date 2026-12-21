@@ -62,6 +62,8 @@ class Rescue(Base):
     defense: Mapped[int] = mapped_column(default=0, server_default="0")
     # Tenths of a percent. (An old unused "speed" column may linger in existing DBs.)
     dodge: Mapped[int] = mapped_column(default=0, server_default="0")
+    crit: Mapped[int] = mapped_column(default=0, server_default="0")  # tenths of a percent
+    attack_speed: Mapped[int] = mapped_column(default=0, server_default="0")  # hundredths of an attack a round
     # Fight team (bot/combat.py): 0 not in it, 1 front row, 2 back row.
     team: Mapped[int] = mapped_column(default=0, server_default="0")
 
@@ -294,6 +296,8 @@ class Item(Base):
     guild_id: Mapped[int] = mapped_column(BigInteger, index=True)  # scope
     user_id: Mapped[int] = mapped_column(BigInteger)
     kind: Mapped[str] = mapped_column(String(20))  # a key of items.ITEMS
-    rarity: Mapped[str] = mapped_column(String(20))  # the raid boss's
+    rarity: Mapped[str] = mapped_column(String(20))  # the kind's (items.ITEMS)
+    # The Os gravé's trait (a key of combat.TRAITS), drawn when it drops.
+    trait: Mapped[str | None] = mapped_column(String(20), nullable=True)
     rescue_id: Mapped[int | None] = mapped_column(ForeignKey("rescues.id"), nullable=True, index=True)
     obtained_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

@@ -72,6 +72,16 @@ def _roll_missing_stats(conn) -> None:
     ).all()
     for row in rows:
         conn.execute(update(Rescue).where(Rescue.id == row.id).values(**roll_stats(row, row.appeal)))
+    # Crit and speed came later: draw just those, the others stay.
+    rows = conn.execute(
+        select(Rescue.id, Rescue.appeal, Animal.rarity, Animal.scientific_name, Animal.taxa, Animal.world)
+        .join(Animal, Animal.id == Rescue.animal_id)
+        .where(Rescue.attack_speed == 0, Animal.world >= STATS_WORLD)
+    ).all()
+    for row in rows:
+        conn.execute(
+            update(Rescue).where(Rescue.id == row.id).values(**roll_stats(row, row.appeal, ("crit", "attack_speed")))
+        )
 
 
 def _refund_multi_roll(conn) -> None:

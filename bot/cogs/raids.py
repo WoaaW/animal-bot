@@ -12,11 +12,14 @@ from discord.ext import commands
 from sqlalchemy import select, update
 
 from .. import raids, worlds
-from ..combat import BACK, FRONT, MAX_BACK, RAID_ROUNDS, ROW_LABEL, TRAIT, FightResult, Fighter, trait_levels
+from ..combat import (
+    BACK, FRONT, MAX_BACK, RAID_ROUNDS, ROW_LABEL, TRAIT, FightResult, Fighter, team_slots, team_traits,
+    working_items,
+)
 from ..config import PREFIX
 from ..db import SessionLocal
 from ..economy import get_status
-from ..items import ITEMS_PER_ANIMAL, equip, equipped_on, format_item, items_of, unequip
+from ..items import ITEM, ITEMS_PER_ANIMAL, equip, equipped_on, format_item, items_of, unequip
 from ..models import Animal, Item, Rescue
 from ..stats import format_stats, has_stats, power, profile_of
 from .rolls import RARITY_COLOR, RARITY_LABEL, _fold, format_appeal, format_number
@@ -44,12 +47,36 @@ def _fighter_line(f: Fighter, hp: int) -> str:
     return f"{f.emoji} {_short(f.name)} `{_bar(hp, f.max_hp)}` {format_number(hp)}/{format_number(f.max_hp)}"
 
 
-def _traits_line(levels: dict[str, int]) -> str:
+def _strength(value: float) -> str:
+    """" ×2", " ×1,5"…: how strong an active trait is (nothing at 1)."""
+    return "" if value == 1 else f" ×{value:g}".replace(".", ",")
+
+
+def _traits_line(levels: dict[str, float]) -> str:
     if not levels:
         return "Aucun trait actif"
-    return " · ".join(
-        f"{TRAIT[k].emoji} {TRAIT[k].label}" + (" ×2" if n == 2 else "") for k, n in levels.items()
-    )
+    return " · ".join(f"{TRAIT[k].emoji} {TRAIT[k].label}{_strength(n)}" for k, n in levels.items())
+
+
+def _members(team, held: dict[int, list[Item]]) -> list[tuple[str, tuple, tuple]]:
+    """team_traits' input: species, traits and item kinds of each member."""
+    result = []
+    for r, a in team:
+        items = held.get(r.id, [])
+        traits = (a.trait, *(i.trait for i in items if i.kind == "os_grave" and i.trait))
+        result.append((a.name, traits, tuple(i.kind for i in items)))
+    return result
+
+
+def _fitting(team, held: dict[int, list[Item]], size: int):
+    """The members that fit in `size` places, in order (a giant takes two)."""
+    kept, used = [], 0
+    for r, a in team:
+        need = team_slots([tuple(i.kind for i in held.get(r.id, []))])
+        if used + need <= size:
+            kept.append((r, a))
+            used += need
+    return kept
 
 
 def _fight_embed(result: FightResult, image: str | None, team_hp: list[int], boss_hp: int,
@@ -124,6 +151,10 @@ class Raids(commands.Cog):
     def _team_embed(self, member: discord.abc.User, team: list[tuple[Rescue, Animal]], size: int,
                     held: dict[int, list[Item]]) -> discord.Embed:
         lines = []
+        kinds = [tuple(i.kind for i in held.get(r.id, [])) for r, _ in team]
+        used = team_slots(kinds)
+        working = working_items(kinds)
+        idle_mythics = sum(len(k) - len(w) for k, w in zip(kinds, working))
         for row in (FRONT, BACK):
             members = [(r, a) for r, a in team if r.team == row]
             lines.append(f"__{ROW_LABEL[row]}__" + (f" (max {MAX_BACK})" if row == BACK else ""))
@@ -137,17 +168,23 @@ class Raids(commands.Cog):
                     + f"\n  {format_stats(r)}"
                     + "".join(f"\n  {format_item(i, RARITY_LABEL)}" for i in held.get(r.id, []))
                 )
-        levels = trait_levels(list({a.name: a.trait for _, a in team}.values()))
+        levels = team_traits(_members(team, held))
         traits = "\n".join(
-            f"{TRAIT[k].emoji} **{TRAIT[k].label}**{' ×2' if n == 2 else ''} : {TRAIT[k].description}"
-            + (" (doublé)" if n == 2 else "")
+            f"{TRAIT[k].emoji} **{TRAIT[k].label}**{_strength(n)} : {TRAIT[k].description}"
             for k, n in levels.items()
         ) or "*Aucun : deux animaux d'espèces différentes partageant un trait l'activent (trois le doublent).*"
         embed = discord.Embed(
-            title=f"⚔️ Équipe de {member.display_name} · {len(team)}/{size}",
+            title=f"⚔️ Équipe de {member.display_name} · {used}/{size} places",
             description="\n".join(lines), color=discord.Color.dark_red(),
         )
         embed.add_field(name="Traits actifs", value=traits, inline=False)
+        warnings = []
+        if idle_mythics:
+            warnings.append("Un seul item mythique fonctionne par équipe : le premier (avant d'abord).")
+        if used > size:
+            warnings.append("L'équipe dépasse ses places : les derniers animaux ne combattront pas.")
+        if warnings:
+            embed.add_field(name="⚠️ Attention", value="\n".join(warnings), inline=False)
         embed.add_field(
             name="Placement",
             value="Le boss frappe l'avant d'abord, l'arrière seulement quand l'avant est tombé. "
@@ -184,7 +221,9 @@ class Raids(commands.Cog):
             free = sorted((ra for ra in copies if ra[0].team == 0), key=lambda ra: power(*ra), reverse=True)
             if free:
                 rescue, found = free[0]
-                if len(team) >= size:
+                held = await equipped_on(session, [r.id for r, _ in team] + [rescue.id])
+                kinds = [tuple(i.kind for i in held.get(r.id, [])) for r, _ in (*team, (rescue, found))]
+                if team_slots(kinds) > size:
                     await ctx.send(
                         f"Ton équipe est complète ({size} place{'s' if size > 1 else ''}, autant que de places de totems). "
                         f"Retire d'abord un animal avec `{PREFIX}equipe retirer`."
@@ -298,13 +337,14 @@ class Raids(commands.Cog):
             if gid is None:
                 return
             team = await self._team(session, gid, ctx.author.id)
-            team = team[: (await get_status(session, gid, ctx.author.id)).max_reserve]
+            held = await equipped_on(session, [r.id for r, _ in team])
+            team = _fitting(team, held, (await get_status(session, gid, ctx.author.id)).max_reserve)
             if not team:
                 await ctx.send(f"Ton équipe est vide : `{PREFIX}equipe ajouter <animal>`.")
                 return
             if await raids.todays_raid(session, gid) is None:
                 return
-            outcome = await raids.attack(session, gid, ctx.author.id, team)
+            outcome = await raids.attack(session, gid, ctx.author.id, [(r, a, held.get(r.id, [])) for r, a in team])
             if outcome is None:
                 await ctx.send(f"Tu as déjà attaqué le boss aujourd'hui. Nouveau boss <t:{raids.next_reset()}:R>.")
                 return
@@ -333,10 +373,9 @@ class Raids(commands.Cog):
                 break
             except asyncio.TimeoutError:
                 pass
-            header = "**Attaque éclair**" if rnd.number == 0 else f"**Tour {rnd.number}**"
             try:
                 await message.edit(embed=_fight_embed(
-                    result, image, rnd.team_hp, rnd.boss_hp, [header] + rnd.lines, title, color
+                    result, image, rnd.team_hp, rnd.boss_hp, [rnd.header] + rnd.lines, title, color
                 ))
             except discord.HTTPException:
                 break
@@ -387,8 +426,11 @@ class Raids(commands.Cog):
                     )
                 ).all()
             }
-        bag = [format_item(i, RARITY_LABEL) for i in owned if not i.rescue_id]
-        worn = [f"{format_item(i, RARITY_LABEL)} → **{holders.get(i.rescue_id, '?')}**" for i in owned if i.rescue_id]
+        bag = [format_item(i, RARITY_LABEL, effect=True) for i in owned if not i.rescue_id]
+        worn = [
+            f"{format_item(i, RARITY_LABEL)} → **{holders.get(i.rescue_id, '?')}**\n  *{ITEM[i.kind].description}*"
+            for i in owned if i.rescue_id and i.kind in ITEM
+        ]
         lines = []
         if worn:
             lines += ["__Équipés__"] + worn
@@ -399,8 +441,8 @@ class Raids(commands.Cog):
         )
         embed.add_field(
             name="Comment ça marche",
-            value=f"Le boss du jour (`{PREFIX}raid`) en fait tomber. {ITEMS_PER_ANIMAL} items au plus par animal. "
-                  "*Leurs effets arrivent bientôt…*",
+            value=f"Le boss du jour (`{PREFIX}raid`) en fait tomber. {ITEMS_PER_ANIMAL} items au plus par animal, "
+                  "jamais deux fois le même, et un seul item mythique fonctionne par équipe.",
             inline=False,
         )
         embed.set_footer(text=f"{PREFIX}items equiper <#n> <animal> · {PREFIX}items retirer <#n>")
@@ -437,10 +479,14 @@ class Raids(commands.Cog):
             rescue, target = max(copies, key=lambda ra: (ra[0].team > 0, power(*ra)))
             label = format_item(found, RARITY_LABEL)
             if not await equip(session, gid, ctx.author.id, item_id, rescue.id):
-                await ctx.send(
-                    f"**{target.name}** {format_appeal(rescue.appeal)} porte déjà {ITEMS_PER_ANIMAL} items : "
-                    f"retires-en un avec `{PREFIX}items retirer <#n>`."
-                )
+                worn = (await equipped_on(session, [rescue.id])).get(rescue.id, [])
+                if any(i.kind == found.kind and i.id != found.id for i in worn):
+                    await ctx.send(f"**{target.name}** {format_appeal(rescue.appeal)} porte déjà cet item.")
+                else:
+                    await ctx.send(
+                        f"**{target.name}** {format_appeal(rescue.appeal)} porte déjà {ITEMS_PER_ANIMAL} items : "
+                        f"retires-en un avec `{PREFIX}items retirer <#n>`."
+                    )
                 return
             await session.commit()
         await ctx.send(f"{label} équipé sur **{target.name}** {format_appeal(rescue.appeal)}.")
