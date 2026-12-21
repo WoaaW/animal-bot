@@ -3,6 +3,7 @@ from discord.ext import commands
 
 from .. import dinosaurs, worlds
 from ..db import SessionLocal
+from ..stats import format_stats
 from ..economy import (
     CLAIM_REGEN_SECONDS,
     CURRENCY_NAME,
@@ -346,6 +347,8 @@ class ShopView(discord.ui.View):
                 f"⛏️ {interaction.user.mention} a réveillé **{animal.name}** · "
                 f"{rarity_initials(animal.rarity)} ({format_appeal(hatch.rescue.appeal)}) grâce aux fouilles !"
             )
+            if hatch.rescue.hp:
+                message += f"\n{format_stats(hatch.rescue)}"
             if hatch.wish_boosted:
                 message += "\n🔶 Boost de wishlist !"
             if hatch.rerolled:

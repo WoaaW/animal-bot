@@ -19,6 +19,7 @@ from .dinosaurs import (
 )
 from .models import Animal, PlayerState, Rescue, Wish
 from .settings import get_settings
+from .stats import give_stats
 
 # Display name of the currency — the only place to change when it gets renamed.
 # CURRENCY_WORD is the bare word, for places where an emoji doesn't belong
@@ -870,6 +871,7 @@ async def hatch_fossils(
     # A new species can complete a collection or a dinosaur bonus.
     await bank_reserve(session, guild_id, user_id)
     rescue = Rescue(guild_id=guild_id, user_id=user_id, animal=animal, appeal=roll_appeal(status.appeal_level))
+    give_stats(rescue, animal)
     session.add(rescue)
     # Like a rescue, it leaves the wishlist unless the player's settings keep it.
     unwished = False

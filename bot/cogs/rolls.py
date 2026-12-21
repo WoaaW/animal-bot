@@ -16,6 +16,7 @@ from ..species_collections import COLLECTION_TARGET, Collection, collections_of,
 from ..config import PREFIX
 from ..db import SessionLocal
 from ..economy import (
+    APPEAL,
     BASE_MAX_APPEAL,
     CURRENCY_NAME,
     MILESTONE_POINTS_BONUS,
@@ -41,6 +42,7 @@ from ..economy import (
 )
 from ..models import Animal, CollectionWish, Rescue, Roll, Wish
 from ..settings import get_settings, settings_of
+from ..stats import STATS, format_stats, give_stats, has_stats, power, stat_bounds
 
 # Base weight of each tier, in % of the full table. A roll picks the tier
 # first, then an animal uniformly within it, so the odds don't depend on how
@@ -307,6 +309,29 @@ def add_copies_field(embed: discord.Embed, animal: Animal, copies: list[tuple[in
     embed.add_field(name=f"Dans ta réserve (×{len(copies)})", value="\n".join(lines), inline=False)
 
 
+# Copies listed with their stats in /info, best first.
+MAX_STAT_COPIES = 10
+
+
+def add_stats_field(embed: discord.Embed, animal: Animal, rescues: list[Rescue]) -> None:
+    """Combat stats (bot/stats.py), in the worlds that have them: the range
+    each stat can take for this animal (worst aura to best), then the
+    player's copies, strongest first."""
+    lowest, highest = min(APPEAL), max(APPEAL)
+    ranges = " · ".join(
+        f"{s.emoji} {stat_bounds(animal.rarity, lowest, s)[0]}-{stat_bounds(animal.rarity, highest, s)[1]}"
+        for s in STATS
+    )
+    legend = " · ".join(f"{s.emoji} {s.label}" for s in STATS)
+    lines = [f"{legend}\nPossibles : {ranges}"]
+    ranked = sorted((r for r in rescues if r.hp), key=power, reverse=True)
+    for rescue in ranked[:MAX_STAT_COPIES]:
+        lines.append(f"{format_appeal(rescue.appeal)} · {format_stats(rescue)}")
+    if len(ranked) > MAX_STAT_COPIES:
+        lines.append(f"… et {len(ranked) - MAX_STAT_COPIES} autres")
+    embed.add_field(name="Stats de combat", value="\n".join(lines), inline=False)
+
+
 async def _collection_wishers(session, guild_id: int, animal: Animal) -> dict[int, list[str]]:
     """Players who wished for a collection `animal` counts for and don't own
     it yet, with those collections' labels (in display order). Lives here
@@ -420,14 +445,15 @@ class RescueView(discord.ui.View):
             pool = (
                 await session.execute(select(Animal).where(worlds.animals_of(await worlds.world_of(session, self.guild_id))))
             ).scalars().all()
-            session.add(
-                Rescue(
-                    guild_id=self.guild_id,
-                    user_id=interaction.user.id,
-                    animal_id=self.animal.id,
-                    appeal=self.appeal,
-                )
+            rescue = Rescue(
+                guild_id=self.guild_id,
+                user_id=interaction.user.id,
+                animal_id=self.animal.id,
+                appeal=self.appeal,
             )
+            # Combat stats, in the worlds that have them (bot/stats.py).
+            give_stats(rescue, self.animal)
+            session.add(rescue)
             # Cuirassés 1/3: a species already owned pays a share of the
             # player's hourly totem income, by its rarity (read before the
             # flush below can add the copy to the herd).
@@ -471,6 +497,8 @@ class RescueView(discord.ui.View):
             f"{interaction.user.mention} a sauvé **{self.animal.name}** · "
             f"{rarity_initials(self.animal.rarity)} ({format_appeal(self.appeal)}) !"
         )
+        if rescue.hp:
+            message += f"\n{format_stats(rescue)}"
         for collection in unlocked:
             message += f"\nCollection complétée : **{collection.label}** (+{collection.bonus} % de revenu des totems)"
         for milestone in reached:
@@ -1662,6 +1690,7 @@ class Rolls(commands.Cog):
             needle = _fold(animal)
             found = next((a for a in animals if _fold(a.name) == needle), None)
             copies: list[tuple[int, bool]] = []
+            stat_copies: list[Rescue] = []
             if ctx.guild is not None:
                 species = await rescued_species(session, gid, ctx.author.id)
                 if found is not None:
@@ -1677,6 +1706,18 @@ class Rolls(commands.Cog):
                             )
                         ).tuples()
                     )
+                    if has_stats(world):
+                        stat_copies = list(
+                            (
+                                await session.execute(
+                                    select(Rescue).where(
+                                        Rescue.guild_id == gid,
+                                        Rescue.user_id == ctx.author.id,
+                                        Rescue.animal_id == found.id,
+                                    )
+                                )
+                            ).scalars()
+                        )
 
         if found is None:
             await ctx.send(f"Aucun animal ne s'appelle « {animal} ».")
@@ -1685,6 +1726,8 @@ class Rolls(commands.Cog):
         add_collections_field(embed, found, species)
         if ctx.guild is not None:
             add_copies_field(embed, found, copies)
+        if has_stats(found.world):
+            add_stats_field(embed, found, stat_copies)
         await ctx.send(embed=embed)
 
     @info.autocomplete("animal")

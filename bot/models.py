@@ -50,6 +50,12 @@ class Rescue(Base):
     # When it last changed owner by trade (naive UTC), None if never. A
     # dinosaur received by trade gives its perks DINO_TRADE_DELAY later.
     traded_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Combat stats (bot/stats.py), drawn with the copy in worlds past the first
+    # from its rarity and appeal; 0 for none (world 1, or not drawn yet).
+    hp: Mapped[int] = mapped_column(default=0, server_default="0")
+    attack: Mapped[int] = mapped_column(default=0, server_default="0")
+    defense: Mapped[int] = mapped_column(default=0, server_default="0")
+    speed: Mapped[int] = mapped_column(default=0, server_default="0")
 
     animal: Mapped[Animal] = relationship()
 

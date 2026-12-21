@@ -21,6 +21,7 @@ from ..economy import (
     roll_appeal,
 )
 from ..models import Animal, Rescue
+from ..stats import format_stats, give_stats
 from .rolls import _fold, format_appeal, format_number, rarity_initials
 
 
@@ -118,10 +119,13 @@ class Admin(commands.Cog):
             # Like a rescue: a new species may complete a collection, which
             # raises totem income, so bank what was earned at the old rate.
             await bank_reserve(session, gid, target.id)
-            session.add(Rescue(guild_id=gid, user_id=target.id, animal_id=found.id, appeal=appeal))
+            rescue = Rescue(guild_id=gid, user_id=target.id, animal_id=found.id, appeal=appeal)
+            give_stats(rescue, found)
+            session.add(rescue)
             await session.commit()
         await ctx.send(
-            f"{target.mention} reçoit **{found.name}** · {rarity_initials(found.rarity)} ({format_appeal(appeal)}).",
+            f"{target.mention} reçoit **{found.name}** · {rarity_initials(found.rarity)} ({format_appeal(appeal)})."
+            + (f"\n{format_stats(rescue)}" if rescue.hp else ""),
             ephemeral=True,
             allowed_mentions=discord.AllowedMentions.none(),
         )

@@ -4,7 +4,8 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from .config import DATABASE_URL
 from .dinosaurs import FOSSIL_PRICE
 from .economy import MAX_APPEAL_LEVEL, UPGRADES, roll_appeal, upgrade_price
-from .models import Base, PlayerState, Rescue
+from .models import Animal, Base, PlayerState, Rescue
+from .stats import STATS_WORLD, roll_stats
 
 # What the multi-roll cost when it was a shop unlock (refunded, it's free now).
 MULTI_ROLL_REFUND = 50000
@@ -57,6 +58,19 @@ def _roll_missing_appeal(conn) -> None:
     # now, with the same odds as a fresh roll.
     for rescue_id in conn.execute(select(Rescue.id).where(Rescue.appeal == 0)).scalars().all():
         conn.execute(update(Rescue).where(Rescue.id == rescue_id).values(appeal=roll_appeal()))
+
+
+def _roll_missing_stats(conn) -> None:
+    # Copies of worlds with combat stats (bot/stats.py) made before them, or
+    # before their appeal was rolled, have none (hp 0): draw them now. After
+    # _roll_missing_appeal, since they depend on the appeal.
+    rows = conn.execute(
+        select(Rescue.id, Animal.rarity, Rescue.appeal)
+        .join(Animal, Animal.id == Rescue.animal_id)
+        .where(Rescue.hp == 0, Animal.world >= STATS_WORLD)
+    ).all()
+    for rescue_id, rarity, appeal in rows:
+        conn.execute(update(Rescue).where(Rescue.id == rescue_id).values(**roll_stats(rarity, appeal)))
 
 
 def _refund_multi_roll(conn) -> None:
@@ -121,6 +135,7 @@ async def init_db() -> None:
         await conn.run_sync(_drop_removed_unique_constraints)
         await conn.run_sync(_add_missing_columns)
         await conn.run_sync(_roll_missing_appeal)
+        await conn.run_sync(_roll_missing_stats)
         await conn.run_sync(_refund_multi_roll)
         await conn.run_sync(_refund_appeal_over_cap)
         await conn.run_sync(_backfill_total_earned)
