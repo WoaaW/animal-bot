@@ -11,6 +11,7 @@ from sqlalchemy import select
 
 from .db import SessionLocal, init_db
 from .cogs.rolls import IUCN_RARITY, RARITY_ODDS
+from .combat import TRAIT
 from .models import Animal
 
 WIKIPEDIA_API = "https://fr.wikipedia.org/w/api.php"
@@ -308,6 +309,9 @@ async def seed() -> None:
     bad = [e["name"] for e in data if "rarity" in e and e["rarity"] not in RARITY_ODDS]
     if bad:
         raise SystemExit(f"Unknown rarity for: {', '.join(bad)} (expected one of {list(RARITY_ODDS)})")
+    bad = [e["name"] for e in data if e.get("trait") and e["trait"] not in TRAIT]
+    if bad:
+        raise SystemExit(f"Unknown trait for: {', '.join(bad)} (expected one of {list(TRAIT)})")
     async with SessionLocal() as session:
         existing = {
             a.name: a
@@ -379,6 +383,19 @@ async def seed() -> None:
             if current.world != world:
                 current.world = world
                 changed.append("world")
+
+            # Fights (bot/combat.py): an opponent of the arena, never rolled,
+            # and the species' trait.
+            boss = bool(entry.get("boss"))
+            if current.boss != boss:
+                current.boss = boss
+                changed.append("boss")
+            trait = entry.get("trait")
+            if current.trait != trait:
+                current.trait = trait
+                changed.append("trait")
+            if world > 1 and not trait:
+                print(f"  warn: {name} has no trait (needed for fights)")
 
             if is_new:
                 session.add(current)

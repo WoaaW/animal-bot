@@ -42,6 +42,7 @@ from ..economy import (
 )
 from ..models import Animal, CollectionWish, Rescue, Roll, Wish
 from ..settings import get_settings, settings_of
+from ..combat import TRAIT
 from ..stats import STATS, format_stats, format_value, give_stats, has_stats, power, profile_of, stat_bounds
 
 # Base weight of each tier, in % of the full table. A roll picks the tier
@@ -156,9 +157,15 @@ def special_odds(luck_level: int) -> dict[str, float]:
     return {tier: w / total * 100 for tier, w in weights.items()}
 
 
+# The arena's opponents (bot/combat.py), which belong to no milestone.
+ARENA_BADGE = "⚔️"
+
+
 def animal_badge(animal: Animal) -> str | None:
     """The badge shown before an animal's name: its milestone's, or its
     dinosaur group's (dinosaurs belong to no milestone)."""
+    if animal.boss:
+        return ARENA_BADGE
     milestone = milestones.milestone_of(animal)
     return milestone.badge if milestone else dinosaurs.badge_of(animal)
 
@@ -325,7 +332,13 @@ def add_stats_field(embed: discord.Embed, animal: Animal, rescues: list[Rescue])
         for s in STATS
     )
     legend = " · ".join(f"{s.emoji} {s.label}" for s in STATS)
-    lines = [f"Profil : {profile.emoji} **{profile.label}**", legend, f"Possibles : {ranges}"]
+    lines = [f"Profil : {profile.emoji} **{profile.label}**"]
+    trait = TRAIT.get(animal.trait)
+    if trait:
+        lines.append(f"Trait : {trait.emoji} **{trait.label}** (à deux dans l'équipe : {trait.description})")
+    if animal.boss:
+        lines.append(f"{ARENA_BADGE} Adversaire de l'arène : ne se roll pas, se gagne au combat.")
+    lines += [legend, f"Possibles : {ranges}"]
     ranked = sorted((r for r in rescues if r.hp), key=lambda r: power(r, animal), reverse=True)
     for rescue in ranked[:MAX_STAT_COPIES]:
         lines.append(f"{format_appeal(rescue.appeal)} · 💪 {power(rescue, animal)} · {format_stats(rescue)}")
@@ -1118,7 +1131,9 @@ class Rolls(commands.Cog):
                 count = prefs["default_rolls"]
             # Rescued animals stay rollable, and rescuable again.
             animals = list((await session.execute(select(Animal).where(worlds.animals_of(world)))).scalars().all())
-            pool = [a for a in animals if special.includes(a)] if special else animals
+            # The arena's opponents (bot/combat.py) are never rolled.
+            rollable_animals = [a for a in animals if not a.boss]
+            pool = [a for a in rollable_animals if special.includes(a)] if special else rollable_animals
             # The rolls don't change them; read before so the bonus is known.
             species = await rescued_species(session, gid, ctx.author.id)
             reached = milestones.completed(species, animals)

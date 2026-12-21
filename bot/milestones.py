@@ -26,6 +26,8 @@ class Milestone:
             # The dinosaur tier stands apart (bot/dinosaurs.py): world 2's
             # dinosaurs carry Dinosauria in their lineage like its birds.
             and animal.rarity != "dinosaur"
+            # Nor do the arena's opponents (bot/combat.py), won by fighting.
+            and not animal.boss
             and bool(animal.taxa)
             and any(f"|{taxon}|" in animal.taxa for taxon in self.taxa)
             and not any(f"|{taxon}|" in animal.taxa for taxon in self.exclude)

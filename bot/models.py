@@ -28,6 +28,11 @@ class Animal(Base):
     # The world it belongs to (bot/worlds.py): it's only rolled, listed or
     # counted there.
     world: Mapped[int] = mapped_column(default=1, server_default="1")
+    # Fights (bot/combat.py), in worlds past the first: the species' trait
+    # (a key of combat.TRAITS), and whether it's an opponent of the arena,
+    # which can't be rolled and is won by beating it.
+    trait: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    boss: Mapped[bool] = mapped_column(default=False, server_default="0")
 
 
 class Rescue(Base):
@@ -57,6 +62,8 @@ class Rescue(Base):
     defense: Mapped[int] = mapped_column(default=0, server_default="0")
     # Tenths of a percent. (An old unused "speed" column may linger in existing DBs.)
     dodge: Mapped[int] = mapped_column(default=0, server_default="0")
+    # Fight team (bot/combat.py): 0 not in it, 1 front row, 2 back row.
+    team: Mapped[int] = mapped_column(default=0, server_default="0")
 
     animal: Mapped[Animal] = relationship()
 
@@ -240,3 +247,21 @@ class WorldScope(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     guild_id: Mapped[int] = mapped_column(BigInteger)
     world: Mapped[int] = mapped_column()
+
+
+class ArenaProgress(Base):
+    """A player's progress against an opponent of the arena (bot/combat.py),
+    per scope (bot/worlds.py): the aura levels beaten in the current run (a
+    win at the last one gives a copy and starts over) and the last fight,
+    for the cooldown."""
+
+    __tablename__ = "arena_progress"
+    __table_args__ = (UniqueConstraint("guild_id", "user_id", "animal_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    guild_id: Mapped[int] = mapped_column(BigInteger)
+    user_id: Mapped[int] = mapped_column(BigInteger)
+    animal_id: Mapped[int] = mapped_column(ForeignKey("animals.id"))
+    beaten: Mapped[int] = mapped_column(default=0, server_default="0")
+    last_fight: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    copies_won: Mapped[int] = mapped_column(default=0, server_default="0")

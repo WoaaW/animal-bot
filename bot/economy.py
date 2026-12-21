@@ -180,10 +180,10 @@ def milestone_points(amount: int, count: int) -> int:
 async def completed_milestones(session: AsyncSession, guild_id: int, user_id: int) -> list[Milestone]:
     """The milestones a player currently has, computed from their species."""
     species = await rescued_species(session, guild_id, user_id)
-    # Plain rows, not Animal entities: completed() only reads id, world, rarity and taxa.
+    # Plain rows, not Animal entities: completed() only reads id, world, rarity, boss and taxa.
     pool = (
         await session.execute(
-            select(Animal.id, Animal.world, Animal.rarity, Animal.taxa).where(worlds.animals_of(await worlds.world_of(session, guild_id)))
+            select(Animal.id, Animal.world, Animal.rarity, Animal.boss, Animal.taxa).where(worlds.animals_of(await worlds.world_of(session, guild_id)))
         )
     ).all()
     return milestones.completed(species, pool)
@@ -918,7 +918,8 @@ async def _give_rescue(session: AsyncSession, guild_id: int, rescue_id: int, fro
     result = await session.execute(
         update(Rescue)
         .where(Rescue.id == rescue_id, Rescue.guild_id == guild_id, Rescue.user_id == from_id, ~Rescue.in_reserve)
-        .values(user_id=to_id, rescued_at=datetime.utcnow(), traded_at=datetime.utcnow())
+        # Out of the giver's fight team (bot/combat.py), it doesn't join the receiver's.
+        .values(user_id=to_id, rescued_at=datetime.utcnow(), traded_at=datetime.utcnow(), team=0)
         .execution_options(synchronize_session=False)
     )
     if result.rowcount == 1:

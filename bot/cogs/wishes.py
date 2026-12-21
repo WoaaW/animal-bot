@@ -122,7 +122,8 @@ class Wishes(commands.Cog):
             return
 
         async with SessionLocal() as session:
-            found = _find(await worlds.pool(session, gid), animal)
+            # The arena's opponents (bot/combat.py) are never rolled: nothing to wish for.
+            found = _find([a for a in await worlds.pool(session, gid) if not a.boss], animal)
             if found is None:
                 await ctx.send(f"Aucun animal ni aucune collection ne s'appelle « {animal} ».")
                 return
@@ -217,7 +218,7 @@ class Wishes(commands.Cog):
     async def wish_add_autocomplete(self, interaction: discord.Interaction, current: str):
         async with SessionLocal() as session:
             gid = await worlds.player_scope(session, interaction.guild.id, interaction.user.id) if interaction.guild else None
-            names = sorted(a.name for a in await worlds.pool(session, gid))
+            names = sorted(a.name for a in await worlds.pool(session, gid) if not a.boss)
             world = await worlds.world_of(session, gid) if gid is not None else 1
         # Collections first, so they show up even before typing.
         return _choices([f"{COLLECTION_PREFIX}{c.label}" for c in collections_of(world)] + list(names), current)
