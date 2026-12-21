@@ -16,6 +16,7 @@ beating the sixth aura level wins a copy.
 import random
 from dataclasses import dataclass, field
 
+from .config import ARENA_COOLDOWN_HOURS
 from .stats import STATS, profile_of, stat_bounds
 
 # ---------------------------------------------------------------- traits
@@ -70,7 +71,7 @@ MAX_DODGE = 600           # tenths of a percent
 SWEEP_EVERY = 3           # every third round the opponent hits the whole team…
 SWEEP_DAMAGE = 0.5        # …at this share of a normal hit
 MAX_ROUNDS = 30           # a fight still going on then is lost
-COOLDOWN_HOURS = 24       # per opponent, won or lost
+COOLDOWN_HOURS = ARENA_COOLDOWN_HOURS  # per opponent, won or lost (24 unless set, see config)
 LEVELS = 6                # aura levels of an opponent; beating the last wins a copy
 
 # The opponent's boost, on top of its aura: a multiplier of its hit points

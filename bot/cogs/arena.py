@@ -276,9 +276,9 @@ class Arena(commands.Cog):
         embed = discord.Embed(
             title="🏟️ L'arène",
             description=(
-                f"Bats les six auras d'un adversaire, une par combat, pour gagner un exemplaire de l'animal. "
-                f"Un combat par adversaire toutes les {COOLDOWN_HOURS} h, gagné ou perdu.\n"
-                f"Ton équipe : {team_size} {'animaux' if team_size > 1 else 'animal'} · `{PREFIX}equipe`"
+                "Bats les six auras d'un adversaire, une par combat, pour gagner un exemplaire de l'animal. "
+                + (f"Un combat par adversaire toutes les {COOLDOWN_HOURS:g} h, gagné ou perdu.\n" if COOLDOWN_HOURS else "Sans temps de repos (test).\n")
+                + f"Ton équipe : {team_size} {'animaux' if team_size > 1 else 'animal'} · `{PREFIX}equipe`"
             ),
             color=discord.Color.dark_red(),
         )
@@ -410,12 +410,13 @@ class Arena(commands.Cog):
                     f"rejoint ta réserve !\n{format_stats(prize)}"
                 )
             else:
-                outcome.append(f"Prochain niveau : {format_appeal(level + 1)}, dans {COOLDOWN_HOURS} h.")
+                wait = f", dans {COOLDOWN_HOURS:g} h" if COOLDOWN_HOURS else ""
+                outcome.append(f"Prochain niveau : {format_appeal(level + 1)}{wait}.")
             color = discord.Color.gold()
         else:
             ready = int((datetime.utcnow() + timedelta(hours=COOLDOWN_HOURS) - datetime(1970, 1, 1)).total_seconds())
             reason = "Le temps est écoulé" if result.boss.alive and any(f.alive for f in result.team) else "Ton équipe est tombée"
-            outcome = [f"💀 **Défaite…** {reason}. Revanche <t:{ready}:R>."]
+            outcome = [f"💀 **Défaite…** {reason}. " + (f"Revanche <t:{ready}:R>." if COOLDOWN_HOURS else "Revanche quand tu veux.")]
             color = discord.Color.dark_grey()
         final = _fight_embed(result, level, image, team_hp, boss_hp, outcome, title, color)
         try:
