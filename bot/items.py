@@ -182,14 +182,19 @@ for _kind in ITEMS:
     ITEMS_BY_RARITY.setdefault(_kind.rarity, []).append(_kind)
 
 
-async def give_item(session, scope: int, user_id: int, rarity: str) -> Item:
-    """A new item of that rarity, of a random kind, in the player's bag.
+async def give_item(session, scope: int, user_id: int, rarity: str | None = None, *,
+                    kind: str | None = None, trait: str | None = None) -> Item:
+    """A new item in the player's bag: of that rarity and a random kind, or
+    of that kind (/admin item). The Os gravé's trait is drawn unless given.
     Doesn't commit."""
     from .combat import TRAITS  # combat imports this module
 
-    kind = random.choice(ITEMS_BY_RARITY[rarity])
-    trait = random.choice(TRAITS).key if kind.key == "os_grave" else None
-    item = Item(guild_id=scope, user_id=user_id, kind=kind.key, rarity=rarity, trait=trait)
+    chosen = ITEM[kind] if kind else random.choice(ITEMS_BY_RARITY[rarity])
+    if chosen.key == "os_grave":
+        trait = trait or random.choice(TRAITS).key
+    else:
+        trait = None
+    item = Item(guild_id=scope, user_id=user_id, kind=chosen.key, rarity=chosen.rarity, trait=trait)
     session.add(item)
     await session.flush()
     return item

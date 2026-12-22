@@ -18,12 +18,12 @@ import random
 from dataclasses import dataclass, field
 from datetime import date, datetime, time as clock_time, timedelta
 
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.sqlite import insert
 
 from . import worlds
 from .combat import FightResult, raid_boss_fighter, simulate, team_fighter
-from .config import RAID_REPEAT
+from .config import RAID_BOSS_RARITY, RAID_REPEAT
 from .economy import SPECIAL_ROLL_TZ
 from .items import give_item
 from .models import Animal, Item, RaidAttack, RaidBoss, Roll
@@ -115,6 +115,12 @@ async def todays_raid(session, scope: int) -> tuple[RaidBoss, Animal] | None:
         .where(RaidBoss.guild_id == scope, RaidBoss.day == day.toordinal())
     )
     row = (await session.execute(stmt)).first()
+    if row and RAID_BOSS_RARITY and row[1].rarity != RAID_BOSS_RARITY:
+        # Test bot: the forced rarity changed, today's boss starts over.
+        await session.execute(delete(RaidAttack).where(RaidAttack.raid_id == row[0].id))
+        await session.execute(delete(RaidBoss).where(RaidBoss.id == row[0].id))
+        await session.commit()
+        row = None
     if row:
         return row.tuple()
     world = await worlds.world_of(session, scope)
@@ -123,7 +129,7 @@ async def todays_raid(session, scope: int) -> tuple[RaidBoss, Animal] | None:
     )
     if not bosses:
         return None
-    rarity = DAY_RARITY[day.weekday()]
+    rarity = RAID_BOSS_RARITY or DAY_RARITY[day.weekday()]
     candidates = [b for b in bosses if b.rarity == rarity] or bosses
     animal = random.Random(f"{scope}:{day.toordinal()}").choice(candidates)
     hp = RAID_HP_PER_PLAYER.get(animal.rarity, RAID_HP_PER_PLAYER["common"]) * max(1, await active_players(session, scope))

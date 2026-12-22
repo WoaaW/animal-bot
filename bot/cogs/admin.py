@@ -20,9 +20,11 @@ from ..economy import (
     reset_player,
     roll_appeal,
 )
+from ..combat import TRAITS
+from ..items import ITEMS, format_item, give_item
 from ..models import Animal, Rescue
-from ..stats import format_stats, give_stats
-from .rolls import _fold, format_appeal, format_number, rarity_initials
+from ..stats import format_stats, give_stats, has_stats
+from .rolls import RARITY_LABEL, _fold, format_appeal, format_number, rarity_initials
 
 
 class Admin(commands.Cog):
@@ -43,7 +45,7 @@ class Admin(commands.Cog):
     @commands.hybrid_group(name="admin", description="Outils d'administration du bot.", hidden=True)
     @app_commands.default_permissions(administrator=True)
     async def admin(self, ctx: commands.Context):
-        await ctx.send(f"Sous-commandes : `give`, `animal`, `reset`. Voir `{ctx.prefix}admin give`.", ephemeral=True)
+        await ctx.send(f"Sous-commandes : `give`, `animal`, `item`, `reset`. Voir `{ctx.prefix}admin give`.", ephemeral=True)
 
     @admin.command(name="give", description=f"Donne des {CURRENCY_WORD}, rolls, claims ou rolls spéciaux à un joueur.")
     @app_commands.describe(
@@ -137,6 +139,57 @@ class Admin(commands.Cog):
         needle = _fold(current)
         # Discord caps autocomplete at 25 choices.
         return [app_commands.Choice(name=n, value=n) for n in names if needle in _fold(n)][:25]
+
+    # Same quoting as /admin animal on the prefix side: !admin item "Taxon Lazare" @membre
+    @admin.command(name="item", description="Donne un item de raid à un joueur (debug).")
+    @app_commands.describe(
+        item="L'item à donner",
+        member="Le joueur (toi par défaut)",
+        trait="Le trait de l'Os gravé (au hasard par défaut)",
+    )
+    async def give_item_cmd(
+        self, ctx: commands.Context, item: str, member: discord.Member | None = None, trait: str | None = None,
+    ):
+        if ctx.guild is None:
+            await ctx.send("Utilise cette commande dans un serveur.", ephemeral=True)
+            return
+        target = member or ctx.author
+        # The target's current world (bot/worlds.py); items only exist where there are raids.
+        gid = await worlds.scope(ctx.guild.id, target.id)
+        needle = _fold(item)
+        kind = next((k for k in ITEMS if needle in (_fold(k.label), k.key)), None)
+        if kind is None:
+            await ctx.send(f"Aucun item ne s'appelle « {item} ».", ephemeral=True)
+            return
+        trait_key = None
+        if trait:
+            trait_key = next((t.key for t in TRAITS if _fold(trait) in (_fold(t.label), t.key)), None)
+            if trait_key is None:
+                await ctx.send(f"Aucun trait ne s'appelle « {trait} ».", ephemeral=True)
+                return
+        async with SessionLocal() as session:
+            if not has_stats(await worlds.world_of(session, gid)):
+                await ctx.send("Ce joueur est dans un monde sans raids.", ephemeral=True)
+                return
+            given = await give_item(session, gid, target.id, kind=kind.key, trait=trait_key)
+            await session.commit()
+            label = format_item(given, RARITY_LABEL, effect=True)
+        await ctx.send(
+            f"{target.mention} reçoit {label}", ephemeral=True, allowed_mentions=discord.AllowedMentions.none(),
+        )
+
+    @give_item_cmd.autocomplete("item")
+    async def give_item_autocomplete(self, interaction: discord.Interaction, current: str):
+        needle = _fold(current)
+        return [
+            app_commands.Choice(name=f"{k.label} ({RARITY_LABEL[k.rarity]})", value=k.label)
+            for k in ITEMS if needle in _fold(k.label)
+        ][:25]
+
+    @give_item_cmd.autocomplete("trait")
+    async def give_item_trait_autocomplete(self, interaction: discord.Interaction, current: str):
+        needle = _fold(current)
+        return [app_commands.Choice(name=t.label, value=t.label) for t in TRAITS if needle in _fold(t.label)][:25]
 
     @admin.command(name="reset", description=f"Remet à zéro les {CURRENCY_WORD}, rolls, claims et améliorations d'un joueur.")
     @app_commands.describe(member="Le joueur (toi par défaut)")

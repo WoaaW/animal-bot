@@ -18,3 +18,6 @@ OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "qwen2.5:0.5b")
 # Test bot only: lets a player attack the raid boss more than once a day
 # (bot/raids.py), to try raids in a row.
 RAID_REPEAT = os.environ.get("RAID_REPEAT") == "1"
+# Test bot only: the raid boss's rarity every day instead of the weekday's
+# (bot/raids.py), e.g. "mythic"; changing it replaces today's boss.
+RAID_BOSS_RARITY = os.environ.get("RAID_BOSS_RARITY") or None
