@@ -33,7 +33,10 @@ from ..economy import (
     upgrade_price,
 )
 from .rolls import (
+    RolledAnimal,
+    _bonus_lines,
     dino_pity,
+    roll_embed,
     format_number,
     SIX_STAR,
     MENU_COLOR,
@@ -343,21 +346,24 @@ class ShopView(discord.ui.View):
                 await interaction.followup.send("Tu n'as plus assez de fragments.", ephemeral=True)
                 return
             animal = hatch.rescue.animal
-            message = (
-                f"⛏️ {interaction.user.mention} a réveillé **{animal.name}** · "
-                f"{rarity_initials(animal.rarity)} ({format_appeal(hatch.rescue.appeal)}) grâce aux fouilles !"
+            # The dinosaur's card, as if it had been rolled (already rescued,
+            # so no button), with the boost and re-roll lines above it.
+            roll = RolledAnimal(
+                animal, hatch.rescue.appeal, 0, owned=hatch.owned,
+                rerolled=hatch.rerolled, wish_boosted=hatch.wish_boosted,
             )
+            lines = [
+                f"⛏️ {interaction.user.mention} a réveillé **{animal.name}** · "
+                f"{rarity_initials(animal.rarity)} ({format_appeal(hatch.rescue.appeal)}) grâce aux fouilles !",
+            ]
             if hatch.rescue.hp:
-                message += f"\n{format_stats(hatch.rescue)}"
-            if hatch.wish_boosted:
-                message += "\n🔶 Boost de wishlist !"
-            if hatch.rerolled:
-                chain = " → ".join([*(a.name for a in hatch.rerolled), f"**{animal.name}**"])
-                message += f"\n🔴 Re-roll : {chain}"
-            message += new_dino_perks(before, animal)
+                lines.append(format_stats(hatch.rescue))  # worlds with combat stats
+            message = "\n".join(lines + _bonus_lines(roll)) + new_dino_perks(before, animal)
             if hatch.unwished:
                 message += "\n⭐ Retiré de ta wishlist."
-            await interaction.followup.send(message, allowed_mentions=discord.AllowedMentions.none())
+            await interaction.followup.send(
+                message, embed=roll_embed(roll, hatch.species), allowed_mentions=discord.AllowedMentions.none(),
+            )
 
         return callback
 

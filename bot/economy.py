@@ -815,6 +815,10 @@ class Hatch:
     rerolled: list[Animal]  # the re-roll chain before the final animal
     wish_boosted: bool
     unwished: bool  # taken off the player's wishlist (wish_autoremove setting)
+    # For its card, drawn like a roll's: the player's species and their
+    # copies' appeal of this dinosaur (best first), both from before it.
+    species: list[Animal] = field(default_factory=list)
+    owned: list[int] = field(default_factory=list)
 
 
 async def hatch_fossils(
@@ -846,7 +850,8 @@ async def hatch_fossils(
             select(Animal).where(worlds.animals_of(world), Animal.scientific_name.in_(names))
         )
     ).scalars().all()
-    owned = {a.id for a in await rescued_species(session, guild_id, user_id)}
+    species = await rescued_species(session, guild_id, user_id)
+    owned = {a.id for a in species}
     wished_ids = set(
         (await session.execute(select(Wish.animal_id).where(Wish.guild_id == guild_id, Wish.user_id == user_id))).scalars()
     )
@@ -869,6 +874,15 @@ async def hatch_fossils(
             break
         rerolled.append(animal)
         animal = random.choice(others)
+    copies = list(
+        (
+            await session.execute(
+                select(Rescue.appeal).where(
+                    Rescue.guild_id == guild_id, Rescue.user_id == user_id, Rescue.animal_id == animal.id
+                ).order_by(Rescue.appeal.desc())
+            )
+        ).scalars()
+    )
     # A new species can complete a collection or a dinosaur bonus.
     await bank_reserve(session, guild_id, user_id)
     rescue = Rescue(guild_id=guild_id, user_id=user_id, animal=animal, appeal=roll_appeal(status.appeal_level))
@@ -882,7 +896,7 @@ async def hatch_fossils(
             delete(Wish).where(Wish.guild_id == guild_id, Wish.user_id == user_id, Wish.animal_id == animal.id)
         )
         unwished = True
-    return Hatch(rescue, rerolled, boosted, unwished)
+    return Hatch(rescue, rerolled, boosted, unwished, species, copies)
 
 
 @dataclass(frozen=True)
