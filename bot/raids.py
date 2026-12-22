@@ -88,11 +88,11 @@ def drop_odds(boss_rarity: str, share: float = 1.0) -> dict[str, float]:
 RAID_BERRIES = {
     "common": 300,
     "uncommon": 500,
-    "rare": 800,
-    "epic": 1200,
-    "legendary": 2000,
-    "mythic": 3000,
-    "dinosaur": 5000,
+    "rare": 1000,
+    "epic": 2000,
+    "legendary": 4000,
+    "mythic": 8000,
+    "dinosaur": 15000,
 }
 RAID_BERRIES_FLOOR = 0.25
 
