@@ -19,7 +19,7 @@ from ..combat import (
 from ..config import PREFIX
 from ..db import SessionLocal
 from ..economy import get_status
-from ..items import ITEM, ITEMS_PER_ANIMAL, equip, equipped_on, format_item, items_of, unequip
+from ..items import ITEM, ITEMS_BY_RARITY, ITEMS_PER_ANIMAL, equip, equipped_on, format_item, items_of, unequip
 from ..models import Animal, Item, Rescue
 from ..stats import format_stats, has_stats, power, profile_of
 from .rolls import RARITY_COLOR, RARITY_LABEL, _fold, format_appeal, format_number
@@ -56,6 +56,16 @@ def _traits_line(levels: dict[str, float]) -> str:
     if not levels:
         return "Aucun trait actif"
     return " · ".join(f"{TRAIT[k].emoji} {TRAIT[k].label}{_strength(n)}" for k, n in levels.items())
+
+
+def _chance(pct: float) -> str:
+    """"45 %", "2,7 %", "0,35 %"."""
+    decimals = 0 if pct >= 10 else 1 if pct >= 1 else 2
+    return f"{pct:.{decimals}f} %".replace(".", ",")
+
+
+def _odds_line(odds: dict[str, float]) -> str:
+    return " · ".join(f"{RARITY_LABEL[r]} {_chance(p)}" for r, p in odds.items())
 
 
 def _members(team, held: dict[int, list[Item]]) -> list[tuple[str, tuple, tuple]]:
@@ -313,6 +323,7 @@ class Raids(commands.Cog):
             "s'il tombe avant minuit, **tous les participants** en reçoivent un de plus.",
             f"Nouveau boss <t:{raids.next_reset()}:R>.",
         ]
+        share = raids.RAID_HP_PER_PLAYER[animal.rarity]
         embed = discord.Embed(
             title=f"🦴 Boss du jour : {animal.name}", url=animal.wiki_url, description="\n".join(lines),
             color=RARITY_COLOR.get(animal.rarity, discord.Color.dark_red()),
@@ -324,8 +335,18 @@ class Raids(commands.Cog):
                 + (f"\n… et {len(attacks) - 20} autres" if len(attacks) > 20 else ""),
                 inline=False,
             )
+        embed.add_field(
+            name="🎁 Butin",
+            value=f"{_odds_line(raids.drop_odds(animal.rarity))}\n"
+                  f"Ces chances valent si tu fais **ta part** : {format_number(share)} dégâts. "
+                  "En dessous, les items les plus rares deviennent moins probables.",
+            inline=False,
+        )
         mine = next((a for a in attacks if a.user_id == ctx.author.id), None)
-        embed.set_footer(text="Tu as déjà attaqué aujourd'hui." if mine else f"{PREFIX}raid attaquer pour lancer ton équipe.")
+        embed.set_footer(
+            text=("Tu as déjà attaqué aujourd'hui." if mine else f"{PREFIX}raid attaquer pour lancer ton équipe.")
+            + f" · {PREFIX}raid butin : la chance de chaque item"
+        )
         if animal.image_url:
             embed.set_image(url=animal.image_url)
         await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
@@ -400,6 +421,9 @@ class Raids(commands.Cog):
                 )
         elif not fallen:
             outcome_lines.append(f"Il reste au boss {format_number(outcome.hp_after)} PV.")
+        outcome_lines.append(
+            f"📊 {_chance(100 * outcome.share)} de ta part → {_odds_line(raids.drop_odds(rarity, outcome.share))}"
+        )
         outcome_lines.append("🎁 Butin : " + " · ".join(loot))
         final = _fight_embed(result, image, team_hp, boss_hp, outcome_lines, title,
                              discord.Color.gold() if outcome.killed else color)
@@ -407,6 +431,40 @@ class Raids(commands.Cog):
             await message.edit(embed=final, view=None)
         except discord.HTTPException:
             await ctx.send(embed=final)
+
+    @raid.command(name="butin", aliases=["loot", "drops"])
+    async def raid_loot(self, ctx: commands.Context):
+        async with SessionLocal() as session:
+            gid = await self._scope(session, ctx)
+            if gid is None:
+                return
+            today = await raids.todays_raid(session, gid)
+            if today is None:
+                return
+            boss, animal = today
+            mine = next((a for a in await raids.attacks_of(session, boss.id) if a.user_id == ctx.author.id), None)
+        odds = raids.drop_odds(animal.rarity)
+        embed = discord.Embed(
+            title=f"🎁 Butin de {animal.name}",
+            description=(
+                "Chaque attaque rapporte **un** item, tiré selon ces chances (et un de plus pour chaque "
+                "participant si le boss tombe). Elles valent si tu fais ta part, "
+                f"**{format_number(raids.RAID_HP_PER_PLAYER[animal.rarity])}** dégâts ; à la moitié, par "
+                f"exemple : {_odds_line(raids.drop_odds(animal.rarity, 0.5))}."
+            ),
+            color=RARITY_COLOR.get(animal.rarity, discord.Color.dark_gold()),
+        )
+        for rarity, pct in odds.items():
+            kinds = ITEMS_BY_RARITY[rarity]
+            embed.add_field(
+                name=f"{RARITY_LABEL[rarity]} · {_chance(pct)} ({_chance(pct / len(kinds))} chacun)",
+                value="\n".join(f"{k.emoji} **{k.label}** : {k.description}" for k in kinds)[:1024],
+                inline=False,
+            )
+        if mine:
+            share = raids.contribution(mine.damage, animal.rarity)
+            embed.set_footer(text=f"Aujourd'hui, tu as fait {round(100 * share)} % de ta part.")
+        await ctx.send(embed=embed)
 
     # ------------------------------------------------------------ !items
 

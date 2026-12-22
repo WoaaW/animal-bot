@@ -5,13 +5,15 @@ dinosaur on Sunday (DAY_RARITY), picked at random among that rarity's.
 
 Every player of the world attacks it once a day with their team
 (bot/combat.py: up to RAID_ROUNDS rounds); the damage goes into a shared pool
-of hit points, RAID_HP_PER_PLAYER[rarity] × the players active then. Loot
-goes by participation, not damage, so nobody is left out: every attack drops
-an item (bot/items.py, rarity from drop_rarity), and once the boss falls every
-participant gets a bonus item, those who attack it later too (it can still
-be attacked once dead).
+of hit points, RAID_HP_PER_PLAYER[rarity] × the players active then. Every
+attack drops an item (bot/items.py), so nobody leaves empty-handed, and once
+the boss falls every participant gets a bonus item, those who attack it
+later too (it can still be attacked once dead). The item's rarity is drawn
+from the boss's DROP_TABLE, bent by the player's contribution (drop_odds):
+dealing less than one's share lowers the odds of the rarer items.
 """
 
+import math
 import random
 from dataclasses import dataclass, field
 from datetime import date, datetime, time as clock_time, timedelta
@@ -40,21 +42,47 @@ RAID_HP_PER_PLAYER = {
     "mythic": 1190,
     "dinosaur": 1590,
 }
-# The rarity of the items dropped (bot/items.py): the boss's, except that a
-# mythic item only comes from the kill bonus of the mythic and dinosaur
-# bosses, or a DINO_MYTHIC_CHANCE of the dinosaur's attack items.
-ATTACK_DROP = {"mythic": "epic", "dinosaur": "legendary"}
-BONUS_DROP = {"dinosaur": "mythic"}
-DINO_MYTHIC_CHANCE = 0.25
+# Chance (%) of each rarity for an item a boss of each rarity drops, at a
+# full contribution, rarities in rising order. Mythic items only come from
+# the mythic boss.
+DROP_TABLE = {
+    "common": {"common": 75, "uncommon": 20, "rare": 5},
+    "uncommon": {"common": 35, "uncommon": 45, "rare": 15, "epic": 5},
+    "rare": {"common": 10, "uncommon": 35, "rare": 40, "epic": 13, "legendary": 2},
+    "epic": {"uncommon": 15, "rare": 40, "epic": 37, "legendary": 8},
+    "legendary": {"rare": 30, "epic": 45, "legendary": 25},
+    "mythic": {"rare": 15, "epic": 45, "legendary": 35, "mythic": 5},
+    "dinosaur": {"epic": 40, "legendary": 60},
+}
+ITEM_RARITIES = ("common", "uncommon", "rare", "epic", "legendary", "mythic")
+for _boss, _table in DROP_TABLE.items():
+    assert sum(_table.values()) == 100, f"{_boss}: drop chances must add up to 100"
+    assert list(_table) == sorted(_table, key=ITEM_RARITIES.index), f"{_boss}: rarities in rising order"
+    assert _boss == "mythic" or "mythic" not in _table, "mythic items only from the mythic boss"
+# Contribution: the damage of the attack (the kill bonus: of the day) over
+# the player's share of the boss (RAID_HP_PER_PLAYER, what its hit points
+# give each active player), capped at 1: doing more than one's share gives
+# nothing more, so the strongest don't run away with the rare items. The
+# luck factor is its square root, at least MIN_DROP_LUCK, and each rarity
+# above the table's lowest weighs that factor once more (drop_odds).
+MIN_DROP_LUCK = 0.25
 
 
-def drop_rarity(boss_rarity: str, bonus: bool, rng: random.Random | None = None) -> str:
-    rng = rng or random
-    if bonus:
-        return BONUS_DROP.get(boss_rarity, boss_rarity)
-    if boss_rarity == "dinosaur" and rng.random() < DINO_MYTHIC_CHANCE:
-        return "mythic"
-    return ATTACK_DROP.get(boss_rarity, boss_rarity)
+def contribution(damage: int, boss_rarity: str) -> float:
+    return min(1.0, damage / RAID_HP_PER_PLAYER[boss_rarity])
+
+
+def drop_odds(boss_rarity: str, share: float = 1.0) -> dict[str, float]:
+    """Chance (%) of each item rarity for a contribution `share` (0 to 1)."""
+    luck = max(MIN_DROP_LUCK, math.sqrt(share))
+    weights = {r: p * luck ** i for i, (r, p) in enumerate(DROP_TABLE[boss_rarity].items())}
+    total = sum(weights.values())
+    return {r: 100 * w / total for r, w in weights.items()}
+
+
+def drop_rarity(boss_rarity: str, damage: int, rng: random.Random | None = None) -> str:
+    odds = drop_odds(boss_rarity, contribution(damage, boss_rarity))
+    return (rng or random).choices(list(odds), weights=list(odds.values()))[0]
 
 
 ACTIVE_DAYS = 3  # a player who rolled in the scope within this many days counts for the hit points
@@ -126,6 +154,7 @@ class AttackOutcome:
     hp_after: int
     killed: bool  # this attack brought it down
     items: list[Item] = field(default_factory=list)  # the attacker's loot
+    share: float = 0.0  # the attack's contribution (see contribution)
     bonus_users: list[int] = field(default_factory=list)  # others who got the kill bonus now
 
 
@@ -162,19 +191,21 @@ async def attack(session, scope: int, user_id: int, team, rng: random.Random | N
             )
         ).rowcount == 1
     outcome = AttackOutcome(result, animal, raid.max_hp, left, max(0, left - damage) if left else 0, killed)
-    outcome.items.append(await give_item(session, scope, user_id, drop_rarity(animal.rarity, False)))
+    outcome.share = contribution(damage, animal.rarity)
+    outcome.items.append(await give_item(session, scope, user_id, drop_rarity(animal.rarity, damage)))
     fallen = await session.scalar(select(RaidBoss.killed_at).where(RaidBoss.id == raid.id))
     if fallen:
         # The kill bonus, to every participant who hasn't had it (all of them
         # for the killing blow, the attacker alone afterwards).
+        # Each draws with their own damage of the day.
         winners = (
             await session.execute(
                 update(RaidAttack).where(RaidAttack.raid_id == raid.id, ~RaidAttack.bonus)
-                .values(bonus=True).returning(RaidAttack.user_id)
+                .values(bonus=True).returning(RaidAttack.user_id, RaidAttack.damage)
             )
-        ).scalars().all()
-        for winner in winners:
-            item = await give_item(session, scope, winner, drop_rarity(animal.rarity, True))
+        ).all()
+        for winner, their_damage in winners:
+            item = await give_item(session, scope, winner, drop_rarity(animal.rarity, their_damage))
             if winner == user_id:
                 outcome.items.append(item)
             else:
