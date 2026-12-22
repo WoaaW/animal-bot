@@ -44,7 +44,7 @@ RAID_HP_PER_PLAYER = {
 }
 # Chance (%) of each rarity for an item a boss of each rarity drops, at a
 # full contribution, rarities in rising order. Mythic items only come from
-# the mythic boss.
+# the mythic and dinosaur bosses.
 DROP_TABLE = {
     "common": {"common": 75, "uncommon": 20, "rare": 5},
     "uncommon": {"common": 35, "uncommon": 45, "rare": 15, "epic": 5},
@@ -52,13 +52,13 @@ DROP_TABLE = {
     "epic": {"uncommon": 15, "rare": 40, "epic": 37, "legendary": 8},
     "legendary": {"rare": 30, "epic": 45, "legendary": 25},
     "mythic": {"rare": 15, "epic": 45, "legendary": 35, "mythic": 5},
-    "dinosaur": {"epic": 40, "legendary": 60},
+    "dinosaur": {"epic": 35, "legendary": 57, "mythic": 8},
 }
 ITEM_RARITIES = ("common", "uncommon", "rare", "epic", "legendary", "mythic")
 for _boss, _table in DROP_TABLE.items():
     assert sum(_table.values()) == 100, f"{_boss}: drop chances must add up to 100"
     assert list(_table) == sorted(_table, key=ITEM_RARITIES.index), f"{_boss}: rarities in rising order"
-    assert _boss == "mythic" or "mythic" not in _table, "mythic items only from the mythic boss"
+    assert _boss in ("mythic", "dinosaur") or "mythic" not in _table, "mythic items only from the top two bosses"
 # Contribution: the damage of the attack (the kill bonus: of the day) over
 # the player's share of the boss (RAID_HP_PER_PLAYER, what its hit points
 # give each active player), capped at 1: doing more than one's share gives
@@ -170,9 +170,11 @@ async def attack(session, scope: int, user_id: int, team, rng: random.Random | N
         await session.rollback()
         return None
     left = max(0, raid.max_hp - raid.damage)
-    # Once fallen it can still be attacked, for the loot: on a full bar.
-    boss = raid_boss_fighter(animal, left or raid.max_hp, raid.max_hp)
-    result = simulate([team_fighter(r, a, r.team, items) for r, a, items in team], boss, rng)
+    # The attack goes on past the pool's end (pool mode), so the damage, and
+    # the loot odds, don't depend on what the others left of it; once fallen
+    # it can still be attacked.
+    boss = raid_boss_fighter(animal, raid.max_hp, raid.max_hp)
+    result = simulate([team_fighter(r, a, r.team, items) for r, a, items in team], boss, rng, pool=left)
     damage = result.damage
     await session.execute(
         update(RaidAttack).where(RaidAttack.raid_id == raid.id, RaidAttack.user_id == user_id)
@@ -181,7 +183,7 @@ async def attack(session, scope: int, user_id: int, team, rng: random.Random | N
     killed = False
     if left:
         await session.execute(
-            update(RaidBoss).where(RaidBoss.id == raid.id).values(damage=RaidBoss.damage + damage)
+            update(RaidBoss).where(RaidBoss.id == raid.id).values(damage=RaidBoss.damage + min(damage, left))
         )
         killed = (
             await session.execute(

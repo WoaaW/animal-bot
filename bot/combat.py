@@ -120,6 +120,7 @@ MAX_DODGE = 600           # tenths of a percent
 SWEEP_EVERY = 3           # every third round the opponent hits the whole team…
 SWEEP_DAMAGE = 0.5        # …at this share of a normal hit
 RAID_ROUNDS = 10          # one attack lasts this many rounds at most
+POOL_RESERVE = 10 ** 12   # raid mode: keeps the boss standing once the pool is empty
 # The raid boss: its animal at this aura level (the middle of that aura's
 # bounds), its damage ×RAID_MULT[rarity] (computed from its plain attack, so
 # the team's defense keeps its weight); its hit
@@ -236,8 +237,17 @@ class FightResult:
 
 
 class _Fight:
-    def __init__(self, team: list[Fighter], boss: Fighter, rng: random.Random, max_rounds: int):
+    def __init__(self, team: list[Fighter], boss: Fighter, rng: random.Random, max_rounds: int,
+                 pool: int | None = None):
         self.rng, self.boss, self.max_rounds = rng, boss, max_rounds
+        # Raid mode: the boss's hit points are what's left of the shared pool,
+        # but the attack goes on once it's empty (hit points kept above 0 by
+        # this reserve), so the damage measures the whole attack whatever the
+        # pool held: arriving last costs nothing in loot odds.
+        self.reserve = POOL_RESERVE if pool is not None else 0
+        if pool is not None:
+            boss.hp = pool + self.reserve
+        self.pool_fell = False
         order = sorted(team, key=lambda f: f.row)  # front row first (stable)
         for f, kinds in zip(order, working_items([f.items for f in order])):
             f.items = kinds
@@ -347,7 +357,7 @@ class _Fight:
                 damage *= it.GRIFFE_MULT if attacker.has("griffe_faucille") else CRIT_MULT
             if attacker.row == BACK and not attacker.summoned and self.front_stands():
                 damage *= BACK_DAMAGE
-            if attacker.has("croc_lait") and boss.hp * 2 > boss.max_hp:
+            if attacker.has("croc_lait") and self.boss_left() * 2 > boss.max_hp:
                 damage *= it.CROC_LAIT_DMG
             if attacker.has("braise") and attacker.attacks == 1 and not free:
                 damage *= it.BRAISE_FIRST
@@ -377,6 +387,7 @@ class _Fight:
             if healed:
                 line += f" (🌲 {target.name} +{healed})"
         self.lines.append(line)
+        self.check_pool()
         self.after_team_damage(damage)
         if attacker.has("ambre_poisseuse"):
             self.ambre = min(it.AMBRE_MAX, self.ambre + it.AMBRE_STEP)
@@ -408,6 +419,7 @@ class _Fight:
             return
         self.boss.hp -= damage
         self.lines.append(f"{line} : -{damage}")
+        self.check_pool()
         self.after_team_damage(damage)
 
     def wound_team(self, f: Fighter, damage: int, verb: str) -> None:
@@ -539,13 +551,23 @@ class _Fight:
             if f.has("baies"):
                 self.heal(f, f.max_hp * it.BAIES_HEAL)
 
+    def boss_left(self) -> int:
+        """The boss's hit points as shown: in raid mode, what's left of the pool."""
+        return max(0, self.boss.hp - self.reserve)
+
+    def check_pool(self) -> None:
+        if self.reserve and not self.pool_fell and self.boss_left() == 0:
+            self.pool_fell = True
+            self.lines.append(f"☠️ **{self.boss.name} tombe !** L'équipe continue de frapper pour le butin.")
+
     def snapshot(self, header: str) -> None:
-        self.result.rounds.append(Round(header, self.lines, [f.hp for f in self.team], self.boss.hp))
+        self.result.rounds.append(Round(header, self.lines, [f.hp for f in self.team], self.boss_left()))
         self.lines = []
 
     def play(self) -> FightResult:
         boss = self.boss
         start_hp = boss.hp
+        self.pool_fell = self.reserve and self.boss_left() == 0  # already fallen: nothing to announce
         first = bool(self.s("vif"))
         if self.s("vif") >= 2:
             self.lines.append("⚡ Attaque éclair de l'équipe !")
@@ -569,15 +591,18 @@ class _Fight:
         if "meteorite" in self.held and boss.alive and self.taken:
             self.direct_to_boss(self.taken * it.METEORITE_PCT, f"☄️ La météorite s'abat sur {boss.name}")
             self.snapshot("**Impact !**")
-        self.result.won = not boss.alive
+        self.result.won = self.boss_left() == 0
         self.result.damage = start_hp - boss.hp
         return self.result
 
 
 def simulate(team: list[Fighter], boss: Fighter, rng: random.Random | None = None,
-             max_rounds: int = RAID_ROUNDS) -> FightResult:
+             max_rounds: int = RAID_ROUNDS, pool: int | None = None) -> FightResult:
     """Play an attack to the end: the boss falls, the team falls or
     `max_rounds` pass. `team`'s fighters are changed in place (bonuses, hit
     points); the result's team is in fight order, front row first, with the
-    Moustique's clone at the end."""
-    return _Fight(list(team), boss, rng or random.Random(), max_rounds).play()
+    Moustique's clone at the end. With `pool` (a raid), the boss starts with
+    that many hit points but the attack goes on once they're gone: the
+    result's damage counts it all, its rounds show the pool, and `won` says
+    the pool is empty."""
+    return _Fight(list(team), boss, rng or random.Random(), max_rounds, pool).play()

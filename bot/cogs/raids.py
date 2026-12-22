@@ -381,7 +381,7 @@ class Raids(commands.Cog):
         title = f"⚔️ {ctx.author.display_name} attaque {result.boss.name}"
         color = RARITY_COLOR.get(rarity, discord.Color.dark_red())
         start_hp = [f.max_hp for f in result.team]
-        boss_start = outcome.hp_before or outcome.max_hp
+        boss_start = outcome.hp_before
         opening = ["Le boss est déjà tombé aujourd'hui : ton attaque compte quand même pour le butin."
                    if fallen else "L'attaque commence !"]
         view = SkipView(ctx.author.id)
@@ -406,12 +406,10 @@ class Raids(commands.Cog):
         boss_hp = last.boss_hp if last else boss_start
         ending = (
             "Tous tes animaux sont tombés." if not any(f.alive for f in result.team)
-            else "Le boss est à terre !" if result.won else f"Les {RAID_ROUNDS} tours sont passés."
+            else f"Les {RAID_ROUNDS} tours sont passés."
         )
         if fallen:
-            ending = "Le boss était déjà tombé aujourd'hui" + (
-                " : tu le remets à terre !" if result.won else ". " + ending
-            )
+            ending = "Le boss était déjà tombé aujourd'hui. " + ending
         outcome_lines = [f"{ending} **{format_number(result.damage)}** dégâts infligés."]
         if outcome.killed:
             outcome_lines.append("☠️ **Tu portes le coup final !** Le boss tombe.")
