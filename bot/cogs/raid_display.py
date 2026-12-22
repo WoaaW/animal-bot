@@ -1,6 +1,6 @@
 """How a fight is animated (bot/combat.py plays it whole, then one message is
 edited frame by frame). Several styles, to compare on the test bot
-(`!raid attaquer <style>`, default RAID_ANIMATION):
+(`!raid attack <style>`, default RAID_ANIMATION):
 
 - a, classic: every round, health bars and the round's last actions;
 - b, board: every round, one box per fighter with what happened to it;

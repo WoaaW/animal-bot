@@ -1,4 +1,4 @@
-"""!monde: move between the worlds a player has unlocked (bot/worlds.py).
+"""!world: move between the worlds a player has unlocked (bot/worlds.py).
 
 Prefix-only on purpose: a slash command would show up in everyone's command
 list, and worlds are a secret. Someone who hasn't unlocked a second world
@@ -16,8 +16,8 @@ class Worlds(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
 
-    @commands.command(name="monde", hidden=True)
-    async def monde(self, ctx: commands.Context, number: int | None = None):
+    @commands.command(name="world", aliases=["monde"], hidden=True)
+    async def world(self, ctx: commands.Context, number: int | None = None):
         if ctx.guild is None:
             return
         async with SessionLocal() as session:
@@ -32,7 +32,7 @@ class Worlds(commands.Cog):
                     if w.number <= unlocked
                 ]
                 embed = discord.Embed(title="🌀 Tes mondes", description="\n".join(lines), color=discord.Color.dark_purple())
-                embed.set_footer(text=f"{PREFIX}monde <numéro> pour changer de monde.")
+                embed.set_footer(text=f"{PREFIX}world <numéro> pour changer de monde.")
                 await ctx.send(embed=embed)
                 return
             if not 1 <= number <= unlocked:

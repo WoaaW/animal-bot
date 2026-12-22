@@ -85,8 +85,8 @@ async def main():
         await bot.load_extension("bot.cogs.chat")  # answers when mentioned (Ollama)
         await bot.load_extension("bot.cogs.help")
         await bot.load_extension("bot.cogs.admin")
-        await bot.load_extension("bot.cogs.worlds")  # !monde, secret (bot/worlds.py)
-        await bot.load_extension("bot.cogs.raids")  # !equipe, !raid, !items, secret (bot/raids.py)
+        await bot.load_extension("bot.cogs.worlds")  # !world, secret (bot/worlds.py)
+        await bot.load_extension("bot.cogs.raids")  # !team, !raid, !items, secret (bot/raids.py)
         await bot.start(DISCORD_TOKEN)
 
 

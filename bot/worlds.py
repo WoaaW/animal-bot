@@ -1,7 +1,7 @@
 """Worlds: a secret beyond the Tyrannosaure. Owning a world's key species
 (the T-rex in world 1) unlocks the next one, with its own animals, and a
 player moves between the worlds they've unlocked with the prefix-only
-`!monde` command (left out of /help, /tutorial and the patch notes).
+`!world` command (left out of /help, /tutorial and the patch notes).
 
 Each world of a guild is a separate game: berries, rolls, claims, shop,
 reserve, totems, wishes, trades and rankings. Rather than adding a world to
@@ -38,7 +38,7 @@ WORLDS = (
 )
 WORLD = {w.number: w for w in WORLDS}
 
-# Caches: a scope never changes, and only !monde moves a player (it updates
+# Caches: a scope never changes, and only !world moves a player (it updates
 # _current), so both can live in memory for the bot's lifetime.
 _scopes: dict[tuple[int, int], int] = {}  # (guild id, world) → scope
 _worlds: dict[int, int] = {}  # scope → world

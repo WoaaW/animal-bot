@@ -1,7 +1,7 @@
 """Raids and teams (bot/raids.py, bot/combat.py, bot/items.py), in worlds
-past the first: !equipe, !raid, !items.
+past the first: !team, !raid, !items.
 
-Prefix-only and silent in the first world, like !monde: a slash command
+Prefix-only and silent in the first world, like !world: a slash command
 would show up in everyone's list, and worlds are a secret."""
 
 import asyncio
@@ -107,10 +107,10 @@ class Raids(commands.Cog):
         ).all()
         return sorted(rows, key=lambda ra: (ra[0].team, -power(*ra)))
 
-    # ------------------------------------------------------------ !equipe
+    # ------------------------------------------------------------ !team
 
-    @commands.group(name="equipe", aliases=["équipe", "team"], invoke_without_command=True, hidden=True)
-    async def equipe(self, ctx: commands.Context):
+    @commands.group(name="team", aliases=["equipe", "équipe"], invoke_without_command=True, hidden=True)
+    async def team(self, ctx: commands.Context):
         async with SessionLocal() as session:
             gid = await self._scope(session, ctx)
             if gid is None:
@@ -164,13 +164,13 @@ class Raids(commands.Cog):
             inline=False,
         )
         embed.set_footer(
-            text=f"{PREFIX}equipe ajouter <animal> [avant|arrière] · {PREFIX}equipe retirer <animal> · "
-                 f"{PREFIX}equipe vider · places = places de totems"
+            text=f"{PREFIX}team add <animal> [avant|arrière] · {PREFIX}team remove <animal> · "
+                 f"{PREFIX}team clear · places = places de totems"
         )
         return embed
 
-    @equipe.command(name="ajouter", aliases=["add", "placer"])
-    async def equipe_add(self, ctx: commands.Context, *, animal: str):
+    @team.command(name="add", aliases=["ajouter", "placer"])
+    async def team_add(self, ctx: commands.Context, *, animal: str):
         words = animal.split()
         row = ROW_WORDS.get(_fold(words[-1])) if len(words) > 1 else None
         name = " ".join(words[:-1]) if row else animal
@@ -198,7 +198,7 @@ class Raids(commands.Cog):
                 if team_slots(kinds) > size:
                     await ctx.send(
                         f"Ton équipe est complète ({size} place{'s' if size > 1 else ''}, autant que de places de totems). "
-                        f"Retire d'abord un animal avec `{PREFIX}equipe retirer`."
+                        f"Retire d'abord un animal avec `{PREFIX}team remove`."
                     )
                     return
             else:
@@ -224,8 +224,8 @@ class Raids(commands.Cog):
             embed=self._team_embed(ctx.author, team, size, held),
         )
 
-    @equipe.command(name="retirer", aliases=["remove"])
-    async def equipe_remove(self, ctx: commands.Context, *, animal: str):
+    @team.command(name="remove", aliases=["retirer"])
+    async def team_remove(self, ctx: commands.Context, *, animal: str):
         async with SessionLocal() as session:
             gid = await self._scope(session, ctx)
             if gid is None:
@@ -243,8 +243,8 @@ class Raids(commands.Cog):
             held = await equipped_on(session, [r.id for r, _ in team])
         await ctx.send(f"**{found.name}** quitte l'équipe.", embed=self._team_embed(ctx.author, team, size, held))
 
-    @equipe.command(name="vider", aliases=["clear"])
-    async def equipe_clear(self, ctx: commands.Context):
+    @team.command(name="clear", aliases=["vider"])
+    async def team_clear(self, ctx: commands.Context):
         async with SessionLocal() as session:
             gid = await self._scope(session, ctx)
             if gid is None:
@@ -282,7 +282,7 @@ class Raids(commands.Cog):
             state,
             "",
             "Chaque joueur l'attaque **une fois par jour** avec son équipe "
-            f"(`{PREFIX}equipe`), {RAID_ROUNDS} tours au plus. Chaque attaque rapporte des {CURRENCY_NAME} "
+            f"(`{PREFIX}team`), {RAID_ROUNDS} tours au plus. Chaque attaque rapporte des {CURRENCY_NAME} "
             f"et un item ; s'il tombe avant minuit, **tous les participants** reçoivent un item de plus "
             f"et {format_number(raids.kill_berries(animal.rarity))} {CURRENCY_NAME}.",
             f"Nouveau boss <t:{raids.next_reset()}:R>.",
@@ -310,15 +310,15 @@ class Raids(commands.Cog):
         )
         mine = next((a for a in attacks if a.user_id == ctx.author.id), None)
         embed.set_footer(
-            text=("Tu as déjà attaqué aujourd'hui." if mine else f"{PREFIX}raid attaquer pour lancer ton équipe.")
-            + f" · {PREFIX}raid butin : la chance de chaque item"
+            text=("Tu as déjà attaqué aujourd'hui." if mine else f"{PREFIX}raid attack pour lancer ton équipe.")
+            + f" · {PREFIX}raid loot : la chance de chaque item"
         )
         if animal.image_url:
             embed.set_image(url=animal.image_url)
         await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
 
     # style: the animation (bot/cogs/raid_display.py), to compare them.
-    @raid.command(name="attaquer", aliases=["attaque", "attack"])
+    @raid.command(name="attack", aliases=["attaquer", "attaque"])
     async def raid_attack(self, ctx: commands.Context, style: str | None = None):
         chosen = find_style(style) if style else find_style(RAID_ANIMATION) or STYLES["a"]
         if chosen is None:
@@ -332,7 +332,7 @@ class Raids(commands.Cog):
             held = await equipped_on(session, [r.id for r, _ in team])
             team = _fitting(team, held, (await get_status(session, gid, ctx.author.id)).max_reserve)
             if not team:
-                await ctx.send(f"Ton équipe est vide : `{PREFIX}equipe ajouter <animal>`.")
+                await ctx.send(f"Ton équipe est vide : `{PREFIX}team add <animal>`.")
                 return
             if await raids.todays_raid(session, gid) is None:
                 return
@@ -406,7 +406,7 @@ class Raids(commands.Cog):
         except discord.HTTPException:
             await ctx.send(embed=final)
 
-    @raid.command(name="butin", aliases=["loot", "drops"])
+    @raid.command(name="loot", aliases=["butin", "drops"])
     async def raid_loot(self, ctx: commands.Context):
         async with SessionLocal() as session:
             gid = await self._scope(session, ctx)
@@ -479,10 +479,10 @@ class Raids(commands.Cog):
                   "jamais deux fois le même, et un seul item mythique fonctionne par équipe.",
             inline=False,
         )
-        embed.set_footer(text=f"{PREFIX}items equiper <#n> <animal> · {PREFIX}items retirer <#n>")
+        embed.set_footer(text=f"{PREFIX}items equip <#n> <animal> · {PREFIX}items unequip <#n>")
         await ctx.send(embed=embed)
 
-    @items.command(name="equiper", aliases=["équiper", "equip"])
+    @items.command(name="equip", aliases=["equiper", "équiper"])
     async def items_equip(self, ctx: commands.Context, item: str, *, animal: str):
         item_id = _item_id(item)
         async with SessionLocal() as session:
@@ -490,7 +490,7 @@ class Raids(commands.Cog):
             if gid is None:
                 return
             if item_id is None:
-                await ctx.send(f"Donne le numéro de l'item, par exemple `{PREFIX}items equiper #3 {animal}`.")
+                await ctx.send(f"Donne le numéro de l'item, par exemple `{PREFIX}items equip #3 {animal}`.")
                 return
             found = await session.get(Item, item_id)
             if found is None or found.guild_id != gid or found.user_id != ctx.author.id:
@@ -519,13 +519,13 @@ class Raids(commands.Cog):
                 else:
                     await ctx.send(
                         f"**{target.name}** {format_appeal(rescue.appeal)} porte déjà {ITEMS_PER_ANIMAL} items : "
-                        f"retires-en un avec `{PREFIX}items retirer <#n>`."
+                        f"retires-en un avec `{PREFIX}items unequip <#n>`."
                     )
                 return
             await session.commit()
         await ctx.send(f"{label} équipé sur **{target.name}** {format_appeal(rescue.appeal)}.")
 
-    @items.command(name="retirer", aliases=["remove", "desequiper"])
+    @items.command(name="unequip", aliases=["retirer", "remove", "desequiper"])
     async def items_remove(self, ctx: commands.Context, item: str):
         item_id = _item_id(item)
         async with SessionLocal() as session:

@@ -536,7 +536,7 @@ class RescueView(discord.ui.View):
             world = worlds.WORLD.get(await worlds.world_of(session, self.guild_id))
         if world and world.key == self.animal.scientific_name and world.number < len(worlds.WORLDS):
             await interaction.followup.send(
-                f"🌀 Quelque chose s'est ouvert quelque part… Tape `{PREFIX}monde`.", ephemeral=True
+                f"🌀 Quelque chose s'est ouvert quelque part… Tape `{PREFIX}world`.", ephemeral=True
             )
 
     @discord.ui.button(label="En savoir plus", style=discord.ButtonStyle.secondary)
