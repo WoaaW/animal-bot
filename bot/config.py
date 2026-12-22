@@ -21,3 +21,6 @@ RAID_REPEAT = os.environ.get("RAID_REPEAT") == "1"
 # Test bot only: the raid boss's rarity every day instead of the weekday's
 # (bot/raids.py), e.g. "mythic"; changing it replaces today's boss.
 RAID_BOSS_RARITY = os.environ.get("RAID_BOSS_RARITY") or None
+# The raid fights' default animation (bot/cogs/raid_display.py): a classic,
+# b board, d highlights, f journal; `!raid attaquer <style>` picks another.
+RAID_ANIMATION = os.environ.get("RAID_ANIMATION") or "a"

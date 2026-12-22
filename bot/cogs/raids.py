@@ -5,7 +5,6 @@ Prefix-only and silent in the first world, like !monde: a slash command
 would show up in everyone's list, and worlds are a secret."""
 
 import asyncio
-import math
 
 import discord
 from discord.ext import commands
@@ -13,38 +12,19 @@ from sqlalchemy import select, update
 
 from .. import raids, worlds
 from ..combat import (
-    BACK, FRONT, MAX_BACK, RAID_ROUNDS, ROW_LABEL, TRAIT, FightResult, Fighter, team_slots, team_traits,
-    working_items,
+    BACK, FRONT, MAX_BACK, RAID_ROUNDS, ROW_LABEL, TRAIT, team_slots, team_traits, working_items,
 )
-from ..config import PREFIX
+from ..config import PREFIX, RAID_ANIMATION
 from ..db import SessionLocal
 from ..economy import CURRENCY_NAME, get_status
 from ..items import ITEM, ITEMS_BY_RARITY, ITEMS_PER_ANIMAL, equip, equipped_on, format_item, items_of, unequip
 from ..models import Animal, Item, Rescue
 from ..stats import format_stats, has_stats, power, profile_of
+from .raid_display import STYLES, Scene, bar as _bar, find_style
 from .rolls import RARITY_COLOR, RARITY_LABEL, _fold, format_appeal, format_number
 
-FRAME_SECONDS = 1.5   # between two rounds of the animation
-SHOWN_LINES = 6       # action lines shown per frame
-BAR_CELLS = 10
-NAME_CHARS = 16
 TANKS = {"armored", "colossus"}  # profiles placed in front by default
 ROW_WORDS = {"avant": FRONT, "front": FRONT, "arriere": BACK, "back": BACK}
-
-
-def _bar(hp: int, max_hp: int) -> str:
-    filled = math.ceil(BAR_CELLS * hp / max_hp) if hp > 0 else 0
-    return "▰" * filled + "▱" * (BAR_CELLS - filled)
-
-
-def _short(name: str) -> str:
-    return name if len(name) <= NAME_CHARS else name[: NAME_CHARS - 1] + "."
-
-
-def _fighter_line(f: Fighter, hp: int) -> str:
-    if hp <= 0:
-        return f"{f.emoji} {_short(f.name)} · ☠️ KO"
-    return f"{f.emoji} {_short(f.name)} `{_bar(hp, f.max_hp)}` {format_number(hp)}/{format_number(f.max_hp)}"
 
 
 def _strength(value: float) -> str:
@@ -87,24 +67,6 @@ def _fitting(team, held: dict[int, list[Item]], size: int):
             kept.append((r, a))
             used += need
     return kept
-
-
-def _fight_embed(result: FightResult, image: str | None, team_hp: list[int], boss_hp: int,
-                 lines: list[str], title: str, color: discord.Color) -> discord.Embed:
-    boss = result.boss
-    rows = [_fighter_line(boss, boss_hp), "──────────────"]
-    for row in (FRONT, BACK):
-        members = [(f, hp) for f, hp in zip(result.team, team_hp) if f.row == row]
-        if members:
-            rows.append(f"__{ROW_LABEL[row]}__")
-            rows += [_fighter_line(f, hp) for f, hp in members]
-    if lines:
-        rows += ["──────────────"] + lines[-SHOWN_LINES:]
-    embed = discord.Embed(title=title, description="\n".join(rows), color=color)
-    embed.set_footer(text=f"Traits : {_traits_line(result.traits)}")
-    if image:
-        embed.set_thumbnail(url=image)
-    return embed
 
 
 class SkipView(discord.ui.View):
@@ -355,8 +317,13 @@ class Raids(commands.Cog):
             embed.set_image(url=animal.image_url)
         await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
 
+    # style: the animation (bot/cogs/raid_display.py), to compare them.
     @raid.command(name="attaquer", aliases=["attaque", "attack"])
-    async def raid_attack(self, ctx: commands.Context):
+    async def raid_attack(self, ctx: commands.Context, style: str | None = None):
+        chosen = find_style(style) if style else find_style(RAID_ANIMATION) or STYLES["a"]
+        if chosen is None:
+            await ctx.send("Animations : " + ", ".join(f"`{s.key}` ({s.label})" for s in STYLES.values()) + ".")
+            return
         async with SessionLocal() as session:
             gid = await self._scope(session, ctx)
             if gid is None:
@@ -374,40 +341,40 @@ class Raids(commands.Cog):
                 await ctx.send(f"Tu as déjà attaqué le boss aujourd'hui. Nouveau boss <t:{raids.next_reset()}:R>.")
                 return
             loot = [format_item(i, RARITY_LABEL) for i in outcome.items]
-            image = outcome.animal.image_url
             rarity = outcome.animal.rarity
-        await self._animate(ctx, outcome, loot, image, rarity)
+        await self._animate(ctx, outcome, loot, rarity, chosen)
 
     async def _animate(self, ctx: commands.Context, outcome: raids.AttackOutcome, loot: list[str],
-                       image: str | None, rarity: str) -> None:
+                       rarity: str, style) -> None:
         result = outcome.result
         fallen = outcome.hp_before == 0
-        title = f"⚔️ {ctx.author.display_name} attaque {result.boss.name}"
         color = RARITY_COLOR.get(rarity, discord.Color.dark_red())
-        start_hp = [f.max_hp for f in result.team]
-        boss_start = outcome.hp_before
-        opening = ["Le boss est déjà tombé aujourd'hui : ton attaque compte quand même pour le butin."
-                   if fallen else "L'attaque commence !"]
-        view = SkipView(ctx.author.id)
-        message = await ctx.send(
-            embed=_fight_embed(result, image, start_hp, boss_start, opening, title, color), view=view,
+        scene = Scene(
+            title=f"⚔️ {ctx.author.display_name} attaque {result.boss.name}",
+            color=color,
+            footer=_traits_line(result.traits),
+            team_hp=[f.max_hp for f in result.team],
+            enemy_hp=[outcome.hp_before],
+            note="Le boss est déjà tombé aujourd'hui : ton attaque compte quand même pour le butin."
+                 if fallen else "L'attaque commence !",
         )
-        for rnd in result.rounds:
+        frames = style.frames(result, scene)
+        view = SkipView(ctx.author.id)
+        message = await ctx.send(embed=frames[0], view=view)
+        for embed in frames[1:]:
             try:
-                await asyncio.wait_for(view.skipped.wait(), timeout=FRAME_SECONDS)
+                await asyncio.wait_for(view.skipped.wait(), timeout=style.seconds)
                 break
             except asyncio.TimeoutError:
                 pass
             try:
-                await message.edit(embed=_fight_embed(
-                    result, image, rnd.team_hp, rnd.boss_hp, [rnd.header] + rnd.lines, title, color
-                ))
+                await message.edit(embed=embed)
             except discord.HTTPException:
                 break
         view.stop()
         last = result.rounds[-1] if result.rounds else None
-        team_hp = last.team_hp if last else start_hp
-        boss_hp = last.boss_hp if last else boss_start
+        team_hp = last.team_hp if last else scene.team_hp
+        enemy_hp = last.enemy_hp if last else scene.enemy_hp
         ending = (
             "Tous tes animaux sont tombés." if not any(f.alive for f in result.team)
             else f"Les {RAID_ROUNDS} tours sont passés."
@@ -432,8 +399,8 @@ class Raids(commands.Cog):
             + (f" (dont {format_number(outcome.kill_berries)} du boss vaincu)" if outcome.kill_berries else "")
             + " · " + " · ".join(loot)
         )
-        final = _fight_embed(result, image, team_hp, boss_hp, outcome_lines, title,
-                             discord.Color.gold() if outcome.killed else color)
+        final = style.final(result, scene, team_hp, enemy_hp, outcome_lines,
+                            discord.Color.gold() if outcome.killed else color)
         try:
             await message.edit(embed=final, view=None)
         except discord.HTTPException:
