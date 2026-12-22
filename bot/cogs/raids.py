@@ -18,7 +18,7 @@ from ..combat import (
 )
 from ..config import PREFIX
 from ..db import SessionLocal
-from ..economy import get_status
+from ..economy import CURRENCY_NAME, get_status
 from ..items import ITEM, ITEMS_BY_RARITY, ITEMS_PER_ANIMAL, equip, equipped_on, format_item, items_of, unequip
 from ..models import Animal, Item, Rescue
 from ..stats import format_stats, has_stats, power, profile_of
@@ -319,8 +319,8 @@ class Raids(commands.Cog):
             state,
             "",
             "Chaque joueur l'attaque **une fois par jour** avec son équipe "
-            f"(`{PREFIX}equipe`), {RAID_ROUNDS} tours au plus. Chaque attaque rapporte un item ; "
-            "s'il tombe avant minuit, **tous les participants** en reçoivent un de plus.",
+            f"(`{PREFIX}equipe`), {RAID_ROUNDS} tours au plus. Chaque attaque rapporte des {CURRENCY_NAME} "
+            "et un item ; s'il tombe avant minuit, **tous les participants** reçoivent un item de plus.",
             f"Nouveau boss <t:{raids.next_reset()}:R>.",
         ]
         share = raids.RAID_HP_PER_PLAYER[animal.rarity]
@@ -337,9 +337,11 @@ class Raids(commands.Cog):
             )
         embed.add_field(
             name="🎁 Butin",
-            value=f"{_odds_line(raids.drop_odds(animal.rarity))}\n"
-                  f"Ces chances valent si tu fais **ta part** : {format_number(share)} dégâts. "
-                  "En dessous, les items les plus rares deviennent moins probables.",
+            value=f"**{format_number(raids.raid_berries(animal.rarity))}** {CURRENCY_NAME} · "
+                  f"{_odds_line(raids.drop_odds(animal.rarity))}\n"
+                  f"Si tu fais **ta part** : {format_number(share)} dégâts. En dessous, moins de "
+                  f"{CURRENCY_NAME} (au moins {format_number(raids.raid_berries(animal.rarity, 0))}) "
+                  "et les items les plus rares deviennent moins probables.",
             inline=False,
         )
         mine = next((a for a in attacks if a.user_id == ctx.author.id), None)
@@ -422,7 +424,9 @@ class Raids(commands.Cog):
         outcome_lines.append(
             f"📊 {_chance(100 * outcome.share)} de ta part → {_odds_line(raids.drop_odds(rarity, outcome.share))}"
         )
-        outcome_lines.append("🎁 Butin : " + " · ".join(loot))
+        outcome_lines.append(
+            f"🎁 Butin : **+{format_number(outcome.berries)}** {CURRENCY_NAME} · " + " · ".join(loot)
+        )
         final = _fight_embed(result, image, team_hp, boss_hp, outcome_lines, title,
                              discord.Color.gold() if outcome.killed else color)
         try:
@@ -445,10 +449,12 @@ class Raids(commands.Cog):
         embed = discord.Embed(
             title=f"🎁 Butin de {animal.name}",
             description=(
-                "Chaque attaque rapporte **un** item, tiré selon ces chances (et un de plus pour chaque "
-                "participant si le boss tombe). Elles valent si tu fais ta part, "
+                f"Chaque attaque rapporte **{format_number(raids.raid_berries(animal.rarity))}** "
+                f"{CURRENCY_NAME} et **un** item, tiré selon ces chances (et un de plus pour chaque "
+                "participant si le boss tombe). C'est si tu fais ta part, "
                 f"**{format_number(raids.RAID_HP_PER_PLAYER[animal.rarity])}** dégâts ; à la moitié, par "
-                f"exemple : {_odds_line(raids.drop_odds(animal.rarity, 0.5))}."
+                f"exemple : {format_number(raids.raid_berries(animal.rarity, 0.5))} {CURRENCY_NAME} et "
+                f"{_odds_line(raids.drop_odds(animal.rarity, 0.5))}."
             ),
             color=RARITY_COLOR.get(animal.rarity, discord.Color.dark_gold()),
         )

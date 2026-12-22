@@ -6,7 +6,8 @@ dinosaur on Sunday (DAY_RARITY), picked at random among that rarity's.
 Every player of the world attacks it once a day with their team
 (bot/combat.py: up to RAID_ROUNDS rounds); the damage goes into a shared pool
 of hit points, RAID_HP_PER_PLAYER[rarity] × the players active then. Every
-attack drops an item (bot/items.py), so nobody leaves empty-handed, and once
+attack pays berries (raid_berries) and drops an item (bot/items.py), so
+nobody leaves empty-handed, and once
 the boss falls every participant gets a bonus item, those who attack it
 later too (it can still be attacked once dead). The item's rarity is drawn
 from the boss's DROP_TABLE, bent by the player's contribution (drop_odds):
@@ -24,7 +25,7 @@ from sqlalchemy.dialects.sqlite import insert
 from . import worlds
 from .combat import FightResult, raid_boss_fighter, simulate, team_fighter
 from .config import RAID_BOSS_RARITY, RAID_REPEAT
-from .economy import SPECIAL_ROLL_TZ
+from .economy import SPECIAL_ROLL_TZ, add_points
 from .items import give_item
 from .models import Animal, Item, RaidAttack, RaidBoss, Roll
 
@@ -78,6 +79,27 @@ def drop_odds(boss_rarity: str, share: float = 1.0) -> dict[str, float]:
     weights = {r: p * luck ** i for i, (r, p) in enumerate(DROP_TABLE[boss_rarity].items())}
     total = sum(weights.values())
     return {r: 100 * w / total for r, w in weights.items()}
+
+
+# Berries every attack pays, by the boss's rarity, at a full contribution:
+# RAID_BERRIES_FLOOR of it whatever the damage, the rest in proportion to the
+# contribution (half a share: 62,5 %). Flat amounts, the same for everyone,
+# so they matter most to those who are behind; no milestone bonus.
+RAID_BERRIES = {
+    "common": 300,
+    "uncommon": 500,
+    "rare": 800,
+    "epic": 1200,
+    "legendary": 2000,
+    "mythic": 3000,
+    "dinosaur": 5000,
+}
+RAID_BERRIES_FLOOR = 0.25
+
+
+def raid_berries(boss_rarity: str, share: float = 1.0) -> int:
+    """Berries for an attack with contribution `share` (0 to 1)."""
+    return round(RAID_BERRIES[boss_rarity] * (RAID_BERRIES_FLOOR + (1 - RAID_BERRIES_FLOOR) * share))
 
 
 def drop_rarity(boss_rarity: str, damage: int, rng: random.Random | None = None) -> str:
@@ -161,6 +183,7 @@ class AttackOutcome:
     killed: bool  # this attack brought it down
     items: list[Item] = field(default_factory=list)  # the attacker's loot
     share: float = 0.0  # the attack's contribution (see contribution)
+    berries: int = 0
     bonus_users: list[int] = field(default_factory=list)  # others who got the kill bonus now
 
 
@@ -200,6 +223,8 @@ async def attack(session, scope: int, user_id: int, team, rng: random.Random | N
         ).rowcount == 1
     outcome = AttackOutcome(result, animal, raid.max_hp, left, max(0, left - damage) if left else 0, killed)
     outcome.share = contribution(damage, animal.rarity)
+    outcome.berries = raid_berries(animal.rarity, outcome.share)
+    await add_points(session, scope, user_id, outcome.berries)
     outcome.items.append(await give_item(session, scope, user_id, drop_rarity(animal.rarity, damage)))
     fallen = await session.scalar(select(RaidBoss.killed_at).where(RaidBoss.id == raid.id))
     if fallen:
