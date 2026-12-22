@@ -134,8 +134,16 @@ class Admin(commands.Cog):
 
     @give_animal.autocomplete("animal")
     async def give_animal_autocomplete(self, interaction: discord.Interaction, current: str):
+        # The animals of the target's world (the member option if already
+        # filled, the invoker otherwise), the only ones the command accepts.
+        if interaction.guild is None:
+            return []
+        target = getattr(interaction.namespace, "member", None) or interaction.user
+        world = await worlds.player_world(interaction.guild.id, target.id)
         async with SessionLocal() as session:
-            names = (await session.execute(select(Animal.name).order_by(Animal.name))).scalars().all()
+            names = (
+                await session.execute(select(Animal.name).where(worlds.animals_of(world)).order_by(Animal.name))
+            ).scalars().all()
         needle = _fold(current)
         # Discord caps autocomplete at 25 choices.
         return [app_commands.Choice(name=n, value=n) for n in names if needle in _fold(n)][:25]
