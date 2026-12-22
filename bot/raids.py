@@ -7,9 +7,8 @@ Every player of the world attacks it once a day with their team
 (bot/combat.py: up to RAID_ROUNDS rounds); the damage goes into a shared pool
 of hit points, RAID_HP_PER_PLAYER[rarity] × the players active then. Every
 attack pays berries (raid_berries) and drops an item (bot/items.py), so
-nobody leaves empty-handed, and once
-the boss falls every participant gets a bonus item, those who attack it
-later too (it can still be attacked once dead). The item's rarity is drawn
+nobody leaves empty-handed, and once the boss falls every participant gets a
+bonus item and berries (kill_berries), those who attack it later too (it can still be attacked once dead). The item's rarity is drawn
 from the boss's DROP_TABLE, bent by the player's contribution (drop_odds):
 dealing less than one's share lowers the odds of the rarer items.
 """
@@ -95,6 +94,14 @@ RAID_BERRIES = {
     "dinosaur": 15000,
 }
 RAID_BERRIES_FLOOR = 0.25
+# When the boss falls, every participant (and every later attacker) also
+# gets this share of RAID_BERRIES, the same for all whatever their damage:
+# bringing it down is the server's goal.
+KILL_BERRIES_PCT = 50
+
+
+def kill_berries(boss_rarity: str) -> int:
+    return RAID_BERRIES[boss_rarity] * KILL_BERRIES_PCT // 100
 
 
 def raid_berries(boss_rarity: str, share: float = 1.0) -> int:
@@ -184,6 +191,7 @@ class AttackOutcome:
     items: list[Item] = field(default_factory=list)  # the attacker's loot
     share: float = 0.0  # the attack's contribution (see contribution)
     berries: int = 0
+    kill_berries: int = 0  # the attacker's share of the kill bonus, if they got it now
     bonus_users: list[int] = field(default_factory=list)  # others who got the kill bonus now
 
 
@@ -237,10 +245,13 @@ async def attack(session, scope: int, user_id: int, team, rng: random.Random | N
                 .values(bonus=True).returning(RaidAttack.user_id, RaidAttack.damage)
             )
         ).all()
+        bonus_berries = kill_berries(animal.rarity)
         for winner, their_damage in winners:
             item = await give_item(session, scope, winner, drop_rarity(animal.rarity, their_damage))
+            await add_points(session, scope, winner, bonus_berries)
             if winner == user_id:
                 outcome.items.append(item)
+                outcome.kill_berries = bonus_berries
             else:
                 outcome.bonus_users.append(winner)
     await session.commit()

@@ -309,8 +309,9 @@ class Raids(commands.Cog):
             attacks = await raids.attacks_of(session, boss.id)
         left = max(0, boss.max_hp - boss.damage)
         state = (
-            "☠️ **Vaincu !** Chaque participant a reçu un item bonus, "
-            "et ceux qui l'attaquent encore aujourd'hui le reçoivent aussi."
+            f"☠️ **Vaincu !** Chaque participant a reçu un item bonus et "
+            f"{format_number(raids.kill_berries(animal.rarity))} {CURRENCY_NAME}, "
+            "et ceux qui l'attaquent encore aujourd'hui les reçoivent aussi."
             if boss.killed_at else
             f"`{_bar(left, boss.max_hp)}` {format_number(left)}/{format_number(boss.max_hp)} PV"
         )
@@ -320,7 +321,8 @@ class Raids(commands.Cog):
             "",
             "Chaque joueur l'attaque **une fois par jour** avec son équipe "
             f"(`{PREFIX}equipe`), {RAID_ROUNDS} tours au plus. Chaque attaque rapporte des {CURRENCY_NAME} "
-            "et un item ; s'il tombe avant minuit, **tous les participants** reçoivent un item de plus.",
+            f"et un item ; s'il tombe avant minuit, **tous les participants** reçoivent un item de plus "
+            f"et {format_number(raids.kill_berries(animal.rarity))} {CURRENCY_NAME}.",
             f"Nouveau boss <t:{raids.next_reset()}:R>.",
         ]
         share = raids.RAID_HP_PER_PLAYER[animal.rarity]
@@ -417,7 +419,8 @@ class Raids(commands.Cog):
             outcome_lines.append("☠️ **Tu portes le coup final !** Le boss tombe.")
             if outcome.bonus_users:
                 outcome_lines.append(
-                    "Item bonus pour les autres participants : " + ", ".join(f"<@{u}>" for u in outcome.bonus_users)
+                    f"Item bonus et {format_number(outcome.kill_berries)} {CURRENCY_NAME} pour les autres "
+                    "participants : " + ", ".join(f"<@{u}>" for u in outcome.bonus_users)
                 )
         elif not fallen:
             outcome_lines.append(f"Il reste au boss {format_number(outcome.hp_after)} PV.")
@@ -425,7 +428,9 @@ class Raids(commands.Cog):
             f"📊 {_chance(100 * outcome.share)} de ta part → {_odds_line(raids.drop_odds(rarity, outcome.share))}"
         )
         outcome_lines.append(
-            f"🎁 Butin : **+{format_number(outcome.berries)}** {CURRENCY_NAME} · " + " · ".join(loot)
+            f"🎁 Butin : **+{format_number(outcome.berries + outcome.kill_berries)}** {CURRENCY_NAME}"
+            + (f" (dont {format_number(outcome.kill_berries)} du boss vaincu)" if outcome.kill_berries else "")
+            + " · " + " · ".join(loot)
         )
         final = _fight_embed(result, image, team_hp, boss_hp, outcome_lines, title,
                              discord.Color.gold() if outcome.killed else color)
@@ -450,8 +455,8 @@ class Raids(commands.Cog):
             title=f"🎁 Butin de {animal.name}",
             description=(
                 f"Chaque attaque rapporte **{format_number(raids.raid_berries(animal.rarity))}** "
-                f"{CURRENCY_NAME} et **un** item, tiré selon ces chances (et un de plus pour chaque "
-                "participant si le boss tombe). C'est si tu fais ta part, "
+                f"{CURRENCY_NAME} et **un** item, tiré selon ces chances (s'il tombe, chaque participant "
+                f"reçoit un item de plus et {format_number(raids.kill_berries(animal.rarity))} {CURRENCY_NAME}). C'est si tu fais ta part, "
                 f"**{format_number(raids.RAID_HP_PER_PLAYER[animal.rarity])}** dégâts ; à la moitié, par "
                 f"exemple : {format_number(raids.raid_berries(animal.rarity, 0.5))} {CURRENCY_NAME} et "
                 f"{_odds_line(raids.drop_odds(animal.rarity, 0.5))}."
