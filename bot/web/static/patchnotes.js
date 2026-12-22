@@ -3,6 +3,13 @@
 // interpreted (app.js escapes the rest).
 const PATCH_NOTES = [
   {
+    date: "2026-12-22",
+    title: "Réveil d'un dinosaure 🦴",
+    items: [
+      "Quand tu réveilles un dinosaure avec tes **fragments de fossile**, sa **fiche** s'affiche maintenant comme pour un roll : photo, description, aura et revenu de totem, collections, copies que tu as déjà, et `new` si c'est ton premier. Il est déjà sauvé, donc pas de bouton.",
+    ],
+  },
+  {
     date: "2026-12-18",
     title: "Troupeau renforcé 🦕",
     items: [
