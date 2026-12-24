@@ -7,6 +7,7 @@ from discord.ext import commands
 from sqlalchemy import select
 
 from .. import worlds
+from .portal import notify_unlock
 from ..db import SessionLocal
 from ..economy import (
     APPEAL,
@@ -124,7 +125,7 @@ class Admin(commands.Cog):
             rescue = Rescue(guild_id=gid, user_id=target.id, animal_id=found.id, appeal=appeal)
             give_stats(rescue, found)
             session.add(rescue)
-            await worlds.record_key_acquisition(session, gid, target.id, found.scientific_name)
+            new_world = await worlds.record_key_acquisition(session, gid, target.id, found.scientific_name)
             await session.commit()
         await ctx.send(
             f"{target.mention} reçoit **{found.name}** · {rarity_initials(found.rarity)} ({format_appeal(appeal)})."
@@ -132,6 +133,12 @@ class Admin(commands.Cog):
             ephemeral=True,
             allowed_mentions=discord.AllowedMentions.none(),
         )
+
+        if new_world == 2:
+            if ctx.interaction is not None and target.id == ctx.author.id:
+                await notify_unlock(ctx.interaction.followup.send, ephemeral=True)
+            else:
+                await notify_unlock(target.send)
 
     @give_animal.autocomplete("animal")
     async def give_animal_autocomplete(self, interaction: discord.Interaction, current: str):
