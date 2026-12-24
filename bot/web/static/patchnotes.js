@@ -3,6 +3,13 @@
 // interpreted (app.js escapes the rest).
 const PATCH_NOTES = [
   {
+    date: "2026-12-24",
+    title: "Chasse aux fossiles 🎯",
+    items: [
+      "`/hunt` marche maintenant aussi pour le **réveil d'un dinosaure** avec les fragments : si ta proie est un des dinosaures qui peuvent sortir, elle a **10 fois plus de chances** que chacun des autres, re-roll compris.",
+    ],
+  },
+  {
     date: "2026-12-22",
     title: "Réveil d'un dinosaure 🦴",
     items: [
