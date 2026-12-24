@@ -15,7 +15,7 @@ stay on the real guild: they're about the player, not a world.
 
 from dataclasses import dataclass
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.sqlite import insert
 
 from .models import Animal, PlayerWorld, Rescue, WorldScope
@@ -108,6 +108,26 @@ def animals_of(world: int):
     return Animal.world == world
 
 
+async def record_key_acquisition(session, scope: int, user_id: int, scientific_name: str) -> None:
+    """Persist a key unlock in the caller's transaction, without committing."""
+    world = WORLD.get(await world_of(session, scope))
+    if world is None or world.key != scientific_name or world.number >= len(WORLDS):
+        return
+    guild_id = scope if scope > 0 else await session.scalar(
+        select(WorldScope.guild_id).where(WorldScope.id == -scope)
+    )
+    if guild_id is None:
+        return
+    unlocked = world.number + 1
+    await session.execute(
+        insert(PlayerWorld).values(guild_id=guild_id, user_id=user_id, current=1, unlocked=unlocked)
+        .on_conflict_do_update(
+            index_elements=["guild_id", "user_id"],
+            set_={"unlocked": func.max(PlayerWorld.unlocked, unlocked)},
+        )
+    )
+
+
 async def unlocked_worlds(session, guild_id: int, user_id: int) -> int:
     """The last world a player has unlocked, checking the keys: owning a
     world's key species unlocks the next one for good (stored, so trading
@@ -134,7 +154,7 @@ async def unlocked_worlds(session, guild_id: int, user_id: int) -> int:
         await session.execute(
             insert(PlayerWorld)
             .values(guild_id=guild_id, user_id=user_id, current=row.current if row else 1, unlocked=unlocked)
-            .on_conflict_do_update(index_elements=["guild_id", "user_id"], set_={"unlocked": unlocked})
+            .on_conflict_do_update(index_elements=["guild_id", "user_id"], set_={"unlocked": func.max(PlayerWorld.unlocked, unlocked)})
         )
         await session.commit()
     return unlocked
