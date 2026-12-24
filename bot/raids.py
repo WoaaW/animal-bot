@@ -219,17 +219,22 @@ async def attack(session, scope: int, user_id: int, team, rng: random.Random | N
     await session.execute(
         update(RaidAttack).where(RaidAttack.raid_id == raid.id, RaidAttack.user_id == user_id)
         .values(damage=RaidAttack.damage + damage)
+        .execution_options(synchronize_session=False)
     )
     killed = False
     if left:
         await session.execute(
-            update(RaidBoss).where(RaidBoss.id == raid.id).values(damage=func.min(RaidBoss.max_hp, RaidBoss.damage + min(damage, left)))
+            update(RaidBoss).where(RaidBoss.id == raid.id)
+            .values(damage=func.min(RaidBoss.max_hp, RaidBoss.damage + min(damage, left)))
+            # `raid` is still used below: SQLAlchemy must not expire it.
+            .execution_options(synchronize_session=False)
         )
         killed = (
             await session.execute(
                 update(RaidBoss)
                 .where(RaidBoss.id == raid.id, RaidBoss.killed_at.is_(None), RaidBoss.damage >= RaidBoss.max_hp)
                 .values(killed_at=datetime.utcnow())
+                .execution_options(synchronize_session=False)
             )
         ).rowcount == 1
     outcome = AttackOutcome(result, animal, raid.max_hp, left, max(0, left - damage) if left else 0, killed)
@@ -246,6 +251,7 @@ async def attack(session, scope: int, user_id: int, team, rng: random.Random | N
             await session.execute(
                 update(RaidAttack).where(RaidAttack.raid_id == raid.id, ~RaidAttack.bonus)
                 .values(bonus=True).returning(RaidAttack.user_id, RaidAttack.damage)
+                .execution_options(synchronize_session=False)
             )
         ).all()
         bonus_berries = kill_berries(animal.rarity)
