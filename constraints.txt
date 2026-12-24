@@ -1,0 +1,21 @@
+# The exact version of every library, the same on the Pi, the development
+# computer and GitHub Actions:
+#   pip install -c constraints.txt -e .
+# pyproject.toml says which libraries the bot needs, this file which versions.
+# To upgrade: change them here, push, and install on the Pi once the tests pass.
+aiohappyeyeballs==2.7.1
+aiohttp==3.14.5
+aiosignal==1.4.0
+aiosqlite==0.22.1
+attrs==26.1.0
+audioop-lts==0.2.2
+discord.py==2.7.1
+frozenlist==1.8.0
+greenlet==3.5.6
+idna==3.20
+multidict==7.2.1
+propcache==0.5.4
+python-dotenv==1.2.4
+SQLAlchemy==2.1.8
+typing_extensions==4.16.0
+yarl==1.25.1

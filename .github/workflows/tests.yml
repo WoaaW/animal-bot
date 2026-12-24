@@ -30,6 +30,6 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
           cache: pip
-          cache-dependency-path: pyproject.toml
-      - run: pip install -e .
+          cache-dependency-path: constraints.txt
+      - run: pip install -c constraints.txt -e .
       - run: python -W ignore -m unittest discover -s tests -v

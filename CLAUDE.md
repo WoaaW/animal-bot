@@ -12,7 +12,7 @@ Stack: Python 3.10+, `discord.py` 2.x, SQLAlchemy 2.x async, SQLite (via `aiosql
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
-pip install -e .
+pip install -c constraints.txt -e .   # the exact versions the Pi and GitHub Actions use
 cp .env.example .env          # then paste your bot token
 python -m bot.seed            # populate the animal table (idempotent)
 python -m bot                 # run the bot
