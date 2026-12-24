@@ -249,6 +249,7 @@ class Round:
     events: list[Event]
     team_hp: list[int]
     enemy_hp: list[int]  # as FightResult.enemies
+    team_max_hp: list[int] = field(default_factory=list)  # historical caps for the display
 
     @property
     def lines(self) -> list[str]:
@@ -265,6 +266,7 @@ class FightResult:
     enemies: list[Fighter]
     traits: dict[str, float]
     rounds: list[Round] = field(default_factory=list)
+    initial_team_hp: list[int] = field(default_factory=list)
 
     @property
     def boss(self) -> Fighter:
@@ -314,7 +316,8 @@ class _Fight:
                 summoned=True, image=boss.image,
             )
             self.team.append(clone)
-        self.result = FightResult(False, 0, self.team, [boss], self.traits)
+        self.result = FightResult(False, 0, self.team, [boss], self.traits,
+                                  initial_team_hp=[f.hp for f in self.team])
 
     def log(self, kind: str, text: str, actor: Fighter | None = None, target: Fighter | None = None,
             amount: int = 0) -> None:
@@ -446,7 +449,11 @@ class _Fight:
             attacker.poison = min(it.DARD_STACKS, attacker.poison + 1)
             attacker.poison_value = self.attack_of(attacker) * it.DARD_PCT
         if attacker.has("orbe_sang") and attacker.alive:
+            before = attacker.hp
             attacker.hp = max(1, attacker.hp - round(attacker.max_hp * it.ORBE_COST))
+            spent = before - attacker.hp
+            if spent:
+                self.log("item", f"🩸 Orbe de sang : {attacker.name} sacrifie {spent} PV.", attacker, attacker, spent)
         if crit and "fulgurite" in self.held and not free and boss.alive:
             others = [f for f in self.standing() if f is not attacker]
             if others:
@@ -611,7 +618,9 @@ class _Fight:
             self.direct_to_boss(poison, f"🦂 Le venin ronge {self.boss.name}")
         for f in self.standing():
             if f.has("baies"):
-                self.heal(f, f.max_hp * it.BAIES_HEAL)
+                healed = self.heal(f, f.max_hp * it.BAIES_HEAL)
+                if healed:
+                    self.log("heal", f"🌿 Les baies soignent {f.name} : +{healed} PV.", f, f, healed)
 
     def boss_left(self) -> int:
         """The boss's hit points as shown: in raid mode, what's left of the pool."""
@@ -624,7 +633,8 @@ class _Fight:
                      None, self.boss)
 
     def snapshot(self, header: str) -> None:
-        self.result.rounds.append(Round(header, self.events, [f.hp for f in self.team], [self.boss_left()]))
+        self.result.rounds.append(Round(header, self.events, [f.hp for f in self.team], [self.boss_left()],
+                                        [f.max_hp for f in self.team]))
         self.events = []
 
     def play(self) -> FightResult:
