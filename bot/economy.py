@@ -839,6 +839,16 @@ async def hatch_fossils(
         names = [s for g in DINO_GROUPS if group_key is None or g.key == group_key for s in g.species]
     else:
         names = list(world_dinos(world))
+    dinos = (
+        await session.execute(
+            select(Animal).where(
+                worlds.animals_of(world), Animal.scientific_name.in_(names),
+                Animal.rarity == DINO_TIER, ~Animal.boss,
+            )
+        )
+    ).scalars().all()
+    if not dinos:
+        return None
     status = await _update_player(
         session, guild_id, user_id,
         PlayerState.fossils >= FOSSILS_PER_DINO,
@@ -846,11 +856,6 @@ async def hatch_fossils(
     )
     if status is None:
         return None
-    dinos = (
-        await session.execute(
-            select(Animal).where(worlds.animals_of(world), Animal.scientific_name.in_(names))
-        )
-    ).scalars().all()
     species = await rescued_species(session, guild_id, user_id)
     owned = {a.id for a in species}
     wished_ids = set(
@@ -947,6 +952,13 @@ async def _give_rescue(session: AsyncSession, guild_id: int, rescue_id: int, fro
     if result.rowcount == 1:
         # Its items stay with the giver, back in their bag (bot/items.py).
         await session.execute(unequip_rescue(rescue_id))
+        name = await session.scalar(
+            select(Animal.scientific_name).join(Rescue, Rescue.animal_id == Animal.id)
+            .where(Rescue.id == rescue_id)
+        )
+        # Also preserve a legacy owner's unlock if they never ran !world.
+        await worlds.record_key_acquisition(session, guild_id, from_id, name)
+        await worlds.record_key_acquisition(session, guild_id, to_id, name)
         return None
     in_reserve = await session.scalar(
         select(Rescue.in_reserve).where(Rescue.id == rescue_id, Rescue.guild_id == guild_id, Rescue.user_id == from_id)
