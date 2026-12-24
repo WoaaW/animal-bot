@@ -44,6 +44,7 @@ from ..models import Animal, CollectionWish, Rescue, Roll, Wish
 from ..settings import get_settings, settings_of
 from ..combat import TRAIT
 from ..stats import STATS, format_stats, format_value, give_stats, has_stats, power, profile_of, stat_bounds
+from .detail_view import DetailView
 
 # Base weight of each tier, in % of the full table. A roll picks the tier
 # first, then an animal uniformly within it, so the odds don't depend on how
@@ -344,7 +345,8 @@ def add_stats_field(embed: discord.Embed, animal: Animal, rescues: list[Rescue])
         lines.append(f"{format_appeal(rescue.appeal)} · 💪 {power(rescue, animal)} · {format_stats(rescue)}")
     if len(ranked) > MAX_STAT_COPIES:
         lines.append(f"… et {len(ranked) - MAX_STAT_COPIES} autres")
-    embed.add_field(name="Stats de combat", value="\n".join(lines), inline=False)
+    text = "\n".join(lines)
+    embed.add_field(name="Stats de combat", value=text if len(text) <= 1024 else text[:1021] + "…", inline=False)
 
 
 async def _collection_wishers(session, guild_id: int, animal: Animal) -> dict[int, list[str]]:
@@ -1112,7 +1114,8 @@ class Rolls(commands.Cog):
         ][:25]
 
     async def _roll(
-        self, ctx: commands.Context, special: milestones.Milestone | None = None, count: int | None = None
+        self, ctx: commands.Context, special: milestones.Milestone | None = None, count: int | None = None,
+        *, expected_scope: int | None = None,
     ) -> None:
         """`count` rolls at once: regular ones (/rescue, /rescue 5; None means
         the player's default_rolls setting), or the daily special roll among
@@ -1129,6 +1132,8 @@ class Rolls(commands.Cog):
         async with SessionLocal() as session:
             # The player's world (bot/worlds.py) stands in for the guild.
             gid = await worlds.player_scope(session, ctx.guild.id, ctx.author.id)
+            if expected_scope is not None and gid != expected_scope:
+                return
             world = await worlds.world_of(session, gid)
             prefs = await get_settings(session, ctx.guild.id, ctx.author.id)
             if special is not None:
@@ -1752,8 +1757,29 @@ class Rolls(commands.Cog):
         add_collections_field(embed, found, species)
         if ctx.guild is not None:
             add_copies_field(embed, found, copies)
-        if has_stats(found.world):
+        if has_stats(found.world) and gid is not None:
             add_stats_field(embed, found, stat_copies)
+            summary = animal_embed(found, full=False)
+            if len(summary.description or "") > 550:
+                summary.description = summary.description[:549] + "…"
+            if found.image_url:
+                summary.set_image(url=None)
+                summary.set_thumbnail(url=found.image_url)
+            profile = profile_of(found)
+            trait = TRAIT.get(found.trait)
+            lines = [f"{profile.emoji} {profile.label}"]
+            if trait:
+                lines.append(f"{trait.emoji} {trait.label}")
+            ranked = sorted((r for r in stat_copies if r.hp), key=lambda r: power(r, found), reverse=True)
+            lines.append(f"{len(copies)} exemplaire(s) dans ta réserve")
+            if ranked:
+                lines.append(f"Meilleur : {format_appeal(ranked[0].appeal)} · 💪 {power(ranked[0], found)}")
+            if found.boss:
+                lines.append("Boss de raid : ne se roll pas.")
+            summary.add_field(name="Combat", value="\n".join(lines), inline=False)
+            view = DetailView(ctx.author.id, gid, summary, embed)
+            view.message = await ctx.send(embed=summary, view=view)
+            return
         await ctx.send(embed=embed)
 
     @info.autocomplete("animal")
