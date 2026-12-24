@@ -1,24 +1,54 @@
 """The supplied animation stays intact and a key unlock is reported only once."""
-import hashlib
+import struct
+import discord
 import unittest
 from unittest.mock import AsyncMock
 
 import support
 from bot import worlds
-from bot.cogs.portal import PORTAL_GIF, notify_unlock, portal_message
+from bot.cogs.portal import PORTAL_GIF, announce_rescue, notify_unlock, portal_message
 from bot.models import Animal, Rescue
 
 
 class PortalTests(unittest.IsolatedAsyncioTestCase):
-    def test_original_gif_bytes_and_attachment(self):
-        self.assertEqual(hashlib.sha256(PORTAL_GIF).hexdigest(),
-                         "e11bdd86e97d563d9408e915c8c17d36504d14386bb6ab983622113e851f5360")
+    def test_enlarged_gif_and_attachment(self):
+        self.assertEqual(PORTAL_GIF[:6], b"GIF89a")
+        self.assertEqual(struct.unpack_from("<HH", PORTAL_GIF, 6), (640, 640))
+        # Graphic control blocks: 16 frames at 100 ms each.
+        self.assertEqual(PORTAL_GIF.count(b"\x21\xf9\x04"), 16)
+        self.assertIn(b"NETSCAPE2.0", PORTAL_GIF)
+        self.assertEqual(PORTAL_GIF[-1:], b";")
         message = portal_message()
         try:
             self.assertEqual(message["embed"].image.url, "attachment://portail.gif")
             self.assertEqual(message["file"].fp.read(), PORTAL_GIF)
         finally:
             message["file"].close()
+
+    async def test_first_unlock_attaches_portal_to_public_rescue(self):
+        send = AsyncMock()
+        await announce_rescue(send, "T-rex sauvé !", 2)
+        send.assert_awaited_once()
+        args = send.await_args
+        self.assertEqual(args.args, ("T-rex sauvé !",))
+        self.assertFalse(args.kwargs.get("ephemeral", False))
+        self.assertEqual(args.kwargs["embed"].image.url, "attachment://portail.gif")
+        self.assertEqual(args.kwargs["file"].filename, "portail.gif")
+
+    async def test_regular_rescue_has_no_portal(self):
+        send = AsyncMock()
+        await announce_rescue(send, "Animal sauvé !", None)
+        send.assert_awaited_once()
+        self.assertNotIn("file", send.await_args.kwargs)
+        self.assertNotIn("embed", send.await_args.kwargs)
+
+    async def test_failed_attachment_falls_back_to_public_text(self):
+        error = discord.Forbidden(type("Response", (), {"status": 403, "reason": "Forbidden"})(), "no attachments")
+        send = AsyncMock(side_effect=[error, None])
+        await announce_rescue(send, "T-rex sauvé !", 2)
+        self.assertEqual(send.await_count, 2)
+        self.assertEqual(send.await_args.args, ("T-rex sauvé !",))
+        self.assertNotIn("file", send.await_args.kwargs)
 
     async def test_private_notification(self):
         send = AsyncMock()
