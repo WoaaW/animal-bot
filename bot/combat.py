@@ -116,6 +116,9 @@ FRONT, BACK = 1, 2  # Rescue.team values (0: not in the team)
 ROW_LABEL = {FRONT: "Avant", BACK: "Arrière"}
 MAX_BACK = 3              # the back row holds this many at most
 BACK_DAMAGE = 1.25        # the back row's damage while the front still stands
+# A gauge worth an attack. Not quite 1: adding 0.60 five times gives
+# 2.9999999999999996, which would cost the third attack.
+FULL_GAUGE = 1 - 1e-9
 MAX_DODGE = 600           # tenths of a percent
 SWEEP_EVERY = 3           # every third round the opponent hits the whole team…
 SWEEP_DAMAGE = 0.5        # …at this share of a normal hit
@@ -538,7 +541,7 @@ class _Fight:
             if not f.alive or not self.boss.alive:
                 continue
             f.gauge += self.speed_of(f)
-            while f.gauge >= 1 and f.alive and self.boss.alive:
+            while f.gauge >= FULL_GAUGE and f.alive and self.boss.alive:
                 f.gauge -= 1
                 self.team_attack(f)
 
