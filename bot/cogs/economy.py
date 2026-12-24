@@ -372,6 +372,9 @@ class ShopView(discord.ui.View):
         if interaction.user.id != self.owner_id:
             await interaction.response.send_message("Ce n'est pas ta boutique ! Ouvre la tienne avec `/shop`.", ephemeral=True)
             return False
+        if interaction.guild is None or await worlds.scope(interaction.guild.id, interaction.user.id) != self.guild_id:
+            await interaction.response.send_message("Cette boutique appartient à un autre monde.", ephemeral=True)
+            return False
         return True
 
     async def _buy(self, interaction: discord.Interaction, upgrade: str) -> None:
