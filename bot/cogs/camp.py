@@ -16,11 +16,11 @@ from ..config import PREFIX, RAID_REPEAT
 from ..db import SessionLocal
 from ..economy import CURRENCY_NAME, collect_reserve, get_reserve_status, get_status
 from ..items import ITEM, equip, equipped_on, item_name, items_of, unequip
-from ..models import Animal, RaidAttack, RaidBoss, Rescue
+from ..models import Animal, Item, RaidAttack, RaidBoss, Rescue
 from ..stats import STATS, format_value, has_stats, power, profile_of
 from .raid_display import bar
 from .raids import _members, _traits_line
-from .rolls import RARITY_COLOR, RARITY_LABEL, format_appeal, format_number
+from .rolls import RARITY_COLOR, RARITY_LABEL, _fold, format_appeal, format_number
 
 PAGE_SIZE = 8
 COLOR = discord.Color.dark_green()
@@ -68,6 +68,23 @@ def animal_card(rescue, animal, held, expanded=False):
     return embed
 
 
+class SearchModal(discord.ui.Modal, title="Filtrer la liste"):
+    query = discord.ui.TextInput(label="Nom ou mot-clé", required=False, max_length=100)
+
+    def __init__(self, view):
+        super().__init__(timeout=180)
+        self.camp = view
+        self.revision = view.revision
+        self.query.default = view.query
+
+    async def on_submit(self, interaction):
+        async def apply():
+            self.camp.query = str(self.query.value).strip()
+            self.camp.index = 0
+
+        await self.camp.run(interaction, self.revision, apply, modal=True)
+
+
 class CampView(discord.ui.View):
     def __init__(self, ctx: commands.Context, scope: int, world: int):
         super().__init__(timeout=300)
@@ -82,6 +99,7 @@ class CampView(discord.ui.View):
         self.origin = "team"
         self.expanded = False
         self.notice = ""
+        self.query = ""
         self.revision = 0
         self.message = None
         self.lock = asyncio.Lock()
@@ -94,10 +112,13 @@ class CampView(discord.ui.View):
             return False
         return True
 
-    async def run(self, interaction, revision, action):
+    async def run(self, interaction, revision, action, *, modal=False):
         # A double click on an old screen must never spend a second roll.
-        await interaction.response.defer()
+        await interaction.response.defer(ephemeral=modal, thinking=modal)
         async with self.lock:
+            if interaction.user.id != self.owner_id or interaction.guild_id != self.guild_id:
+                await interaction.followup.send("Ce campement n'est pas à toi.", ephemeral=True)
+                return
             if self.is_finished() or revision != self.revision:
                 await interaction.followup.send("Ce menu a changé. Utilise ses boutons actuels.", ephemeral=True)
                 return
@@ -107,7 +128,11 @@ class CampView(discord.ui.View):
             self.notice = ""
             await action()
             embed = await self.render()
-            await interaction.edit_original_response(embed=embed, view=self, allowed_mentions=discord.AllowedMentions.none())
+            if modal:
+                await self.message.edit(embed=embed, view=self, allowed_mentions=discord.AllowedMentions.none())
+                await interaction.delete_original_response()
+            else:
+                await interaction.edit_original_response(embed=embed, view=self, allowed_mentions=discord.AllowedMentions.none())
 
     def button(self, label, action, *, row=1, style=discord.ButtonStyle.secondary, disabled=False, emoji=None):
         button = discord.ui.Button(label=label, row=row, style=style, disabled=disabled, emoji=emoji)
@@ -139,6 +164,28 @@ class CampView(discord.ui.View):
     async def go(self, page):
         self.page, self.index, self.expanded = page, 0, False
         self.selected = None
+        self.query = ""
+
+    def search_button(self):
+        button = discord.ui.Button(label="Rechercher", emoji="🔎", row=1, style=discord.ButtonStyle.secondary)
+        revision = self.revision
+
+        async def callback(interaction):
+            if revision != self.revision or self.is_finished():
+                await interaction.response.send_message("Ce menu a changé.", ephemeral=True)
+                return
+            await interaction.response.send_modal(SearchModal(self))
+
+        button.callback = callback
+        self.add_item(button)
+        if self.query:
+            self.button("Effacer le filtre", self.clear_filter, row=1)
+
+    async def clear_filter(self):
+        self.query, self.index = "", 0
+
+    async def back_to_origin(self):
+        self.page, self.selected, self.expanded = self.origin, None, False
 
     def nav(self):
         for page, label, emoji in (
@@ -262,9 +309,14 @@ class CampView(discord.ui.View):
 
     async def collection(self, session):
         rows = await self.owned(session)
+        if self.query:
+            needle = _fold(self.query)
+            rows = [(r, a) for r, a in rows if needle in _fold(f"{a.name} {a.scientific_name} {RARITY_LABEL[a.rarity]} #{r.id}")]
         shown, self.index, count = page_slice(rows, self.index)
+        empty = "Aucun animal trouvé." if self.query else "Sauve un animal avec un roll pour commencer."
         embed = discord.Embed(title=f"📖 Tes animaux · {len(rows)} exemplaires",
-                              description="\n".join(copy_line(r, a) for r, a in shown) or "Sauve un animal avec un roll pour commencer.", color=COLOR)
+                              description="\n".join(copy_line(r, a) for r, a in shown) or empty, color=COLOR)
+        self.search_button()
         embed.set_footer(text=f"Page {self.index + 1}/{count} · Les doublons sont affichés séparément.")
         self.choose([self.copy_option(r, a) for r, a in shown], self.open_animal, "Inspecter un animal")
         self.pagination(count)
@@ -273,12 +325,12 @@ class CampView(discord.ui.View):
     async def animal(self, session):
         rows = await self.owned(session, self.selected)
         if not rows:
-            await self.go(self.origin)
+            await self.back_to_origin()
             self.notice = "Cet exemplaire n'est plus dans ta réserve."
             return None
         r, a = rows[0]
         held = (await equipped_on(session, [r.id])).get(r.id, [])
-        self.button("Retour", lambda: self.go(self.origin), row=1)
+        self.button("Retour", self.back_to_origin, row=1)
         self.button("Vue simple" if self.expanded else "Statistiques", self.toggle_details, row=1, emoji="📊")
         if not r.team:
             self.button("Ajouter à l'équipe", lambda: self.change_team(None), row=1, style=discord.ButtonStyle.success)
@@ -319,13 +371,17 @@ class CampView(discord.ui.View):
         owned = await items_of(session, self.scope, self.owner_id)
         rank = {r: i for i, r in enumerate(raids.ITEM_RARITIES)}
         owned.sort(key=lambda i: (i.rescue_id is None, -rank.get(i.rarity, 0), i.id))
+        if self.query:
+            needle = _fold(self.query)
+            owned = [i for i in owned if needle in _fold(f"{item_name(i)} {RARITY_LABEL[i.rarity]} #{i.id}")]
         shown, self.index, count = page_slice(owned, self.index)
+        self.search_button()
         worn = sum(i.rescue_id is not None for i in owned)
         embed = discord.Embed(title=f"🎒 Ton inventaire · {len(owned)} objets",
                               description="\n".join(
                                   f"{item_name(i)} · {RARITY_LABEL[i.rarity]}" + (" · Équipé" if i.rescue_id else "")
                                   for i in shown
-                              ) or "Le raid quotidien te permet de trouver des équipements.", color=COLOR)
+                              ) or ("Aucun objet trouvé." if self.query else "Le raid quotidien te permet de trouver des équipements."), color=COLOR)
         embed.add_field(name="Équipés / dans le sac", value=f"{worn} / {len(owned) - worn}")
         embed.set_footer(text=f"Page {self.index + 1}/{count} · Sélectionne un objet pour voir son effet.")
         self.choose([discord.SelectOption(label=item_name(i)[:100], value=str(i.id),
@@ -335,7 +391,8 @@ class CampView(discord.ui.View):
         return embed
 
     async def selected_item(self, session):
-        return next((i for i in await items_of(session, self.scope, self.owner_id) if i.id == self.selected), None)
+        item = await session.get(Item, self.selected) if self.selected is not None else None
+        return item if item and item.guild_id == self.scope and item.user_id == self.owner_id else None
 
     async def item(self, session):
         item = await self.selected_item(session)
@@ -348,11 +405,14 @@ class CampView(discord.ui.View):
         embed = discord.Embed(title=item_name(item), description=f"**{RARITY_LABEL[item.rarity]}**\n"
                               + (kind.description if kind else "Effet inconnu."), color=RARITY_COLOR[item.rarity])
         embed.add_field(name="Équipé sur", value=holder[0][1].name if holder else "Personne", inline=False)
-        self.button("Retour", lambda: self.go("items"))
+        self.button("Retour", self.back_to_items)
         self.button("Équiper sur un combattant", self.pick_holder, style=discord.ButtonStyle.primary)
         if item.rescue_id is not None:
             self.button("Retirer l'objet", self.remove_item)
         return embed
+
+    async def back_to_items(self):
+        self.page, self.selected, self.expanded = "items", None, False
 
     async def pick_holder(self):
         self.page, self.index = "equip", 0
@@ -377,7 +437,11 @@ class CampView(discord.ui.View):
 
     async def equip_item(self, rescue_id):
         async with SessionLocal() as session:
-            if await equip(session, self.scope, self.owner_id, self.selected, rescue_id):
+            await teams.lock(session, self.scope, self.owner_id)
+            active = await session.scalar(select(Rescue.id).where(
+                Rescue.id == rescue_id, Rescue.guild_id == self.scope, Rescue.user_id == self.owner_id, Rescue.team > 0
+            ))
+            if active is not None and await equip(session, self.scope, self.owner_id, self.selected, rescue_id):
                 await session.commit()
                 self.notice = "✅ Équipement appliqué."
                 await self.back_to_item()
