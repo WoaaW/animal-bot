@@ -45,6 +45,7 @@ from ..settings import get_settings, settings_of
 from ..combat import TRAIT
 from ..stats import STATS, format_stats, format_value, give_stats, has_stats, power, profile_of, stat_bounds
 from .detail_view import DetailView
+from .portal import notify_unlock
 
 # Base weight of each tier, in % of the full table. A roll picks the tier
 # first, then an animal uniformly within it, so the odds don't depend on how
@@ -494,7 +495,7 @@ class RescueView(discord.ui.View):
                     )
                 )
                 unwished = result.rowcount > 0
-            await worlds.record_key_acquisition(session, self.guild_id, interaction.user.id, self.animal.scientific_name)
+            new_world = await worlds.record_key_acquisition(session, self.guild_id, interaction.user.id, self.animal.scientific_name)
             await session.commit()
         # A duplicate adds no species, so it can't complete anything.
         if any(a.id == self.animal.id for a in before):
@@ -533,14 +534,9 @@ class RescueView(discord.ui.View):
         if unwished:
             message += "\n⭐ Retiré de ta wishlist."
         await interaction.followup.send(message, allowed_mentions=discord.AllowedMentions.none())
-        # A world's key species (the T-rex in world 1) opens the next world:
-        # a hint for the rescuer only, worlds are a secret.
-        async with SessionLocal() as session:
-            world = worlds.WORLD.get(await worlds.world_of(session, self.guild_id))
-        if world and world.key == self.animal.scientific_name and world.number < len(worlds.WORLDS):
-            await interaction.followup.send(
-                f"🌀 Quelque chose s'est ouvert quelque part… Tape `{PREFIX}world`.", ephemeral=True
-            )
+        # The portal is secret, and only appears on a genuine new unlock.
+        if new_world == 2:
+            await notify_unlock(interaction.followup.send, ephemeral=True)
 
     @discord.ui.button(label="En savoir plus", style=discord.ButtonStyle.secondary)
     async def more(self, interaction: discord.Interaction, button: discord.ui.Button):
