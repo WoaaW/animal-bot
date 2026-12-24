@@ -45,7 +45,7 @@ from ..settings import get_settings, settings_of
 from ..combat import TRAIT
 from ..stats import STATS, format_stats, format_value, give_stats, has_stats, power, profile_of, stat_bounds
 from .detail_view import DetailView
-from .portal import notify_unlock
+from .portal import announce_rescue
 
 # Base weight of each tier, in % of the full table. A roll picks the tier
 # first, then an animal uniformly within it, so the odds don't depend on how
@@ -533,10 +533,7 @@ class RescueView(discord.ui.View):
         message += new_dino_perks(active_before, self.animal)
         if unwished:
             message += "\n⭐ Retiré de ta wishlist."
-        await interaction.followup.send(message, allowed_mentions=discord.AllowedMentions.none())
-        # The portal is secret, and only appears on a genuine new unlock.
-        if new_world == 2:
-            await notify_unlock(interaction.followup.send, ephemeral=True)
+        await announce_rescue(interaction.followup.send, message, new_world)
 
     @discord.ui.button(label="En savoir plus", style=discord.ButtonStyle.secondary)
     async def more(self, interaction: discord.Interaction, button: discord.ui.Button):
