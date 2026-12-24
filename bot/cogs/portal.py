@@ -731,6 +731,22 @@ def portal_message():
     return {"embed": embed, "file": discord.File(BytesIO(PORTAL_GIF), filename=filename)}
 
 
+async def announce_rescue(send, message: str, new_world: int | None):
+    """Attach the portal to the existing public rescue announcement, once."""
+    kwargs = {"allowed_mentions": discord.AllowedMentions.none()}
+    if new_world == 2:
+        portal = portal_message()
+        try:
+            await send(message, **portal, **kwargs)
+            return
+        except discord.HTTPException:
+            # Missing attachment/embed permissions must not hide the rescue.
+            pass
+        finally:
+            portal["file"].close()
+    await send(message, **kwargs)
+
+
 async def notify_unlock(send, *, ephemeral=False):
     """Send privately, falling back to the original hint if attachments fail."""
     kwargs = {"ephemeral": True} if ephemeral else {}
