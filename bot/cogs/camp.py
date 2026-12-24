@@ -1,6 +1,7 @@
-"""The private-to-its-owner controls of the prehistoric camp (prefix !play).
+"""The private-to-its-owner controls of the prehistoric camp (prefix !camp).
 
-Navigation edits one message. Only rolls create their usual public rescue cards.
+Navigation edits one message. Only rolls (their usual public rescue cards) and
+raid attacks (their animation) post in the channel.
 Every write delegates to the existing game services, not to the UI's snapshots.
 """
 import asyncio
@@ -19,7 +20,7 @@ from ..items import ITEM, equip, equipped_on, item_name, items_of, unequip
 from ..models import Animal, Item, RaidAttack, RaidBoss, Rescue
 from ..stats import STATS, format_value, has_stats, power, profile_of
 from .raid_display import bar
-from .raids import _members, _traits_line
+from .raids import _members, _odds_line, _traits_line, play_fight
 from .rolls import RARITY_COLOR, RARITY_LABEL, _fold, format_appeal, format_number
 
 PAGE_SIZE = 8
@@ -107,7 +108,7 @@ class CampView(discord.ui.View):
     async def interaction_check(self, interaction):
         if interaction.user.id != self.owner_id or interaction.guild_id != self.guild_id:
             await interaction.response.send_message(
-                f"Ce campement n'est pas à toi. Ouvre le tien avec {PREFIX}play.", ephemeral=True
+                f"Ce campement n'est pas à toi. Ouvre le tien avec {PREFIX}camp.", ephemeral=True
             )
             return False
         return True
@@ -120,19 +121,26 @@ class CampView(discord.ui.View):
                 await interaction.followup.send("Ce campement n'est pas à toi.", ephemeral=True)
                 return
             if self.is_finished() or revision != self.revision:
-                await interaction.followup.send("Ce menu a changé. Utilise ses boutons actuels.", ephemeral=True)
+                await interaction.followup.send("Ce menu avait changé : rien n'a été fait.", ephemeral=True)
+                # Draw it again: if its last update never reached Discord, the
+                # screen still has the old buttons and would stay stuck.
+                if not self.is_finished():
+                    await self.show(interaction, modal)
                 return
             if await worlds.scope(self.guild_id, self.owner_id) != self.scope:
                 await interaction.followup.send("Ce campement appartient à un autre monde.", ephemeral=True)
                 return
             self.notice = ""
             await action()
-            embed = await self.render()
-            if modal:
-                await self.message.edit(embed=embed, view=self, allowed_mentions=discord.AllowedMentions.none())
-                await interaction.delete_original_response()
-            else:
-                await interaction.edit_original_response(embed=embed, view=self, allowed_mentions=discord.AllowedMentions.none())
+            await self.show(interaction, modal)
+
+    async def show(self, interaction, modal):
+        embed = await self.render()
+        if modal:
+            await self.message.edit(embed=embed, view=self, allowed_mentions=discord.AllowedMentions.none())
+            await interaction.delete_original_response()
+        else:
+            await interaction.edit_original_response(embed=embed, view=self, allowed_mentions=discord.AllowedMentions.none())
 
     def button(self, label, action, *, row=1, style=discord.ButtonStyle.secondary, disabled=False, emoji=None):
         button = discord.ui.Button(label=label, row=row, style=style, disabled=disabled, emoji=emoji)
@@ -172,7 +180,8 @@ class CampView(discord.ui.View):
 
         async def callback(interaction):
             if revision != self.revision or self.is_finished():
-                await interaction.response.send_message("Ce menu a changé.", ephemeral=True)
+                # Refused and redrawn by run (a modal can't open after that).
+                await self.run(interaction, revision, self.refresh)
                 return
             await interaction.response.send_modal(SearchModal(self))
 
@@ -269,7 +278,7 @@ class CampView(discord.ui.View):
             self.notice = "Les rolls sont momentanément indisponibles."
             return
         await cog._roll(self.ctx, count=1, expected_scope=self.scope)
-        self.notice = "Le roll est affiché dans le salon."
+        self.notice = "Le résultat est dans le salon."
 
     async def collect(self):
         async with SessionLocal() as session:
@@ -473,7 +482,7 @@ class CampView(discord.ui.View):
         if self.expanded:
             embed.add_field(name="Butin", value=f"Contribution complète : {format_number(raids.raid_berries(animal.rarity))} {CURRENCY_NAME} + 1 objet.\n"
                             f"Part de dégâts : {format_number(raids.RAID_HP_PER_PLAYER[animal.rarity])}.\n"
-                            + " · ".join(f"{RARITY_LABEL[r]} {p:.1f} %" for r, p in raids.drop_odds(animal.rarity).items()), inline=False)
+                            + _odds_line(raids.drop_odds(animal.rarity)), inline=False)
         self.button("Attaquer", self.attack, style=discord.ButtonStyle.danger, disabled=not team or (mine is not None and not RAID_REPEAT))
         self.button("Vue simple" if self.expanded else "Butin détaillé", self.toggle_details)
         return embed
@@ -492,10 +501,16 @@ class CampView(discord.ui.View):
             if outcome is None:
                 self.notice = "Tu as déjà attaqué aujourd'hui."
                 return
-            loot = " · ".join(item_name(i) for i in outcome.items)
-            self.notice = (f"⚔️ {format_number(outcome.result.damage)} dégâts · "
-                           f"+{format_number(outcome.berries + outcome.kill_berries)} {CURRENCY_NAME}\n"
-                           f"🎁 {loot}" + ("\n☠️ Coup final ! Bonus distribué aux participants." if outcome.killed else ""))
+        # The write lock is released. The menu waits for the end of the fight,
+        # so it doesn't give the result away.
+        try:
+            await play_fight(self.ctx, outcome)
+        except discord.HTTPException:
+            pass  # the attack counts: its result is in the menu anyway
+        loot = " · ".join(item_name(i) for i in outcome.items)
+        self.notice = (f"⚔️ {format_number(outcome.result.damage)} dégâts · "
+                       f"+{format_number(outcome.berries + outcome.kill_berries)} {CURRENCY_NAME}\n"
+                       f"🎁 {loot}" + ("\n☠️ Coup final ! Bonus distribué aux participants." if outcome.killed else ""))
 
     async def render(self):
         # Each render invalidates callbacks from the preceding screen.
@@ -527,8 +542,8 @@ class CampView(discord.ui.View):
 
 
 class Camp(commands.Cog):
-    @commands.command(name="play", aliases=["camp", "campement"], hidden=True)
-    async def play(self, ctx):
+    @commands.command(name="camp", aliases=["campement"], hidden=True)
+    async def camp(self, ctx):
         if ctx.guild is None:
             return
         async with SessionLocal() as session:

@@ -126,6 +126,73 @@ class SkipView(discord.ui.View):
         self.skipped.set()
 
 
+async def play_fight(ctx: commands.Context, outcome: raids.AttackOutcome, style=None) -> None:
+    """Animate an attack in the channel, then show its result and loot (for
+    !raid attack and !camp). `style`: RAID_ANIMATION's by default."""
+    style = style or find_style(RAID_ANIMATION) or STYLES["a"]
+    loot = [format_item(i, RARITY_LABEL) for i in outcome.items]
+    rarity = outcome.animal.rarity
+    result = outcome.result
+    fallen = outcome.hp_before == 0
+    color = RARITY_COLOR.get(rarity, discord.Color.dark_red())
+    scene = Scene(
+        title=f"⚔️ {ctx.author.display_name} attaque {result.boss.name}",
+        color=color,
+        footer=_traits_line(result.traits),
+        team_hp=[f.max_hp for f in result.team],
+        enemy_hp=[outcome.hp_before],
+        note="Le boss est déjà tombé aujourd'hui : ton attaque compte quand même pour le butin."
+             if fallen else "L'attaque commence !",
+    )
+    frames = style.frames(result, scene)
+    view = SkipView(ctx.author.id)
+    message = await ctx.send(embed=frames[0], view=view)
+    for embed in frames[1:]:
+        try:
+            await asyncio.wait_for(view.skipped.wait(), timeout=style.seconds)
+            break
+        except asyncio.TimeoutError:
+            pass
+        try:
+            await message.edit(embed=embed)
+        except discord.HTTPException:
+            break
+    view.stop()
+    last = result.rounds[-1] if result.rounds else None
+    team_hp = last.team_hp if last else scene.team_hp
+    enemy_hp = last.enemy_hp if last else scene.enemy_hp
+    ending = (
+        "Tous tes animaux sont tombés." if not any(f.alive for f in result.team)
+        else f"Les {RAID_ROUNDS} tours sont passés."
+    )
+    if fallen:
+        ending = "Le boss était déjà tombé aujourd'hui. " + ending
+    outcome_lines = [f"{ending} **{format_number(result.damage)}** dégâts infligés."]
+    if outcome.killed:
+        outcome_lines.append("☠️ **Tu portes le coup final !** Le boss tombe.")
+        if outcome.bonus_users:
+            outcome_lines.append(
+                f"Item bonus et {format_number(outcome.kill_berries)} {CURRENCY_NAME} pour les autres "
+                "participants : " + ", ".join(f"<@{u}>" for u in outcome.bonus_users)
+            )
+    elif not fallen:
+        outcome_lines.append(f"Il reste au boss {format_number(outcome.hp_after)} PV.")
+    outcome_lines.append(
+        f"📊 {_chance(100 * outcome.share)} de ta part → {_odds_line(raids.drop_odds(rarity, outcome.share))}"
+    )
+    outcome_lines.append(
+        f"🎁 Butin : **+{format_number(outcome.berries + outcome.kill_berries)}** {CURRENCY_NAME}"
+        + (f" (dont {format_number(outcome.kill_berries)} du boss vaincu)" if outcome.kill_berries else "")
+        + " · " + " · ".join(loot)
+    )
+    final = style.final(result, scene, team_hp, enemy_hp, outcome_lines,
+                        discord.Color.gold() if outcome.killed else color)
+    try:
+        await message.edit(embed=final, view=None)
+    except discord.HTTPException:
+        await ctx.send(embed=final)
+
+
 class Raids(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
@@ -192,7 +259,7 @@ class Raids(commands.Cog):
         description = "\n".join(lines)
         limit = 3500 if detailed else 1800
         if len(description) > limit:
-            description = description[:limit - 50] + f"\n… Tous les exemplaires dans {PREFIX}play."
+            description = description[:limit - 50] + f"\n… Tous les exemplaires dans {PREFIX}camp."
         embed = discord.Embed(
             title=f"⚔️ Équipe de {member.display_name} · {used}/{size} places",
             description=description, color=discord.Color.dark_red(),
@@ -214,7 +281,7 @@ class Raids(commands.Cog):
             )
         embed.set_footer(
             text=f"{PREFIX}team add <animal> [avant|arrière] · {PREFIX}team remove <animal> · "
-                 f"{PREFIX}team clear · {PREFIX}play pour gérer tes exemplaires"
+                 f"{PREFIX}team clear · {PREFIX}camp pour gérer tes exemplaires"
         )
         return embed
 
@@ -339,8 +406,8 @@ class Raids(commands.Cog):
     # style: the animation (bot/cogs/raid_display.py), to compare them.
     @raid.command(name="attack", aliases=["attaquer", "attaque"])
     async def raid_attack(self, ctx: commands.Context, style: str | None = None):
-        chosen = find_style(style) if style else find_style(RAID_ANIMATION) or STYLES["a"]
-        if chosen is None:
+        chosen = find_style(style) if style else None  # None: the default one
+        if style and chosen is None:
             await ctx.send("Animations : " + ", ".join(f"`{s.key}` ({s.label})" for s in STYLES.values()) + ".")
             return
         async with SessionLocal() as session:
@@ -360,71 +427,7 @@ class Raids(commands.Cog):
             if outcome is None:
                 await ctx.send(f"Tu as déjà attaqué le boss aujourd'hui. Nouveau boss <t:{raids.next_reset()}:R>.")
                 return
-            loot = [format_item(i, RARITY_LABEL) for i in outcome.items]
-            rarity = outcome.animal.rarity
-        await self._animate(ctx, outcome, loot, rarity, chosen)
-
-    async def _animate(self, ctx: commands.Context, outcome: raids.AttackOutcome, loot: list[str],
-                       rarity: str, style) -> None:
-        result = outcome.result
-        fallen = outcome.hp_before == 0
-        color = RARITY_COLOR.get(rarity, discord.Color.dark_red())
-        scene = Scene(
-            title=f"⚔️ {ctx.author.display_name} attaque {result.boss.name}",
-            color=color,
-            footer=_traits_line(result.traits),
-            team_hp=[f.max_hp for f in result.team],
-            enemy_hp=[outcome.hp_before],
-            note="Le boss est déjà tombé aujourd'hui : ton attaque compte quand même pour le butin."
-                 if fallen else "L'attaque commence !",
-        )
-        frames = style.frames(result, scene)
-        view = SkipView(ctx.author.id)
-        message = await ctx.send(embed=frames[0], view=view)
-        for embed in frames[1:]:
-            try:
-                await asyncio.wait_for(view.skipped.wait(), timeout=style.seconds)
-                break
-            except asyncio.TimeoutError:
-                pass
-            try:
-                await message.edit(embed=embed)
-            except discord.HTTPException:
-                break
-        view.stop()
-        last = result.rounds[-1] if result.rounds else None
-        team_hp = last.team_hp if last else scene.team_hp
-        enemy_hp = last.enemy_hp if last else scene.enemy_hp
-        ending = (
-            "Tous tes animaux sont tombés." if not any(f.alive for f in result.team)
-            else f"Les {RAID_ROUNDS} tours sont passés."
-        )
-        if fallen:
-            ending = "Le boss était déjà tombé aujourd'hui. " + ending
-        outcome_lines = [f"{ending} **{format_number(result.damage)}** dégâts infligés."]
-        if outcome.killed:
-            outcome_lines.append("☠️ **Tu portes le coup final !** Le boss tombe.")
-            if outcome.bonus_users:
-                outcome_lines.append(
-                    f"Item bonus et {format_number(outcome.kill_berries)} {CURRENCY_NAME} pour les autres "
-                    "participants : " + ", ".join(f"<@{u}>" for u in outcome.bonus_users)
-                )
-        elif not fallen:
-            outcome_lines.append(f"Il reste au boss {format_number(outcome.hp_after)} PV.")
-        outcome_lines.append(
-            f"📊 {_chance(100 * outcome.share)} de ta part → {_odds_line(raids.drop_odds(rarity, outcome.share))}"
-        )
-        outcome_lines.append(
-            f"🎁 Butin : **+{format_number(outcome.berries + outcome.kill_berries)}** {CURRENCY_NAME}"
-            + (f" (dont {format_number(outcome.kill_berries)} du boss vaincu)" if outcome.kill_berries else "")
-            + " · " + " · ".join(loot)
-        )
-        final = style.final(result, scene, team_hp, enemy_hp, outcome_lines,
-                            discord.Color.gold() if outcome.killed else color)
-        try:
-            await message.edit(embed=final, view=None)
-        except discord.HTTPException:
-            await ctx.send(embed=final)
+        await play_fight(ctx, outcome, chosen)
 
     @raid.command(name="loot", aliases=["butin", "drops"])
     async def raid_loot(self, ctx: commands.Context):

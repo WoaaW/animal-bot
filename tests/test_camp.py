@@ -1,15 +1,19 @@
 """Camp UI regressions: render Discord views without a live connection."""
+import dataclasses
 import unittest
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import support
-from sqlalchemy import select
+from sqlalchemy import func, select
 
-from bot.cogs.camp import CampView, animal_card, page_slice
+from bot import raids
+from bot.cogs.camp import Camp, CampView, animal_card, page_slice
+from bot.cogs.raid_display import STYLES
+from bot.cogs.raids import play_fight
 from bot.cogs.detail_view import DetailView
 from bot.combat import FRONT
-from bot.models import Animal, Item, PlayerWorld, RaidBoss, Rescue, WorldScope
+from bot.models import Animal, Item, PlayerWorld, RaidAttack, RaidBoss, Rescue, WorldScope
 from bot.stats import STATS, give_stats
 import discord
 
@@ -110,11 +114,132 @@ class CampTests(support.DatabaseFileTests):
             user=SimpleNamespace(id=1), guild_id=100,
             response=SimpleNamespace(defer=AsyncMock()),
             followup=SimpleNamespace(send=AsyncMock()),
+            edit_original_response=AsyncMock(),
         )
         action = AsyncMock()
         await self.view.run(interaction, self.view.revision - 1, action)
         action.assert_not_awaited()
         interaction.followup.send.assert_awaited_once()
+
+    def click(self, **edit):
+        return SimpleNamespace(
+            user=SimpleNamespace(id=1), guild_id=100,
+            response=SimpleNamespace(defer=AsyncMock(), send_modal=AsyncMock()),
+            followup=SimpleNamespace(send=AsyncMock()),
+            edit_original_response=AsyncMock(**edit),
+        )
+
+    async def test_a_lost_update_does_not_block_the_menu(self):
+        await self.view.render()
+        shown = self.view.revision
+        action = AsyncMock()
+        with patch("bot.cogs.camp.worlds.scope", AsyncMock(return_value=-1)):
+            with self.assertRaises(ConnectionError):
+                await self.view.run(self.click(side_effect=ConnectionError), shown, action)
+            # The player still sees the old buttons: one click redraws the
+            # screen without repeating the action, and the new ones work.
+            click = self.click()
+            await self.view.run(click, shown, action)
+            action.assert_awaited_once()
+            click.edit_original_response.assert_awaited_once()
+            await self.view.run(self.click(), self.view.revision, action)
+            self.assertEqual(action.await_count, 2)
+
+    async def test_an_old_search_button_redraws_too(self):
+        self.view.page = "items"
+        await self.view.render()
+        old = next(c for c in self.view.children if getattr(c, "label", None) == "Rechercher")
+        await self.view.render()
+        click = self.click()
+        await old.callback(click)
+        click.response.send_modal.assert_not_awaited()
+        click.edit_original_response.assert_awaited_once()
+
+    async def add_boss(self):
+        async with self.sessions() as session:
+            session.add(Animal(name="Smilodon", scientific_name="Smilodon", rarity="common", world=2, boss=True))
+            await session.commit()
+
+    def labels(self, disabled=False):
+        return [c.label for c in self.view.children if isinstance(c, discord.ui.Button) and c.disabled == disabled]
+
+    async def test_raid_screen(self):
+        await self.add_boss()
+        await self.view.go("raid")
+        embed = await self.view.render()
+        self.assertIn("Smilodon", embed.title)
+        self.assertIn("Attaquer", self.labels(disabled=True))  # no team
+        self.assertNotIn("Butin", [f.name for f in embed.fields])
+        await self.view.toggle_details()
+        loot = next(f.value for f in (await self.view.render()).fields if f.name == "Butin")
+        self.assertRegex(loot, r"\d,\d %|\d\d %")
+        self.assertNotRegex(loot, r"\d\.\d")
+
+    async def test_attack_plays_the_fight_once(self):
+        await self.add_boss()
+        self.view.selected = self.copies[0].id
+        await self.view.change_team(FRONT)
+        await self.view.go("raid")
+        with patch("bot.cogs.camp.play_fight", AsyncMock()) as fight, \
+                patch.object(raids, "RAID_REPEAT", False), patch("bot.cogs.camp.RAID_REPEAT", False), \
+                patch.object(raids, "RAID_BOSS_RARITY", None):
+            await self.view.render()
+            self.assertIn("Attaquer", self.labels())
+            await self.view.attack()
+            self.assertIn("dégâts", self.view.notice)
+            await self.view.render()
+            self.assertIn("Attaquer", self.labels(disabled=True))
+            await self.view.attack()
+            self.assertIn("déjà attaqué", self.view.notice)
+        fight.assert_awaited_once()
+        async with self.sessions() as session:
+            self.assertEqual(await session.scalar(select(func.count(RaidAttack.id))), 1)
+
+    async def test_result_kept_when_the_fight_cannot_be_shown(self):
+        await self.add_boss()
+        self.view.selected = self.copies[0].id
+        await self.view.change_team(FRONT)
+        refused = discord.Forbidden(MagicMock(status=403), "no")
+        with patch("bot.cogs.camp.play_fight", AsyncMock(side_effect=refused)):
+            await self.view.attack()
+        self.assertIn("🎁", self.view.notice)
+
+    async def test_play_fight_ends_on_the_result(self):
+        await self.add_boss()
+        async with self.sessions() as session:
+            rows = [(self.copies[0], self.animal, [])]
+            self.copies[0].team = FRONT
+            outcome = await raids.attack(session, -1, 1, rows)
+        message = SimpleNamespace(edit=AsyncMock())
+        ctx = SimpleNamespace(author=self.ctx.author, send=AsyncMock(return_value=message))
+        await play_fight(ctx, outcome, dataclasses.replace(STYLES["a"], seconds=0))
+        ctx.send.assert_awaited_once()
+        final = message.edit.await_args.kwargs
+        self.assertIsNone(final["view"])
+        self.assertIn("Butin", str(final["embed"].to_dict()))
+
+    async def test_items_screens(self):
+        self.view.selected = self.copies[0].id
+        await self.view.change_team(FRONT)
+        await self.view.go("items")
+        embed = await self.view.render()
+        self.assertIn("1 objets", embed.title)
+        self.assertIn("Silex", embed.description)
+        await self.view.open_item(self.item_id)
+        embed = await self.view.render()
+        self.assertIn("Silex", embed.title)
+        self.assertNotIn("Retirer l'objet", self.labels())
+        await self.view.pick_holder()
+        self.assertIn("Iguanodon", (await self.view.render()).description)
+        await self.view.equip_item(self.copies[0].id)
+        embed = await self.view.render()
+        self.assertEqual(embed.fields[0].value, "Iguanodon")
+        await self.view.remove_item()
+        self.assertEqual((await self.view.render()).fields[0].value, "Personne")
+
+    def test_command_names(self):
+        # Not "play": music bots use it.
+        self.assertEqual((Camp.camp.name, Camp.camp.aliases, Camp.camp.hidden), ("camp", ["campement"], True))
 
     async def test_foreign_player_cannot_use_controls(self):
         interaction = SimpleNamespace(
