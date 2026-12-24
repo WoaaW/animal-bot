@@ -875,14 +875,19 @@ def _field_chunks(names: list[str]) -> list[str]:
     return chunks
 
 
-def paginate_sections(title: str, sections: list[tuple[str, list[str]]], color: discord.Color) -> list[discord.Embed]:
+def paginate_sections(
+    title: str, sections: list[tuple[str, list[str]]], color: discord.Color, page_size: int = PAGE_SIZE
+) -> list[discord.Embed]:
     """Like paginate, with a header line before each section. A section
     cut by a page break gets its header again, marked "(suite)", at the top
-    of the next page. Headers count toward PAGE_SIZE."""
+    of the next page. Headers count toward `page_size`, and a page also ends
+    before PAGE_CHARS."""
     chunks: list[list[str]] = [[]]
     for header, lines in sections:
         for i, line in enumerate(lines):
-            if len(chunks[-1]) >= PAGE_SIZE - (1 if i == 0 else 0):
+            added = [header, line] if i == 0 else [line]
+            full = len(chunks[-1]) + len(added) > page_size
+            if chunks[-1] and (full or sum(len(x) + 1 for x in (*chunks[-1], *added)) > PAGE_CHARS):
                 chunks.append([])
             if i == 0:
                 chunks[-1].append(header)

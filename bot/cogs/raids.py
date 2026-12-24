@@ -17,12 +17,16 @@ from ..combat import (
 from ..config import PREFIX, RAID_ANIMATION
 from ..db import SessionLocal
 from ..economy import CURRENCY_NAME
-from ..items import ITEM, ITEMS_BY_RARITY, ITEMS_PER_ANIMAL, equip, equipped_on, format_item, items_of, unequip
+from ..items import ITEM, ITEMS_BY_RARITY, ITEMS_PER_ANIMAL, equip, equipped_on, format_item, item_name, items_of, unequip
 from ..models import Animal, Item, Rescue
 from ..stats import format_stats, has_stats, power, profile_of
 from .raid_display import STYLES, Scene, bar as _bar, find_style
-from .rolls import RARITY_COLOR, RARITY_LABEL, _fold, format_appeal, format_number
+from .rolls import (
+    RARITY_COLOR, RARITY_LABEL, _fold, format_appeal, format_number, paginate_sections, send_pages,
+)
 
+ITEMS_PER_PAGE = 12  # !items: lines, section headers included, each item taking two on screen
+MAX_IDS_SHOWN = 5    # numbers listed for identical items
 ROW_WORDS = {"avant": FRONT, "front": FRONT, "arriere": BACK, "back": BACK}
 
 
@@ -55,6 +59,53 @@ def _members(team, held: dict[int, list[Item]]) -> list[tuple[str, tuple, tuple]
         traits = (a.trait, *(i.trait for i in items if i.kind == "os_grave" and i.trait))
         result.append((a.name, traits, tuple(i.kind for i in items)))
     return result
+
+
+def item_pages(owned: list[Item], holders: dict[int, str], member: discord.abc.User) -> list[discord.Embed]:
+    """!items' pages: what's equipped, by holder (`holders`: rescue id →
+    name), then the bag, rarest first, identical items on one line."""
+    def entry(item: Item, ids: str, count: int = 1, holder: str = "") -> str:
+        kind = ITEM.get(item.kind)
+        return (
+            f"{ids} {item_name(item)}" + (f" ×{count}" if count > 1 else "") + holder
+            + (f"\n  *{kind.description}*" if kind else "")
+        )
+
+    worn = sorted((i for i in owned if i.rescue_id), key=lambda i: (holders.get(i.rescue_id, "?"), i.rescue_id, i.id))
+    sections = []
+    if worn:
+        sections.append((
+            f"__**Équipés**__ ({len(worn)})",
+            [entry(i, f"`#{i.id}`", holder=f" → **{holders.get(i.rescue_id, '?')}**") for i in worn],
+        ))
+    bag: dict[str, dict[tuple, list[Item]]] = {}
+    for item in owned:
+        if not item.rescue_id:
+            bag.setdefault(item.rarity, {}).setdefault((item.kind, item.trait), []).append(item)
+    for rarity in reversed(raids.ITEM_RARITIES):
+        if rarity in bag:
+            lines = []
+            for same in bag[rarity].values():
+                # Any of them will do for !items equip: a few numbers are enough.
+                ids = " ".join(f"`#{i.id}`" for i in same[:MAX_IDS_SHOWN])
+                lines.append(entry(same[0], ids + (" …" if len(same) > MAX_IDS_SHOWN else ""), len(same)))
+            count = sum(map(len, bag[rarity].values()))
+            sections.append((f"__**Sac · {RARITY_LABEL[rarity]}**__ ({count})", lines))
+    if not bag:
+        sections.append(("__**Sac**__", ["*vide*"]))
+    pages = paginate_sections(
+        f"🎒 Items de {member.display_name} · {len(owned)}", sections, discord.Color.dark_gold(), ITEMS_PER_PAGE
+    )
+    pages[0].add_field(
+        name="Comment ça marche",
+        value=f"Le boss du jour (`{PREFIX}raid`) en fait tomber. {ITEMS_PER_ANIMAL} items au plus par animal, "
+              "jamais deux fois le même, et un seul item mythique fonctionne par équipe.",
+        inline=False,
+    )
+    usage = f"{PREFIX}items equip <#n> <animal> · {PREFIX}items unequip <#n>"
+    for page in pages:
+        page.set_footer(text=f"{page.footer.text} · {usage}" if page.footer.text else usage)
+    return pages
 
 
 class SkipView(discord.ui.View):
@@ -414,27 +465,7 @@ class Raids(commands.Cog):
                     )
                 ).all()
             }
-        bag = [format_item(i, RARITY_LABEL, effect=True) for i in owned if not i.rescue_id]
-        worn = [
-            f"{format_item(i, RARITY_LABEL)} → **{holders.get(i.rescue_id, '?')}**\n  *{ITEM[i.kind].description}*"
-            for i in owned if i.rescue_id and i.kind in ITEM
-        ]
-        lines = []
-        if worn:
-            lines += ["__Équipés__"] + worn
-        lines += ["__Dans le sac__"] + (bag or ["*vide*"])
-        embed = discord.Embed(
-            title=f"🎒 Items de {ctx.author.display_name} · {len(owned)}",
-            description="\n".join(lines)[:4000], color=discord.Color.dark_gold(),
-        )
-        embed.add_field(
-            name="Comment ça marche",
-            value=f"Le boss du jour (`{PREFIX}raid`) en fait tomber. {ITEMS_PER_ANIMAL} items au plus par animal, "
-                  "jamais deux fois le même, et un seul item mythique fonctionne par équipe.",
-            inline=False,
-        )
-        embed.set_footer(text=f"{PREFIX}items equip <#n> <animal> · {PREFIX}items unequip <#n>")
-        await ctx.send(embed=embed)
+        await send_pages(ctx, item_pages(owned, holders, ctx.author))
 
     @items.command(name="equip", aliases=["equiper", "équiper"])
     async def items_equip(self, ctx: commands.Context, item: str, *, animal: str):
