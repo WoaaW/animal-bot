@@ -18,6 +18,7 @@ from ..models import Animal, Rescue
 from ..settings import get_settings
 from .totems import _choices, _income, _label, _rescues
 from .rolls import _fold, format_wait
+from .portal import notify_unlock
 
 TRADE_TIMEOUT_SECONDS = 300
 DELAY_HOURS = int(DINO_TRADE_DELAY.total_seconds() // 3600)
@@ -108,6 +109,14 @@ class TradeView(discord.ui.View):
                 message += f"\n{member.mention} n'a plus assez de places de totem : **{name}** n'est plus un totem"
         return message
 
+    async def _notify_worlds(self, result: TradeResult, interaction=None) -> None:
+        for member in (self.author, self.target):
+            if result.worlds_unlocked.get(member.id) == 2:
+                if interaction is not None and interaction.user.id == member.id:
+                    await notify_unlock(interaction.followup.send, ephemeral=True)
+                else:
+                    await notify_unlock(member.send)
+
     def _failure_text(self, result: TradeResult) -> str:
         who = f"<@{result.failed_user_id}>"
         if result.failure == "reserve":
@@ -156,6 +165,7 @@ class TradeView(discord.ui.View):
         self._close()
         await interaction.response.edit_message(view=self)
         await interaction.followup.send(self._announcement(result), allowed_mentions=discord.AllowedMentions.none())
+        await self._notify_worlds(result, interaction)
 
     @discord.ui.button(label="Refuser / Annuler", style=discord.ButtonStyle.secondary)
     async def refuse(self, interaction: discord.Interaction, button: discord.ui.Button):
@@ -292,6 +302,7 @@ class Trades(commands.Cog):
                 "qui accepte les cadeaux automatiquement.\n" + view._announcement(result),
                 allowed_mentions=discord.AllowedMentions(users=[member]),
             )
+            await view._notify_worlds(result, ctx.interaction)
             return
 
         embed = discord.Embed(title="Offre d'échange", color=discord.Color.teal())
