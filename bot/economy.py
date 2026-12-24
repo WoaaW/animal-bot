@@ -937,9 +937,11 @@ class TradeResult:
     dino_gained: dict[int, list[str]] = field(default_factory=dict)
     dino_lost: dict[int, list[str]] = field(default_factory=dict)
     totems_removed: dict[int, list[str]] = field(default_factory=dict)
+    worlds_unlocked: dict[int, int] = field(default_factory=dict)
 
 
-async def _give_rescue(session: AsyncSession, guild_id: int, rescue_id: int, from_id: int, to_id: int) -> str | None:
+async def _give_rescue(session: AsyncSession, guild_id: int, rescue_id: int, from_id: int, to_id: int,
+                       *, worlds_unlocked: dict[int, int] | None = None) -> str | None:
     """Hand a rescue over; returns the failure reason, if any. The date becomes
     the transfer's, as /reserve shows when the owner got the animal."""
     result = await session.execute(
@@ -957,8 +959,10 @@ async def _give_rescue(session: AsyncSession, guild_id: int, rescue_id: int, fro
             .where(Rescue.id == rescue_id)
         )
         # Also preserve a legacy owner's unlock if they never ran !world.
-        await worlds.record_key_acquisition(session, guild_id, from_id, name)
-        await worlds.record_key_acquisition(session, guild_id, to_id, name)
+        for user_id in (from_id, to_id):
+            gained = await worlds.record_key_acquisition(session, guild_id, user_id, name)
+            if gained is not None and worlds_unlocked is not None:
+                worlds_unlocked[user_id] = gained
         return None
     in_reserve = await session.scalar(
         select(Rescue.in_reserve).where(Rescue.id == rescue_id, Rescue.guild_id == guild_id, Rescue.user_id == from_id)
@@ -993,13 +997,14 @@ async def execute_trade(session: AsyncSession, guild_id: int, a: TradeSide, b: T
     for side in (a, b):
         if not await _consume_trade(session, guild_id, side.user_id):
             return TradeResult(failure="limit", failed_user_id=side.user_id)
+    result = TradeResult()
     for side, other in ((a, b), (b, a)):
         for rescue_id in side.rescue_ids:
-            reason = await _give_rescue(session, guild_id, rescue_id, side.user_id, other.user_id)
+            reason = await _give_rescue(session, guild_id, rescue_id, side.user_id, other.user_id,
+                                        worlds_unlocked=result.worlds_unlocked)
             if reason:
                 return TradeResult(failure=reason, failed_user_id=side.user_id)
 
-    result = TradeResult()
     pool = await worlds.pool(session, guild_id)
     for side in (a, b):
         species_after = await rescued_species(session, guild_id, side.user_id)
