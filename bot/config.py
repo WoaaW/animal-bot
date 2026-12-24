@@ -51,5 +51,5 @@ RAID_RARITIES = ("common", "uncommon", "rare", "epic", "legendary", "mythic", "d
 # it replaces today's boss. CONFIG_WARNINGS is logged when the bot starts.
 RAID_REPEAT, RAID_BOSS_RARITY, CONFIG_WARNINGS = read_test_settings(os.environ)
 # The raid fights' default animation (bot/cogs/raid_display.py): a classic,
-# b board, d highlights, f journal; `!raid attack <style>` picks another.
+# b board, d highlights, f journal, t tactical arena; `!raid attack <style>` picks another.
 RAID_ANIMATION = os.environ.get("RAID_ANIMATION") or "a"
