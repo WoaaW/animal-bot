@@ -12,11 +12,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from bot import dinosaurs, worlds
-from bot.cogs.raids import _fitting
 from bot.combat import BACK, MAX_BACK
 from bot.economy import _give_rescue, hatch_fossils
 from bot.items import equip
 from bot.models import Animal, Base, Item, PlayerState, Rescue, WorldScope
+from bot.teams import fitting
 
 
 class DatabaseTests(unittest.IsolatedAsyncioTestCase):
@@ -124,7 +124,7 @@ class DatabaseTests(unittest.IsolatedAsyncioTestCase):
 class TeamTests(unittest.TestCase):
     def test_combat_enforces_rear_capacity(self):
         team = [(SimpleNamespace(id=i, team=BACK), None) for i in range(MAX_BACK + 2)]
-        self.assertEqual(len(_fitting(team, {}, 20)), MAX_BACK)
+        self.assertEqual(len(fitting(team, {}, 20)), MAX_BACK)
 
 
 if __name__ == "__main__":

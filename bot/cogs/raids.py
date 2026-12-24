@@ -8,22 +8,21 @@ import asyncio
 
 import discord
 from discord.ext import commands
-from sqlalchemy import select, update
+from sqlalchemy import select
 
-from .. import raids, worlds
+from .. import raids, teams, worlds
 from ..combat import (
     BACK, FRONT, MAX_BACK, RAID_ROUNDS, ROW_LABEL, TRAIT, team_slots, team_traits, working_items,
 )
 from ..config import PREFIX, RAID_ANIMATION
 from ..db import SessionLocal
-from ..economy import CURRENCY_NAME, get_status
+from ..economy import CURRENCY_NAME
 from ..items import ITEM, ITEMS_BY_RARITY, ITEMS_PER_ANIMAL, equip, equipped_on, format_item, items_of, unequip
 from ..models import Animal, Item, Rescue
 from ..stats import format_stats, has_stats, power, profile_of
 from .raid_display import STYLES, Scene, bar as _bar, find_style
 from .rolls import RARITY_COLOR, RARITY_LABEL, _fold, format_appeal, format_number
 
-TANKS = {"armored", "colossus"}  # profiles placed in front by default
 ROW_WORDS = {"avant": FRONT, "front": FRONT, "arriere": BACK, "back": BACK}
 
 
@@ -58,20 +57,6 @@ def _members(team, held: dict[int, list[Item]]) -> list[tuple[str, tuple, tuple]
     return result
 
 
-def _fitting(team, held: dict[int, list[Item]], size: int):
-    """The members that fit in `size` places, in order (a giant takes two)."""
-    kept, used, back = [], 0, 0
-    for r, a in team:
-        if r.team == BACK and back >= MAX_BACK:
-            continue
-        need = team_slots([tuple(i.kind for i in held.get(r.id, []))])
-        if used + need <= size:
-            kept.append((r, a))
-            used += need
-            back += r.team == BACK
-    return kept
-
-
 class SkipView(discord.ui.View):
     """The ⏩ button jumping to the end of the animation (the fight's owner only)."""
 
@@ -101,14 +86,11 @@ class Raids(commands.Cog):
         gid = await worlds.player_scope(session, ctx.guild.id, ctx.author.id)
         return gid if has_stats(await worlds.world_of(session, gid)) else None
 
-    async def _team(self, session, gid: int, user_id: int) -> list[tuple[Rescue, Animal]]:
-        rows = (
-            await session.execute(
-                select(Rescue, Animal).join(Animal, Animal.id == Rescue.animal_id)
-                .where(Rescue.guild_id == gid, Rescue.user_id == user_id, Rescue.team > 0)
-            )
-        ).all()
-        return sorted(rows, key=lambda ra: (ra[0].team, -power(*ra)))
+    async def _team_view(self, session, gid: int, member: discord.abc.User) -> discord.Embed:
+        team = await teams.team_of(session, gid, member.id)
+        size = await teams.team_size(session, gid, member.id)
+        held = await equipped_on(session, [r.id for r, _ in team])
+        return self._team_embed(member, team, size, held)
 
     # ------------------------------------------------------------ !team
 
@@ -118,10 +100,8 @@ class Raids(commands.Cog):
             gid = await self._scope(session, ctx)
             if gid is None:
                 return
-            team = await self._team(session, gid, ctx.author.id)
-            size = (await get_status(session, gid, ctx.author.id)).max_reserve
-            held = await equipped_on(session, [r.id for r, _ in team])
-        await ctx.send(embed=self._team_embed(ctx.author, team, size, held))
+            embed = await self._team_view(session, gid, ctx.author)
+        await ctx.send(embed=embed)
 
     def _team_embed(self, member: discord.abc.User, team: list[tuple[Rescue, Animal]], size: int,
                     held: dict[int, list[Item]]) -> discord.Embed:
@@ -181,51 +161,28 @@ class Raids(commands.Cog):
             gid = await self._scope(session, ctx)
             if gid is None:
                 return
-            copies = (
-                await session.execute(
-                    select(Rescue, Animal).join(Animal, Animal.id == Rescue.animal_id)
-                    .where(Rescue.guild_id == gid, Rescue.user_id == ctx.author.id)
-                )
-            ).all()
-            copies = [(r, a) for r, a in copies if _fold(a.name) == _fold(name)]
-            if not copies:
-                await ctx.send(f"Tu n'as pas de **{name}** dans ta réserve.")
-                return
-            team = await self._team(session, gid, ctx.author.id)
-            size = (await get_status(session, gid, ctx.author.id)).max_reserve
-            free = sorted((ra for ra in copies if ra[0].team == 0), key=lambda ra: power(*ra), reverse=True)
-            if free:
-                rescue, found = free[0]
-                held = await equipped_on(session, [r.id for r, _ in team] + [rescue.id])
-                kinds = [tuple(i.kind for i in held.get(r.id, [])) for r, _ in (*team, (rescue, found))]
-                if team_slots(kinds) > size:
-                    await ctx.send(
-                        f"Ton équipe est complète ({size} place{'s' if size > 1 else ''}, autant que de places de totems). "
-                        f"Retire d'abord un animal avec `{PREFIX}team remove`."
-                    )
-                    return
-            else:
-                # Every copy is already in the team: move the strongest.
-                rescue, found = max(copies, key=lambda ra: power(*ra))
-                if row is None or rescue.team == row:
-                    await ctx.send(f"**{found.name}** est déjà dans ton équipe ({ROW_LABEL[rescue.team].lower()}).")
-                    return
-            back = sum(1 for r, _ in team if r.team == BACK and r.id != rescue.id)
-            if row is None:
-                row = FRONT if profile_of(found).key in TANKS or back >= MAX_BACK else BACK
-            if row == BACK and back >= MAX_BACK:
-                await ctx.send(f"L'arrière est plein ({MAX_BACK} au plus) : place-le à l'avant.")
-                return
-            moved = rescue.team != 0
-            rescue.team = row
-            await session.commit()
-            team = await self._team(session, gid, ctx.author.id)
-            held = await equipped_on(session, [r.id for r, _ in team])
-        verb = "passe" if moved else "rejoint l'équipe"
-        await ctx.send(
-            f"**{found.name}** {format_appeal(rescue.appeal)} {verb} à l'{ROW_LABEL[row].lower()}.",
-            embed=self._team_embed(ctx.author, team, size, held),
-        )
+            change = await teams.add_to_team(session, gid, ctx.author.id, lambda a: _fold(a.name) == _fold(name), row)
+            if change.failure is None:
+                await session.commit()
+                embed = await self._team_view(session, gid, ctx.author)
+        # Out of the session: a failure's lock is released before sending.
+        if change.failure == "unknown":
+            await ctx.send(f"Tu n'as pas de **{name}** dans ta réserve.")
+        elif change.failure == "full":
+            await ctx.send(
+                f"Ton équipe est complète ({change.size} place{'s' if change.size > 1 else ''}, autant que de places de totems). "
+                f"Retire d'abord un animal avec `{PREFIX}team remove`."
+            )
+        elif change.failure == "back_full":
+            await ctx.send(f"L'arrière est plein ({MAX_BACK} au plus) : place-le à l'avant.")
+        elif change.failure == "already":
+            await ctx.send(f"**{change.animal.name}** est déjà dans ton équipe ({ROW_LABEL[change.row].lower()}).")
+        else:
+            verb = "passe" if change.moved else "rejoint l'équipe"
+            await ctx.send(
+                f"**{change.animal.name}** {format_appeal(change.rescue.appeal)} {verb} à l'{ROW_LABEL[change.row].lower()}.",
+                embed=embed,
+            )
 
     @team.command(name="remove", aliases=["retirer"])
     async def team_remove(self, ctx: commands.Context, *, animal: str):
@@ -233,18 +190,14 @@ class Raids(commands.Cog):
             gid = await self._scope(session, ctx)
             if gid is None:
                 return
-            team = await self._team(session, gid, ctx.author.id)
-            matches = [(r, a) for r, a in team if _fold(a.name) == _fold(animal)]
-            if not matches:
-                await ctx.send(f"Pas de **{animal}** dans ton équipe.")
-                return
-            rescue, found = min(matches, key=lambda ra: power(*ra))
-            rescue.team = 0
-            await session.commit()
-            team = await self._team(session, gid, ctx.author.id)
-            size = (await get_status(session, gid, ctx.author.id)).max_reserve
-            held = await equipped_on(session, [r.id for r, _ in team])
-        await ctx.send(f"**{found.name}** quitte l'équipe.", embed=self._team_embed(ctx.author, team, size, held))
+            removed = await teams.remove_from_team(session, gid, ctx.author.id, lambda a: _fold(a.name) == _fold(animal))
+            if removed is not None:
+                await session.commit()
+                embed = await self._team_view(session, gid, ctx.author)
+        if removed is None:
+            await ctx.send(f"Pas de **{animal}** dans ton équipe.")
+        else:
+            await ctx.send(f"**{removed.name}** quitte l'équipe.", embed=embed)
 
     @team.command(name="clear", aliases=["vider"])
     async def team_clear(self, ctx: commands.Context):
@@ -252,10 +205,7 @@ class Raids(commands.Cog):
             gid = await self._scope(session, ctx)
             if gid is None:
                 return
-            await session.execute(
-                update(Rescue).where(Rescue.guild_id == gid, Rescue.user_id == ctx.author.id, Rescue.team > 0)
-                .values(team=0)
-            )
+            await teams.clear_team(session, gid, ctx.author.id)
             await session.commit()
         await ctx.send("Ton équipe est vide.")
 
@@ -331,15 +281,16 @@ class Raids(commands.Cog):
             gid = await self._scope(session, ctx)
             if gid is None:
                 return
-            team = await self._team(session, gid, ctx.author.id)
-            held = await equipped_on(session, [r.id for r, _ in team])
-            team = _fitting(team, held, (await get_status(session, gid, ctx.author.id)).max_reserve)
-            if not team:
-                await ctx.send(f"Ton équipe est vide : `{PREFIX}team add <animal>`.")
-                return
+            # First: it may commit (the day's first look), which would release
+            # the lock fighting_team keeps until the attack is over.
             if await raids.todays_raid(session, gid) is None:
                 return
-            outcome = await raids.attack(session, gid, ctx.author.id, [(r, a, held.get(r.id, [])) for r, a in team])
+            team = await teams.fighting_team(session, gid, ctx.author.id)
+            if not team:
+                await session.rollback()
+                await ctx.send(f"Ton équipe est vide : `{PREFIX}team add <animal>`.")
+                return
+            outcome = await raids.attack(session, gid, ctx.author.id, team)
             if outcome is None:
                 await ctx.send(f"Tu as déjà attaqué le boss aujourd'hui. Nouveau boss <t:{raids.next_reset()}:R>.")
                 return
@@ -515,18 +466,23 @@ class Raids(commands.Cog):
             # The copy in the team first, then the strongest.
             rescue, target = max(copies, key=lambda ra: (ra[0].team > 0, power(*ra)))
             label = format_item(found, RARITY_LABEL)
-            if not await equip(session, gid, ctx.author.id, item_id, rescue.id):
+            holder = f"**{target.name}** {format_appeal(rescue.appeal)}"
+            if await equip(session, gid, ctx.author.id, item_id, rescue.id):
+                await session.commit()
+                message = f"{label} équipé sur {holder}."
+            else:
                 worn = (await equipped_on(session, [rescue.id])).get(rescue.id, [])
                 if any(i.kind == found.kind and i.id != found.id for i in worn):
-                    await ctx.send(f"**{target.name}** {format_appeal(rescue.appeal)} porte déjà cet item.")
-                else:
-                    await ctx.send(
-                        f"**{target.name}** {format_appeal(rescue.appeal)} porte déjà {ITEMS_PER_ANIMAL} items : "
+                    message = f"{holder} porte déjà cet item."
+                elif len(worn) >= ITEMS_PER_ANIMAL:
+                    message = (
+                        f"{holder} porte déjà {ITEMS_PER_ANIMAL} items : "
                         f"retires-en un avec `{PREFIX}items unequip <#n>`."
                     )
-                return
-            await session.commit()
-        await ctx.send(f"{label} équipé sur **{target.name}** {format_appeal(rescue.appeal)}.")
+                else:  # traded away since it was looked up
+                    message = f"{holder} n'est plus dans ta réserve."
+        # Out of the session: the write lock is released before sending.
+        await ctx.send(message)
 
     @items.command(name="unequip", aliases=["retirer", "remove", "desequiper"])
     async def items_remove(self, ctx: commands.Context, item: str):
@@ -535,11 +491,9 @@ class Raids(commands.Cog):
             gid = await self._scope(session, ctx)
             if gid is None:
                 return
-            if item_id is None or not await unequip(session, gid, ctx.author.id, item_id):
-                await ctx.send(f"Aucun item `{item}` équipé à toi.")
-                return
+            done = item_id is not None and await unequip(session, gid, ctx.author.id, item_id)
             await session.commit()
-        await ctx.send(f"Item `#{item_id}` remis dans le sac.")
+        await ctx.send(f"Item `#{item_id}` remis dans le sac." if done else f"Aucun item `{item}` équipé à toi.")
 
 
 def _item_id(text: str) -> int | None:

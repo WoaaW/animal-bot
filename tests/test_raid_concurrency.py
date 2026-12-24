@@ -1,25 +1,19 @@
-"""Raid attacks made at the same time, each on its own connection to a real
-database file (an in-memory one would share a single connection, so nothing
-would ever overlap). The real fight engine runs; only the timing is forced:
+"""Raid attacks made at the same time, each on its own connection. The real fight engine runs; only the timing is forced:
 `together` holds every attack until all of them have read the boss, the worst
 case, instead of hoping for an unlucky overlap."""
 import asyncio
-import os
-import tempfile
 import unittest
 from collections import Counter
 from unittest.mock import patch
 
-os.environ.setdefault("DISCORD_TOKEN", "test-token")
-os.environ["DATABASE_URL"] = "sqlite+aiosqlite:///:memory:"
+from support import DatabaseFileTests  # first: it sets the environment
 
 from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from bot import raids, worlds
 from bot.combat import BACK, FRONT
 from bot.economy import add_points
-from bot.models import Animal, Base, Item, PlayerState, RaidAttack, RaidBoss, Rescue, WorldScope
+from bot.models import Animal, Item, PlayerState, RaidAttack, RaidBoss, Rescue
 from bot.stats import give_stats
 
 GUILD = 100
@@ -43,14 +37,9 @@ def together(count: int):
     return patch.object(raids, "todays_raid", todays_raid)
 
 
-class RaidConcurrencyTests(unittest.IsolatedAsyncioTestCase):
+class RaidConcurrencyTests(DatabaseFileTests):
     async def asyncSetUp(self):
-        self.folder = tempfile.TemporaryDirectory()
-        self.engine = create_async_engine(f"sqlite+aiosqlite:///{self.folder.name}/raid.db")
-        async with self.engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-        self.sessions = async_sessionmaker(self.engine, expire_on_commit=False)
-        self.clear_caches()
+        await super().asyncSetUp()
         # The developer's own .env must not change the rules tested.
         for name, value in (("RAID_REPEAT", False), ("RAID_BOSS_RARITY", None)):
             patcher = patch.object(raids, name, value)
@@ -63,15 +52,6 @@ class RaidConcurrencyTests(unittest.IsolatedAsyncioTestCase):
             await session.flush()
             self.scope = await self.new_scope(session, GUILD)
             await session.commit()
-
-    async def asyncTearDown(self):
-        await self.engine.dispose()
-        self.folder.cleanup()
-        self.clear_caches()
-
-    def clear_caches(self):
-        for cache in (worlds._scopes, worlds._worlds, worlds._current):
-            cache.clear()
 
     async def new_scope(self, session, guild: int) -> int:
         """A guild's second world, with every player and their team of three."""
