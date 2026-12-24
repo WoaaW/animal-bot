@@ -1,0 +1,432 @@
+"""One test per item (bot/items.py), each on a fight small enough to work out
+by hand: allies and boss have 100 in attack and defense, so a hit does 50, and
+`Dice` replaces chance. Magnitudes come from the items' own constants, so
+tuning them there breaks nothing; what's tested is when and to whom an effect
+applies."""
+import unittest
+
+import support  # noqa: F401  first: it sets the environment
+
+from bot import items as it
+from bot.combat import (
+    BACK, BACK_DAMAGE, CRIT_MULT, FRONT, TRAIT, TRAIT_STEP, TRAITS, team_fighter, team_slots, team_traits,
+    working_items,
+)
+from bot.items import ITEMS
+from bot.models import Animal, Rescue
+from test_combat import ALWAYS, NEVER, Dice, boss, events, fighter, hits_by, simulate
+
+
+def hit(attack=100.0, defense=100.0, mult=1.0):
+    return round(attack * attack / (attack + defense) * mult)
+
+
+HIT = hit()  # 50
+
+
+def ally(*kinds, name="Holder", **stats):
+    return fighter(name, items=kinds, **stats)
+
+
+def other(name="Other", **stats):
+    return fighter(name, **stats)
+
+
+def fight(*team, rounds=1, roll=NEVER, enemy=None, dice=None, pool=None):
+    return simulate(list(team), enemy or boss(), dice or Dice(roll), rounds, pool=pool)
+
+
+def hurt(result, name="Holder"):
+    """The damage each of the boss's hits did to that fighter."""
+    return [e.amount for e in events(result, "hurt") if e.target.name == name]
+
+
+def member(result, name="Holder"):
+    return next(f for f in result.team if f.name == name)
+
+
+class ItemTests(unittest.TestCase):
+    """test_<kind> for every kind: test_every_item_has_its_test checks it."""
+
+    def test_every_item_has_its_test(self):
+        self.assertEqual([k.key for k in ITEMS if not hasattr(self, f"test_{k.key}")], [])
+
+    def assertChance(self, kind, tenths, event, **stats):
+        """`kind` adds that many tenths of a percent to a chance."""
+        for roll, count in ((tenths / 1000 - 0.001, 1), (tenths / 1000 + 0.001, 0)):
+            self.assertEqual(len(events(fight(ally(kind, **stats), roll=roll), event)), count, roll)
+
+    # ------------------------------------------------------------ common
+
+    def test_silex(self):
+        self.assertEqual(hits_by(fight(ally("silex"), other()), "Holder"), [hit(100 * (1 + it.SILEX_ATK))])
+        self.assertEqual(hits_by(fight(ally("silex"), other()), "Other"), [HIT])
+
+    def test_eclat_carapace(self):
+        self.assertEqual(hurt(fight(ally("eclat_carapace"))), [hit(defense=100 * (1 + it.CARAPACE_DEF))])
+
+    def test_os_moelle(self):
+        result = fight(ally("os_moelle"), other())
+        self.assertEqual(member(result).max_hp, round(1000 * (1 + it.MOELLE_HP)))
+        self.assertEqual(member(result, "Other").max_hp, 1000)
+
+    def test_duvet(self):
+        self.assertChance("duvet", it.DUVET_DODGE, "dodge")
+
+    def test_baies(self):
+        result = fight(ally("baies", attack=1), rounds=2)
+        self.assertEqual(result.rounds[0].team_hp, [1000 - HIT + round(1000 * it.BAIES_HEAL)])
+        self.assertEqual(result.rounds[1].team_hp, [1000 - 2 * (HIT - round(1000 * it.BAIES_HEAL))])
+
+    def test_braise(self):
+        self.assertEqual(hits_by(fight(ally("braise"), rounds=3), "Holder"), [hit(mult=it.BRAISE_FIRST), HIT, HIT])
+
+    def test_peau(self):
+        # The sweep (round 3) only, at half damage.
+        self.assertEqual(hurt(fight(ally("peau"), rounds=3)), [HIT, HIT, hit(mult=0.5 * it.PEAU_SWEEP)])
+
+    def test_tendon(self):
+        result = fight(ally("tendon", hp=10**6), rounds=10)
+        self.assertEqual(len(hits_by(result, "Holder")), int(10 * (1 + it.TENDON_SPEED) + 1e-9))
+
+    def test_obsidienne(self):
+        self.assertChance("obsidienne", it.OBSIDIENNE_CRIT, "crit")
+
+    # ------------------------------------------------------------ uncommon
+
+    def test_croc_lait(self):
+        strong = hit(mult=it.CROC_LAIT_DMG)
+        expected = [strong] * it.CROC_LAIT_ROUNDS + [HIT] * (10 - it.CROC_LAIT_ROUNDS)
+        # Whatever is left of the shared pool: arriving first is no advantage.
+        for left in (10**6, 400_000, 0):
+            result = fight(ally("croc_lait"), rounds=10, pool=left)
+            self.assertEqual(hits_by(result, "Holder"), expected, left)
+
+    def test_coquille_oeuf(self):
+        result = fight(ally("coquille_oeuf"), rounds=2)
+        self.assertEqual((len(events(result, "block")), hurt(result)), (1, [HIT]))
+
+    def test_cuir_epineux(self):
+        thorns = events(fight(ally("cuir_epineux", hp=10**5), enemy=boss(attack=1000)), "effect")
+        self.assertEqual([e.amount for e in thorns], [round(hit(1000) * it.CUIR_REFLECT)])
+
+    def test_racine(self):
+        # 120 hit points, 50 a hit: below half after the second, once only.
+        result = fight(ally("racine", hp=120, attack=1), rounds=2)
+        self.assertEqual([e.amount for e in events(result, "heal")], [round(120 * it.RACINE_HEAL)])
+        self.assertEqual(result.rounds[1].team_hp, [20 + round(120 * it.RACINE_HEAL)])
+        result = fight(ally("racine", hp=1000, attack=1, defense=0), enemy=boss(attack=200), rounds=8)
+        self.assertEqual(len(events(result, "heal")), 1)
+
+    def test_galet(self):
+        self.assertEqual(hurt(fight(ally("galet"))), [hit(defense=100 * (1 + it.GALET_DEF))])
+        self.assertEqual(hurt(fight(ally("galet", row=BACK))), [HIT])
+
+    def test_dent_requin(self):
+        self.assertChance("dent_requin", it.DENT_CRIT, "crit")
+
+    def test_ambre_poisseuse(self):
+        # Three attacks a round, no sweep in the first two.
+        result = fight(ally("ambre_poisseuse", speed=300), rounds=2)
+        self.assertEqual(hurt(result), [HIT, hit(100 * (1 - 3 * it.AMBRE_STEP))])
+        result = fight(ally("ambre_poisseuse", speed=3000), rounds=2)
+        self.assertEqual(hurt(result)[1], hit(100 * (1 - it.AMBRE_MAX)))
+
+    def test_empreinte(self):
+        self.assertEqual(hits_by(fight(ally("empreinte", row=BACK)), "Holder"), [hit(100 * (1 + it.EMPREINTE_ATK))])
+        self.assertEqual(hits_by(fight(ally("empreinte")), "Holder"), [HIT])
+
+    # ------------------------------------------------------------ rare
+
+    def test_os_grave(self):
+        def copy(name, trait, items=()):
+            who = Animal(name=name, scientific_name=name, taxa="|Biota|", rarity="rare", world=2, trait=trait)
+            return team_fighter(
+                Rescue(appeal=3, hp=1000, attack=100, defense=100, dodge=0, crit=0, attack_speed=100), who, FRONT, items)
+
+        result = fight(copy("A", "vif", [("os_grave", "feroce")]), copy("B", "feroce"))
+        self.assertEqual(result.traits, {"feroce": 1})
+        self.assertEqual(fight(copy("A", "vif"), copy("B", "feroce")).traits, {})
+        # Its holder's own trait again adds nothing.
+        self.assertEqual(fight(copy("A", "vif", [("os_grave", "vif")])).traits, {})
+
+    def test_resine(self):
+        # Heals the most wounded, here not its holder.
+        result = fight(other(attack=1, hp=500), ally("resine", row=BACK), rounds=2)
+        healed = [(e.target.name, e.amount) for e in events(result, "heal")]
+        self.assertEqual(healed, [("Other", HIT)] * 2)  # never above the maximum
+        result = fight(other(hp=500), ally("resine", row=BACK), enemy=boss(attack=400))
+        self.assertEqual([e.amount for e in events(result, "heal")], [round(500 * it.RESINE_HEAL)])
+
+    def test_pierre_aiguiser(self):
+        result = fight(ally("pierre_aiguiser"), other())
+        self.assertEqual(hits_by(result, "Holder"), [hit(defense=100 * (1 - it.AIGUISER_PIERCE))])
+        self.assertEqual(hits_by(result, "Other"), [HIT])
+
+    def test_ammonite(self):
+        result = fight(ally("ammonite", hp=10**6), rounds=2 * it.AMMONITE_EVERY)
+        per_round = [sum(e.kind == "attack" for e in r.events) for r in result.rounds]
+        self.assertEqual(per_round, ([1] * (it.AMMONITE_EVERY - 1) + [2]) * 2)
+
+    def test_bouclier_ecailles(self):
+        result = fight(ally("bouclier_ecailles", hp=300), rounds=2)  # a shield of 75
+        self.assertEqual(round(300 * it.BOUCLIER_SHIELD), 75)
+        self.assertEqual(hurt(result), [0, 25])
+        self.assertEqual(result.rounds[1].team_hp, [275])
+
+    def test_cri_ralliement(self):
+        result = fight(other(hp=1), ally("cri_ralliement", row=BACK), other("Third", hp=1), rounds=2)
+        self.assertEqual(
+            hits_by(result, "Holder"),
+            [hit(100 * (1 + it.RALLIEMENT_ATK), mult=BACK_DAMAGE), hit(100 * (1 + 2 * it.RALLIEMENT_ATK))],
+        )
+
+    def test_dard(self):
+        result = fight(ally("dard", hp=10**6), rounds=it.DARD_STACKS + 2)
+        stacks = [*range(1, it.DARD_STACKS + 1), it.DARD_STACKS, it.DARD_STACKS]
+        self.assertEqual([e.amount for e in events(result, "effect")], [round(100 * it.DARD_PCT * n) for n in stacks])
+
+    def test_peinture(self):
+        strong = hit(100 * (1 + it.PEINTURE_ATK))
+        result = fight(ally("peinture"), other())
+        self.assertEqual((hits_by(result, "Holder"), hits_by(result, "Other")), ([strong], [strong]))
+        # Only while its holder stands: it falls in round 1, before they attack.
+        self.assertEqual(hits_by(fight(ally("peinture", hp=1), other()), "Other"), [HIT])
+
+    # ------------------------------------------------------------ epic
+
+    def test_oeuf_fossile(self):
+        result = fight(ally("oeuf_fossile", hp=40), rounds=2)
+        self.assertEqual(len(events(result, "revive")), 1)
+        self.assertEqual(result.rounds[0].team_hp, [round(40 * it.OEUF_REVIVE)])
+        self.assertEqual(result.rounds[1].team_hp, [0])
+
+    def test_griffe_faucille(self):
+        self.assertChance("griffe_faucille", it.GRIFFE_CRIT, "crit")
+        result = fight(ally("griffe_faucille", crit=1000), other(crit=1000))
+        self.assertEqual(hits_by(result, "Holder"), [hit(mult=it.GRIFFE_MULT)])
+        self.assertEqual(hits_by(result, "Other"), [hit(mult=CRIT_MULT)])
+
+    def test_coeur_lave(self):
+        self.assertEqual(
+            hits_by(fight(ally("coeur_lave"), rounds=4), "Holder"),
+            [hit(100 * (1 + it.LAVE_STEP * n)) for n in (1, 2, 3, 4)],
+        )
+
+    def test_corne_defi(self):
+        result = fight(other(), ally("corne_defi", row=BACK), rounds=2)
+        self.assertEqual(hurt(result), [hit(defense=100 * (1 + it.CORNE_DEF))] * 2)
+        self.assertEqual(hurt(result, "Other"), [])
+        self.assertEqual(member(result).max_hp, round(1000 * (1 + it.CORNE_HP)))
+
+    def test_machoire(self):
+        # The others' hits gain too, from the very next one.
+        result = fight(ally("machoire"), other())
+        self.assertEqual(hits_by(result, "Holder"), [HIT])
+        self.assertEqual(hits_by(result, "Other"), [hit(defense=100 * (1 - it.MACHOIRE_STEP))])
+        self.assertEqual(
+            hits_by(fight(ally("machoire", speed=2000)), "Holder")[-1], hit(defense=100 * (1 - it.MACHOIRE_MAX)))
+
+    def test_reflet_glace(self):
+        self.assertChance("reflet_glace", it.REFLET_DODGE, "dodge")
+        # It dodges (the boss, without dodge, is still hit), then strikes back.
+        result = fight(ally("reflet_glace"), roll=0.1)
+        self.assertEqual(hits_by(result, "Holder"), [hit(mult=it.REFLET_DMG), HIT])
+
+    def test_hurlement(self):
+        result = fight(ally("hurlement"), other(), rounds=it.HURLEMENT_ROUNDS + 2)
+        expected = [hit(100 * (1 + it.HURLEMENT_ATK))] * it.HURLEMENT_ROUNDS + [HIT] * 2
+        self.assertEqual((hits_by(result, "Holder"), hits_by(result, "Other")), (expected, expected))
+
+    def test_fougere(self):
+        result = fight(ally("fougere", hp=500), other(hp=500), rounds=2)
+        # Nothing to heal in round 1; in round 2, what the boss did.
+        self.assertEqual([[e.amount for e in r.events if e.kind == "heal"] for r in result.rounds],
+                         [[], [round(500 * it.FOUGERE_HEAL)]])
+        fallen = fight(ally("fougere", hp=1), other(hp=500), rounds=3)
+        self.assertEqual(events(fallen, "heal"), [])
+
+    def test_orbe_sang(self):
+        result = fight(ally("orbe_sang"), rounds=2)
+        self.assertEqual(hits_by(result, "Holder"), [hit(mult=it.ORBE_DMG)] * 2)
+        self.assertEqual(result.rounds[1].team_hp, [1000 - 2 * (HIT + round(1000 * it.ORBE_COST))])
+        # Its cost never knocks it out.
+        self.assertEqual(fight(ally("orbe_sang", hp=HIT + 1)).rounds[0].team_hp, [1])
+
+    # ------------------------------------------------------------ legendary
+
+    def test_crane_ancetre(self):
+        def levels(*others):
+            return team_traits([("A", ("feroce", "vif"), ("crane_ancetre",)), *((n, ("feroce",), ()) for n in others)])
+
+        # Alone it's active; the Os gravé's trait ("vif") isn't concerned.
+        self.assertEqual(levels(), {"feroce": it.CRANE_BOOST})
+        self.assertEqual(levels("B"), {"feroce": 2 * it.CRANE_BOOST})
+        result = fight(ally("crane_ancetre", traits=("feroce",)))
+        self.assertEqual(hits_by(result, "Holder"), [hit(100 * (1 + TRAIT_STEP * it.CRANE_BOOST))])
+
+    def test_fulgurite(self):
+        self.assertChance("fulgurite", it.FULGURITE_CRIT, "crit")
+        team = [ally("fulgurite", attack=1), *(other(f"O{n}", crit=1000 * (n == 0)) for n in range(4))]
+        result = fight(*team)
+        # O0's crit (not the holder's) calls two others, for free.
+        strikes = [e.actor.name for e in events(result, "attack", "crit") if "foudroie" in e.text]
+        self.assertEqual(strikes, ["Holder", "O1"])
+        # The crits of free strikes call no one, or it would never end.
+        result = fight(ally("fulgurite", crit=1000), other(crit=1000), other("Third", crit=1000))
+        self.assertEqual(len(events(result, "crit")), 3 + 3 * it.FULGURITE_STRIKES)
+
+    def test_coeur_volcan(self):
+        result = fight(ally("coeur_volcan", hp=10**6), rounds=5)
+        kinds = [[e.kind for e in r.events] for r in result.rounds]
+        self.assertEqual(kinds[2], ["sweep", "hurt", "item", "attack", "attack"])
+        self.assertEqual(kinds[3], ["skip", "attack"])  # stunned, once
+        self.assertEqual(kinds[4], ["hurt", "attack"])
+        self.assertEqual(hits_by(result, "Holder")[2], hit(mult=it.VOLCAN_DMG))
+
+    def test_sang_froid(self):
+        result = fight(ally("sang_froid", hp=60), other(hp=60), rounds=10)
+        self.assertEqual(result.rounds[it.SANG_FROID_ROUNDS - 1].team_hp, [1, 60 - HIT // 2])
+        self.assertEqual(result.rounds[it.SANG_FROID_ROUNDS].team_hp, [0, 10])
+
+    def test_plume_quetzal(self):
+        result = fight(ally("plume_quetzal"), other(), rounds=3)
+        swept = [e.target.name for e in result.rounds[2].events if e.kind == "hurt"]
+        self.assertEqual(swept, ["Other"])
+        back = fight(other(), ally("plume_quetzal", row=BACK), rounds=2)
+        self.assertEqual(len(hits_by(back, "Holder")), int(2 * it.PLUME_SPEED))
+        self.assertEqual(len(hits_by(result, "Holder")), 3)  # in front, no faster
+
+    def test_instinct_horde(self):
+        result = fight(ally("instinct_horde"), other(), other("Third"))
+        strong = 100 * (1 + 3 * it.HORDE_STEP)
+        self.assertEqual(hits_by(result, "Holder"), [hit(strong)])
+        self.assertEqual(hurt(result), [hit(defense=strong)])
+        self.assertEqual(hits_by(result, "Other"), [HIT])
+        # Only those standing count.
+        result = fight(other(hp=1), ally("instinct_horde", row=BACK))
+        self.assertEqual(hits_by(result, "Holder"), [hit(100 * (1 + it.HORDE_STEP))])
+
+    def test_souffle_glaciaire(self):
+        weak = hit(100 * (1 - it.GLACIAIRE_ATK))
+        result = fight(other(), ally("souffle_glaciaire", row=BACK), rounds=2)
+        self.assertEqual(hurt(result, "Other"), [weak, weak])
+
+    # ------------------------------------------------------------ mythic
+
+    def test_meteorite(self):
+        result = fight(ally("meteorite"), other(), rounds=3)
+        taken = 2 * HIT + 2 * round(HIT / 2)
+        self.assertEqual(result.rounds[-1].header, "**Impact !**")
+        self.assertEqual([e.amount for e in result.rounds[-1].events], [round(taken * it.METEORITE_PCT)])
+        self.assertEqual(result.damage, 6 * HIT + round(taken * it.METEORITE_PCT))
+
+    def test_moustique(self):
+        enemy = boss(attack=200, defense=50, damage_mult=3.0, body_hp=500)
+        clone = fight(ally("moustique"), enemy=enemy).team[-1]
+        self.assertTrue(clone.summoned)
+        self.assertEqual(
+            (clone.max_hp, clone.attack, clone.defense),
+            tuple(round(x * it.CLONE_PCT) for x in (500, 200 * 3, 50)),
+        )
+        self.assertEqual(len(hits_by(fight(ally("moustique"), enemy=enemy), "Clone de Boss")), 1)
+
+    def test_lazare(self):
+        result = fight(ally("lazare", hp=40), rounds=2)
+        self.assertEqual((len(events(result, "revive")), result.rounds[1].team_hp), (1, [0]))
+        self.assertEqual(result.rounds[0].team_hp, [round(40 * it.LAZARE_REVIVE)])
+        # Every ally, the holder fallen or not, but never the clone.
+        result = fight(ally("lazare", hp=1), other(hp=1), rounds=4)
+        self.assertEqual([e.target.name for e in events(result, "revive")], ["Holder", "Other"])
+
+    def test_pangee(self):
+        result = fight(ally("pangee", traits=("feroce",)), other(traits=("robuste",)))
+        self.assertEqual(result.traits, {"feroce": it.PANGEE_LEVEL, "robuste": it.PANGEE_LEVEL})
+        self.assertEqual(hits_by(result, "Other"), [hit(100 * (1 + TRAIT_STEP * it.PANGEE_LEVEL))])
+
+    def test_ere_glaciaire(self):
+        result = fight(ally("ere_glaciaire"), rounds=6)
+        acted = [any(e.kind in ("hurt", "sweep") for e in r.events) for r in result.rounds]
+        self.assertEqual(acted, [True, False] * 3)
+
+    def test_carbonifere(self):
+        giant = member(fight(ally("carbonifere"), other()))
+        self.assertEqual((giant.max_hp, giant.attack, giant.defense), (round(1000 * it.CARBONIFERE_MULT),
+                         round(100 * it.CARBONIFERE_MULT), round(100 * it.CARBONIFERE_MULT)))
+        self.assertEqual(team_slots([("carbonifere", "silex"), (), ("silex",)]), 4)
+
+    def test_chaine_alimentaire(self):
+        result = fight(other(), ally("chaine_alimentaire"), rounds=2)
+        first = 100 + HIT * it.CHAINE_PCT
+        self.assertEqual(hits_by(result, "Holder")[0], hit(first))
+        second = first + (hit(first) + HIT) * it.CHAINE_PCT
+        self.assertEqual(hits_by(result, "Holder")[1], hit(second))
+
+    def draws(self, *traits):
+        """Dice whose Explosion cambrienne draws these traits in turn."""
+        order = iter(traits)
+
+        class Draws(Dice):
+            def choice(self, options):
+                return TRAIT[next(order)] if options is TRAITS else options[0]
+
+        return Draws()
+
+    def test_cambrien(self):
+        result = fight(ally("cambrien"), rounds=3, dice=self.draws("feroce", "robuste", "feroce"))
+        self.assertEqual(result.traits, {"feroce": 2, "robuste": 2})
+        self.assertEqual(hits_by(result, "Holder"), [hit(100 * (1 + 2 * TRAIT_STEP))] * 3)
+        self.assertEqual(hurt(result), [HIT, hit(defense=130), hit(defense=130, mult=0.5)])
+        # The hit points gained are there at once.
+        result = fight(ally("cambrien"), rounds=2, dice=self.draws("robuste", "increvable"))
+        self.assertEqual(member(result).max_hp, 1300)
+        self.assertEqual(result.rounds[1].team_hp, [1300 - 2 * hit(defense=130)])
+
+    def test_cambrien_drawing_vif(self):
+        # Mid-fight: the free attack at once, then the team strikes first.
+        result = fight(ally("cambrien"), rounds=3, dice=self.draws("robuste", "vif", "vif"))
+        kinds = [[e.kind for e in r.events] for r in result.rounds]
+        self.assertEqual(kinds[0], ["item", "hurt", "attack"])
+        self.assertEqual(kinds[1], ["item", "item", "attack", "attack", "hurt"])
+        self.assertEqual(kinds[2], ["attack", "sweep", "hurt"])
+
+    def test_dernier_geant(self):
+        result = fight(other(hp=1), ally("dernier_geant", row=BACK, hp=600), rounds=it.GEANT_ROUNDS + 1)
+        # The first falls in round 1: untouchable until the end of round 3.
+        self.assertEqual(hurt(result), [HIT])
+        self.assertEqual([r.team_hp[1] for r in result.rounds], [600] * it.GEANT_ROUNDS + [600 - HIT])
+        self.assertEqual(hits_by(result, "Holder"), [hit(100 * it.GEANT_ATK)] * (it.GEANT_ROUNDS + 1))
+        self.assertEqual(hits_by(fight(ally("dernier_geant"), other()), "Holder"), [HIT])  # not while others stand
+
+
+class CombinationTests(unittest.TestCase):
+    def test_one_mythic_works_per_team(self):
+        kinds = [("silex", "pangee"), ("meteorite", "duvet"), ("lazare",)]
+        self.assertEqual(working_items(kinds), [("silex", "pangee"), ("duvet",), ()])
+        # The first in fight order: the front row's.
+        result = fight(ally("lazare", row=BACK, hp=1), other(hp=1, items=("meteorite",)), rounds=3)
+        self.assertEqual(events(result, "revive"), [])
+        self.assertEqual(result.rounds[-1].header, "**Impact !**")
+
+    def test_the_fight_ends_when_the_clone_falls_too(self):
+        clone_boss = boss(attack=100, body_hp=1)
+        result = fight(ally("moustique", hp=1), enemy=clone_boss, rounds=4)
+        self.assertFalse(any(f.alive for f in result.team))
+
+    def test_the_egg_comes_before_lazare(self):
+        result = fight(ally("oeuf_fossile", "lazare", hp=10), rounds=6)
+        self.assertEqual(["œuf" in e.text for e in events(result, "revive")], [True, False])
+        self.assertFalse(member(result).alive)
+
+    def test_shell_before_shield(self):
+        result = fight(ally("coquille_oeuf", "bouclier_ecailles"), rounds=2)
+        self.assertEqual((len(events(result, "block")), hurt(result)), (1, [0]))
+        self.assertEqual(member(result).shield, 1000 * it.BOUCLIER_SHIELD - HIT)
+
+    def test_dodging_everything_calls_no_other_defense(self):
+        result = fight(ally("coquille_oeuf", dodge=1000), roll=ALWAYS)
+        self.assertFalse(member(result).shell_used)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -401,7 +401,7 @@ class _Fight:
                 damage *= it.GRIFFE_MULT if attacker.has("griffe_faucille") else CRIT_MULT
             if attacker.row == BACK and not attacker.summoned and self.front_stands():
                 damage *= BACK_DAMAGE
-            if attacker.has("croc_lait") and self.boss_left() * 2 > boss.max_hp:
+            if attacker.has("croc_lait") and self.number <= it.CROC_LAIT_ROUNDS:
                 damage *= it.CROC_LAIT_DMG
             if attacker.has("braise") and attacker.attacks == 1 and not free:
                 damage *= it.BRAISE_FIRST
@@ -485,7 +485,7 @@ class _Fight:
         damage -= absorbed
         if "sang_froid" in self.held and self.number <= it.SANG_FROID_ROUNDS:
             damage = min(damage, f.hp - 1)
-        f.hp -= damage
+        f.hp = max(0, f.hp - damage)
         self.taken += damage
         line = f"{boss.emoji} {boss.name} {verb} {f.name} : -{damage}" + (f" (🛡️ {absorbed} absorbés)" if absorbed else "")
         if not f.alive:
@@ -576,6 +576,13 @@ class _Fight:
         front = [f for f in alive if f.row == FRONT]
         self.hit(boss, self.rng.choice(taunts or front or alive))
 
+    def lightning(self) -> None:
+        """Vif ×2: a free attack of the whole team."""
+        self.log("item", "⚡ Attaque éclair de l'équipe !")
+        for f in list(self.team):
+            if f.alive and self.boss.alive:
+                self.hit(f, self.boss, free=True)
+
     def start_of_round(self) -> None:
         if "cambrien" in self.held:
             trait = self.rng.choice(TRAITS)
@@ -590,6 +597,8 @@ class _Fight:
                         if f.alive:
                             f.hp += extra
                 self.log("item", f"💥 Explosion cambrienne : {trait.emoji} {trait.label} !")
+                if trait.key == "vif":  # drawn mid-fight, its free attack comes now
+                    self.lightning()
         holder = next((f for f in self.standing() if f.has("fougere")), None)
         if holder:
             healed = sum(self.heal(g, g.max_hp * it.FOUGERE_HEAL) for g in self.standing())
@@ -622,19 +631,15 @@ class _Fight:
         boss = self.boss
         start_hp = boss.hp
         self.pool_fell = self.reserve and self.boss_left() == 0  # already fallen: nothing to announce
-        first = bool(self.s("vif"))
         if self.s("vif") >= 2:
-            self.log("item", "⚡ Attaque éclair de l'équipe !")
-            for f in list(self.team):
-                if f.alive and boss.alive:
-                    self.hit(f, boss, free=True)
+            self.lightning()
             self.snapshot("**Attaque éclair**")
         for number in range(1, self.max_rounds + 1):
             if not boss.alive or not self.standing():
                 break
             self.number = number
             self.start_of_round()
-            if first:
+            if self.s("vif"):  # looked at every round: the Explosion cambrienne can give it
                 self.team_turn()
                 self.boss_turn()
             else:

@@ -283,7 +283,7 @@ class FuzzTests(unittest.TestCase):
                     for e in round_.events:
                         self.assertIn(e.kind, EVENT_KINDS)
                         self.assertEqual(len(e.hp), len(team) + 1)
-                        self.assertTrue(all(hp <= f.max_hp for f, hp in zip(team, e.hp)))
+                        self.assertTrue(all(0 <= hp <= f.max_hp for f, hp in zip(team, e.hp)))
                         self.assertGreaterEqual(e.hp[-1], 0)
                         self.assertLessEqual(e.hp[-1], shown)  # the boss never heals
                         shown = e.hp[-1]

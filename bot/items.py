@@ -28,7 +28,7 @@ BRAISE_FIRST = 1.5          # first attack
 PEAU_SWEEP = 0.7            # sweep damage taken
 TENDON_SPEED = 0.12
 OBSIDIENNE_CRIT = 60        # tenths of a percent
-CROC_LAIT_DMG = 1.25        # while the boss is above half its hit points
+CROC_LAIT_DMG, CROC_LAIT_ROUNDS = 1.25, 5  # not by the boss's hit points: the first to attack would gain more
 RACINE_BELOW, RACINE_HEAL = 0.50, 0.35
 CUIR_REFLECT = 0.04
 GALET_DEF = 0.40            # front row
@@ -97,7 +97,7 @@ ITEMS = (
     ItemKind("obsidienne", "Obsidienne", "🔺", "common", f"+{_pts(OBSIDIENNE_CRIT)} points de Critique"),
     # Uncommon: conditions.
     ItemKind("croc_lait", "Croc de lait", "🦷", "uncommon",
-             f"+{_pct(CROC_LAIT_DMG - 1)} de dégâts tant que le boss a plus de la moitié de ses PV"),
+             f"+{_pct(CROC_LAIT_DMG - 1)} de dégâts pendant les {CROC_LAIT_ROUNDS} premiers tours"),
     ItemKind("coquille_oeuf", "Coquille d'œuf", "🥚", "uncommon", "annule le premier coup reçu"),
     ItemKind("cuir_epineux", "Cuir épineux", "🌵", "uncommon", f"renvoie {_pct(CUIR_REFLECT)} des dégâts reçus au boss"),
     ItemKind("racine", "Racine amère", "🍂", "uncommon",
