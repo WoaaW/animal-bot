@@ -386,6 +386,12 @@ def journal_final(result: FightResult, scene: Scene, team_hp, enemy_hp, lines, c
 
 TACTICAL_LINES = 8
 TACTICAL_CHARS = 900
+TACTICAL_DIVIDER = "━━━━━━━━━━"
+
+
+def _tactical_zone(title: str) -> str:
+    # Full-width, non-inline fields, with a visible divider on mobile too.
+    return f"{title}\n{TACTICAL_DIVIDER}"
 
 
 def _tactical_names(result: FightResult) -> dict[int, str]:
@@ -454,13 +460,9 @@ def _tactical_board(result: FightResult, scene: Scene, team_hp, enemy_hp, team_m
         state = (f"{bar(min(hp, f.max_hp), f.max_hp)} {format_number(hp)}/{format_number(f.max_hp)} PV"
                  if hp else "☠️ 0 PV")
         enemies.append(f"{f.emoji} **{names[id(f)]}**\n{state}")
-    embed.add_field(name="🦴 BOSS", value=("\n".join(enemies) or "—")[:1024], inline=False)
-    if actions:
-        for i, chunk in enumerate(_tactical_chunks(actions)):
-            embed.add_field(name="⚔️ ÉCHANGES · ordre des actions" if i == 0 else "Suite",
-                            value="\n".join(chunk), inline=False)
-    if totals:
-        embed.add_field(name="Bilan du tour", value=totals, inline=False)
+    embed.add_field(name=_tactical_zone("🦴 BOSS"), value=("\n".join(enemies) or "—")[:1024], inline=False)
+    # Keep the three arena zones adjacent and in the same order on every frame,
+    # even if a row is empty. The variable-length action log lives below them.
     for row in (FRONT, BACK):
         members = []
         for f, hp, cap in zip(result.team, team_hp, team_max):
@@ -469,16 +471,22 @@ def _tactical_board(result: FightResult, scene: Scene, team_hp, enemy_hp, team_m
             state = (f"{bar(min(hp, cap), cap, SMALL_BAR)} {format_number(hp)}/{format_number(cap)} PV"
                      if hp > 0 else "☠️ KO")
             members.append(f"{f.emoji} **{names[id(f)]}** · {state}")
-        if members:
-            visible = []
-            for line in members:
-                if len("\n".join(visible + [line])) > 970:
-                    break
-                visible.append(line)
-            if len(visible) < len(members):
-                visible.append(f"… {len(members) - len(visible)} autre(s)")
-            embed.add_field(name=f"{'🛡️' if row == FRONT else '⚡'} RANGÉE {ROW_LABEL[row].upper()}",
-                            value="\n".join(visible), inline=False)
+        visible = []
+        for line in members:
+            if len("\n".join(visible + [line])) > 970:
+                break
+            visible.append(line)
+        if len(visible) < len(members):
+            visible.append(f"… {len(members) - len(visible)} autre(s)")
+        title = f"{'🛡️' if row == FRONT else '⚡'} RANGÉE {ROW_LABEL[row].upper()}"
+        embed.add_field(name=_tactical_zone(title),
+                        value="\n".join(visible) or "*Aucun combattant*", inline=False)
+    if actions:
+        for i, chunk in enumerate(_tactical_chunks(actions)):
+            embed.add_field(name=_tactical_zone("⚔️ ÉCHANGES · ordre des actions") if i == 0 else "Suite",
+                            value="\n".join(chunk), inline=False)
+    if totals:
+        embed.add_field(name="Bilan du tour", value=totals, inline=False)
     if after:
         text = "\n".join(after)
         for i in range(0, min(len(text), 2000), 1000):
