@@ -6,6 +6,7 @@ edited frame by frame). Several styles, to compare on the test bot
 - b, board: every round, one box per fighter with what happened to it;
 - d, highlights: only the fight's big moments, each with the picture of the
   animal involved;
+- t, tactical: enemy, directional attacks, front/back rows, full replay on demand;
 - f, journal: the whole log scrolling in a coloured code block (ANSI, which
   Discord only colours on desktop).
 
@@ -380,6 +381,169 @@ def journal_final(result: FightResult, scene: Scene, team_hp, enemy_hp, lines, c
     return _journal(result, scene, team_hp, enemy_hp, _journal_lines(result, len(result.rounds)), lines, color)
 
 
+# ---------------------------------------------------------------- t: tactical arena
+# One text-only frame per round; full chronological replay on demand.
+
+TACTICAL_LINES = 8
+TACTICAL_CHARS = 900
+
+
+def _tactical_names(result: FightResult) -> dict[int, str]:
+    counts = {}
+    for fighter in result.fighters:
+        counts[fighter.name] = counts.get(fighter.name, 0) + 1
+    seen, names = {}, {}
+    for fighter in result.fighters:
+        seen[fighter.name] = seen.get(fighter.name, 0) + 1
+        name = discord.utils.escape_markdown(fighter.name)
+        if counts[fighter.name] > 1:
+            name += f" #{seen[fighter.name]}"
+        names[id(fighter)] = name
+    return names
+
+
+def _tactical_action(event: Event, names: dict[int, str]) -> str:
+    """Explicit source -> target for hits; preserve the engine's annotations."""
+    if not event.text:
+        return ""  # KO and embedded heals are already explained by their parent hit
+    actor, target = event.actor, event.target
+    if event.kind in ("attack", "crit", "hurt") and actor is not None and target is not None:
+        source, dest = names[id(actor)], names[id(target)]
+        _, found, rest = event.text.partition(actor.name + " ")
+        verb, matched, extra = rest.partition(f" {target.name} : -{event.amount}")
+        if not found or not matched:
+            return event.text
+        icon = "🎯" if event.kind == "crit" else "🔻" if event.kind == "hurt" else "⚔️"
+        detail = " · critique" if event.kind == "crit" else ""
+        if verb != "attaque":
+            detail += f" · {verb}"
+        return f"{icon} **{source} → {dest}** : {format_number(event.amount)} dégâts{detail}{extra}"
+    if event.kind == "dodge" and actor is not None and target is not None:
+        return f"💨 **{names[id(actor)]} → {names[id(target)]}** : esquivé"
+    # Named effects, heals, blocks, sweeps and revivals are already readable.
+    return event.text
+
+
+def _tactical_entries(result: FightResult, rnd) -> list[tuple[int, str]]:
+    names = _tactical_names(result)
+    return [(PRIORITY.get(event.kind, 0), line)
+            for event in rnd.events if (line := _tactical_action(event, names))]
+
+
+def _tactical_chunks(lines: list[str]) -> list[list[str]]:
+    chunks = [[]]
+    length = 0
+    for line in lines:
+        line = line if len(line) <= TACTICAL_CHARS else line[:TACTICAL_CHARS - 1] + "…"
+        if chunks[-1] and (len(chunks[-1]) >= TACTICAL_LINES or length + len(line) + 1 > TACTICAL_CHARS):
+            chunks.append([])
+            length = 0
+        chunks[-1].append(line)
+        length += len(line) + 1
+    return chunks
+
+
+def _tactical_board(result: FightResult, scene: Scene, team_hp, enemy_hp, team_max,
+                    header: str, actions: list[str], *, totals: str = "", note: str = "",
+                    color=None, after: list[str] | None = None) -> discord.Embed:
+    names = _tactical_names(result)
+    embed = _embed(scene, f"**{header}**" + (f"\n{note}" if note else ""), color)
+    enemies = []
+    for f, hp in zip(result.enemies, enemy_hp):
+        hp = max(0, hp)
+        state = (f"{bar(min(hp, f.max_hp), f.max_hp)} {format_number(hp)}/{format_number(f.max_hp)} PV"
+                 if hp else "☠️ 0 PV")
+        enemies.append(f"{f.emoji} **{names[id(f)]}**\n{state}")
+    embed.add_field(name="🦴 BOSS", value=("\n".join(enemies) or "—")[:1024], inline=False)
+    if actions:
+        for i, chunk in enumerate(_tactical_chunks(actions)):
+            embed.add_field(name="⚔️ ÉCHANGES · ordre des actions" if i == 0 else "Suite",
+                            value="\n".join(chunk), inline=False)
+    if totals:
+        embed.add_field(name="Bilan du tour", value=totals, inline=False)
+    for row in (FRONT, BACK):
+        members = []
+        for f, hp, cap in zip(result.team, team_hp, team_max):
+            if f.row != row:
+                continue
+            state = (f"{bar(min(hp, cap), cap, SMALL_BAR)} {format_number(hp)}/{format_number(cap)} PV"
+                     if hp > 0 else "☠️ KO")
+            members.append(f"{f.emoji} **{names[id(f)]}** · {state}")
+        if members:
+            visible = []
+            for line in members:
+                if len("\n".join(visible + [line])) > 970:
+                    break
+                visible.append(line)
+            if len(visible) < len(members):
+                visible.append(f"… {len(members) - len(visible)} autre(s)")
+            embed.add_field(name=f"{'🛡️' if row == FRONT else '⚡'} RANGÉE {ROW_LABEL[row].upper()}",
+                            value="\n".join(visible), inline=False)
+    if after:
+        text = "\n".join(after)
+        for i in range(0, min(len(text), 2000), 1000):
+            embed.add_field(name="🎁 Résultat" if i == 0 else "Suite du résultat",
+                            value=text[i:i + 1000], inline=False)
+    return embed
+
+
+def _tactical_totals(rnd) -> str:
+    dealt = sum(e.amount for e in rnd.events if e.kind in ("attack", "crit", "effect"))
+    taken = sum(e.amount for e in rnd.events if e.kind == "hurt")
+    healed = sum(e.amount for e in rnd.events if e.kind == "heal")
+    return f"⚔️ {format_number(dealt)} infligés · 💥 {format_number(taken)} subis · 💚 {format_number(healed)} soignés"
+
+
+def tactical_round(result: FightResult, scene: Scene, rnd, actions: list[str],
+                   note: str = "") -> discord.Embed:
+    return _tactical_board(result, scene, rnd.team_hp, rnd.enemy_hp,
+                           rnd.team_max_hp or [f.max_hp for f in result.team],
+                           rnd.header.strip("*"), actions or ["Aucune action."],
+                           totals=_tactical_totals(rnd),
+                           note="PV à la fin de cette étape." + (f" {note}" if note else ""))
+
+
+def tactical_frames(result: FightResult, scene: Scene) -> list[discord.Embed]:
+    opening = _tactical_board(result, scene, scene.team_hp, scene.enemy_hp,
+                              result.initial_team_hp or [f.max_hp for f in result.team],
+                              "Début du combat", [], note=scene.note)
+    frames = [opening]
+    for rnd in result.rounds:
+        entries = _tactical_entries(result, rnd)
+        # Keep a chronological selection: first, last, then important events.
+        # All visible actions remain in the replay.
+        selected = set()
+        if entries:
+            selected = {0, len(entries) - 1}
+            for i in sorted(range(len(entries)), key=lambda i: (-entries[i][0], i)):
+                if len(selected) >= TACTICAL_LINES:
+                    break
+                if len("\n".join(entries[j][1] for j in sorted(selected | {i}))) <= TACTICAL_CHARS:
+                    selected.add(i)
+        lines = [entries[i][1] for i in sorted(selected)]
+        lines = _tactical_chunks(lines)[0]
+        omitted = len(entries) - len(lines)
+        note = f"{omitted} action(s) supplémentaire(s) dans la relecture." if omitted else ""
+        frames.append(tactical_round(result, scene, rnd, lines, note))
+    return frames
+
+
+def tactical_replay_pages(result: FightResult, scene: Scene) -> list[discord.Embed]:
+    """Only built if the player requests the full history after the fight."""
+    pages = []
+    for rnd in result.rounds:
+        chunks = _tactical_chunks([line for _, line in _tactical_entries(result, rnd)])
+        for i, lines in enumerate(chunks, 1):
+            note = f"Journal {i}/{len(chunks)} de cette étape." if len(chunks) > 1 else "Journal complet."
+            pages.append(tactical_round(result, scene, rnd, lines, note))
+    return pages
+
+
+def tactical_final(result: FightResult, scene: Scene, team_hp, enemy_hp, lines, color) -> discord.Embed:
+    return _tactical_board(result, scene, team_hp, enemy_hp, [f.max_hp for f in result.team],
+                           "Combat terminé", [], after=lines, color=color)
+
+
 # ---------------------------------------------------------------- styles
 
 
@@ -398,9 +562,10 @@ STYLES = {
         Style("b", "plateau", 1.5, board_frames, board_final),
         Style("d", "temps forts", 2.5, highlight_frames, highlight_final),
         Style("f", "journal", 1.5, journal_frames, journal_final),
+        Style("t", "tactique", 2.2, tactical_frames, tactical_final),
     )
 }
-STYLE_WORDS = {"classique": "a", "plateau": "b", "temps": "d", "forts": "d", "journal": "f"}
+STYLE_WORDS = {"classique": "a", "plateau": "b", "temps": "d", "forts": "d", "journal": "f", "tactique": "t", "arene": "t", "arène": "t", "plateau2": "t"}
 
 
 def find_style(word: str | None) -> Style | None:
