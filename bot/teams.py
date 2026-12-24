@@ -77,14 +77,16 @@ class TeamChange:
 
 
 async def add_to_team(
-    session, scope: int, user_id: int, named: Callable[[Animal], bool], row: int | None = None
+    session, scope: int, user_id: int, named: Callable[[Animal], bool], row: int | None = None,
+    *, copy_id: int | None = None,
 ) -> TeamChange:
     """Put the player's strongest free copy of the animal `named` picks out in
     their team, or move one already there; in `row`, or the one that suits its
     profile. Doesn't commit; roll back a failure, to release the lock."""
     await lock(session, scope, user_id)
     size = await team_size(session, scope, user_id)
-    copies = [(r, a) for r, a in await _copies(session, scope, user_id) if named(a)]
+    copies = [(r, a) for r, a in await _copies(session, scope, user_id)
+              if named(a) and (copy_id is None or r.id == copy_id)]
     if not copies:
         return TeamChange("unknown", size)
     team = await team_of(session, scope, user_id)
@@ -106,11 +108,13 @@ async def add_to_team(
     return TeamChange(None, size, rescue, animal, row, moved)
 
 
-async def remove_from_team(session, scope: int, user_id: int, named: Callable[[Animal], bool]) -> Animal | None:
+async def remove_from_team(session, scope: int, user_id: int, named: Callable[[Animal], bool],
+                           *, copy_id: int | None = None) -> Animal | None:
     """Take the weakest copy of that animal out of the team; None if there is
     none. Doesn't commit; roll back a failure, to release the lock."""
     await lock(session, scope, user_id)
-    matches = [(r, a) for r, a in await team_of(session, scope, user_id) if named(a)]
+    matches = [(r, a) for r, a in await team_of(session, scope, user_id)
+               if named(a) and (copy_id is None or r.id == copy_id)]
     if not matches:
         return None
     rescue, animal = min(matches, key=lambda ra: power(*ra))
