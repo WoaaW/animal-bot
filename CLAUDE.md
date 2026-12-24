@@ -25,6 +25,8 @@ Re-run `python -m bot.seed` after editing `bot/data/animals.json` — it skips a
 
 **Tests**: `python -m unittest discover -s tests` (no Discord connection, throwaway databases). `test_raid_concurrency.py` runs simultaneous raid attacks on separate connections to a database file, holding them (`together`) until all have read the boss, so the worst overlap happens every time; `test_team_concurrency.py` does the same for `!team` and `!items` (`slow_reads`). `support.py` holds their database.
 
+**Taxonomy checks** (`bot/taxonomy.py`): the seed ends by checking that taxa sort every animal as the game expects (present, well-formed, whole lineage past world 1, no contradictory clades, exactly one milestone; known dinosaurs with a profile; no empty milestone nor collection under `COLLECTION_TARGET`). A new animal that fails isn't added (the next run fetches it again), one already stored is only reported, the rest is committed, and the seed exits with an error. `python -m bot.taxonomy` runs them on the current database, read-only.
+
 ## Architecture
 
 - **Entry point**: `python -m bot` → `bot/__main__.py`. Initializes the DB schema, loads cogs, starts the bot, syncs slash commands globally on `on_ready`. Global sync can take up to an hour to propagate; use `bot.tree.sync(guild=discord.Object(id=...))` for instant per-guild sync during dev.

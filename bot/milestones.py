@@ -61,13 +61,16 @@ MILESTONES = [
 # (seed.fetch_lineage), so groups can be clades. Wikidata nests birds in
 # Dinosauria and Reptilia, and mammals in Synapsida, hence the exclusions.
 # Smallest group first, like world 1's.
-MARINE_REPTILES = ("Ichthyopterygia", "Sauropterygia", "Mosasauria", "Thalattosuchia")
+MARINE_REPTILES = ("Ichthyopterygia", "Hupehsuchia", "Sauropterygia", "Mosasauria", "Thalattosuchia")
+# The first four-limbed vertebrates, some of which Wikidata doesn't attach to
+# Tetrapoda (Ichthyostega, Ventastega, Elginerpeton, Hynerpeton, Tulerpeton).
+EARLY_TETRAPODS = ("Stegocephalia", "Ichthyostegidae", "Elginerpetontidae", "Tulerpetidae")
 PREHISTORY_MILESTONES = [
     # Early tetrapods (Ichthyostega, Acanthostega…) included: every tetrapod
     # that isn't an amniote.
-    Milestone("Amphibiens", ("Tetrapoda",), "🐸", 2, ("Amniota", "Synapsida", "Reptilia", "Sauropsida")),
+    Milestone("Amphibiens", ("Tetrapoda", *EARLY_TETRAPODS), "🐸", 2, ("Amniota", "Synapsida", "Reptilia", "Sauropsida")),
     # Every vertebrate that isn't a tetrapod, Tiktaalik included.
-    Milestone("Poissons", ("Vertebrata",), "🐟", 2, ("Tetrapoda",)),
+    Milestone("Poissons", ("Vertebrata",), "🐟", 2, ("Tetrapoda", *EARLY_TETRAPODS)),
     # Birds and Archaeopteryx: Wikidata nests them in Dinosauria, the
     # dinosaurs themselves being the dinosaur tier. Not "Oiseaux": a group
     # name must be unique in its world (find_group), and that's a collection's.

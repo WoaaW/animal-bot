@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from .milestones import EARLY_TETRAPODS
 from .models import Animal, Rescue
 
 # Rescue this many different species of a group to complete its collection.
@@ -120,7 +121,7 @@ PREHISTORY_COLLECTIONS = [
     Collection("Arthropodes du Cambrien", ("Dinocaridida", "Lobopodia", "Artiopoda"), "medium", 2),
     Collection("Marsupiaux", ("Metatheria",), "medium", 2),
     Collection("Requins et raies", ("Chondrichthyes",), "medium", 2),
-    Collection("Poissons à nageoires charnues", ("Sarcopterygii",), "medium", 2, ("Tetrapoda",)),
+    Collection("Poissons à nageoires charnues", ("Sarcopterygii",), "medium", 2, ("Tetrapoda", *EARLY_TETRAPODS)),
     Collection("Primates", ("Primates",), "medium", 2),
     Collection("Proboscidiens", ("Proboscidea",), "medium", 2),
     Collection("Gorgonopsiens", ("Gorgonopsia",), "medium", 2),

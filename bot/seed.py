@@ -13,6 +13,7 @@ from .db import SessionLocal, init_db
 from .cogs.rolls import IUCN_RARITY, RARITY_ODDS
 from .combat import TRAIT
 from .models import Animal
+from .taxonomy import animal_problems, pool_problems
 
 WIKIPEDIA_API = "https://fr.wikipedia.org/w/api.php"
 WIKIDATA_SPARQL = "https://query.wikidata.org/sparql"
@@ -318,6 +319,7 @@ async def seed() -> None:
             for a in (await session.execute(select(Animal))).scalars().all()
         }
         added = updated = 0
+        problems: list[str] = []
 
         # Fetch everything up front, in batches: only animals with a field
         # that's neither in the JSON nor already stored, so re-seeding
@@ -397,6 +399,13 @@ async def seed() -> None:
             if world > 1 and not trait:
                 print(f"  warn: {name} has no trait (needed for fights)")
 
+            # Taxa that would sort it wrongly (bot/taxonomy.py): a new animal
+            # waits for the next run, which fetches it again.
+            if found := animal_problems(current):
+                problems += [f"{name}: {p}" + (" (not added)" if is_new else "") for p in found]
+                if is_new:
+                    continue
+
             if is_new:
                 session.add(current)
                 print(f"  + {name} ({entry['scientific_name']}, {current.iucn_status}, {current.rarity})")
@@ -406,6 +415,15 @@ async def seed() -> None:
 
         await session.commit()
         print(f"Seed complete: {added} added, {updated} fields updated.")
+        problems += pool_problems(list((await session.execute(select(Animal))).scalars()))
+    if problems:
+        for problem in problems:
+            print(f"  error: {problem}")
+        raise SystemExit(
+            f"Taxonomy: {len(problems)} problems. Run the seed again if Wikidata was unreachable; "
+            'otherwise set "taxa" in animals.json or fix the group.'
+        )
+    print("Taxonomy: all good.")
 
 
 if __name__ == "__main__":
