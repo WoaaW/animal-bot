@@ -1,0 +1,481 @@
+"""The private-to-its-owner controls of the prehistoric camp (prefix !play).
+
+Navigation edits one message. Only rolls create their usual public rescue cards.
+Every write delegates to the existing game services, not to the UI's snapshots.
+"""
+import asyncio
+import math
+
+import discord
+from discord.ext import commands
+from sqlalchemy import func, select
+
+from .. import raids, teams, worlds
+from ..combat import BACK, FRONT, ROW_LABEL, TRAIT, team_slots, team_traits, working_items
+from ..config import PREFIX, RAID_REPEAT
+from ..db import SessionLocal
+from ..economy import CURRENCY_NAME, collect_reserve, get_reserve_status, get_status
+from ..items import ITEM, equip, equipped_on, item_name, items_of, unequip
+from ..models import Animal, RaidAttack, RaidBoss, Rescue
+from ..stats import STATS, format_value, has_stats, power, profile_of
+from .raid_display import bar
+from .raids import _members, _traits_line
+from .rolls import RARITY_COLOR, RARITY_LABEL, format_appeal, format_number
+
+PAGE_SIZE = 8
+COLOR = discord.Color.dark_green()
+
+
+def page_slice(rows, index, size=PAGE_SIZE):
+    """Clamp the page after inventory changes; an empty list has one page."""
+    count = max(1, math.ceil(len(rows) / size))
+    index = min(max(0, index), count - 1)
+    return rows[index * size:(index + 1) * size], index, count
+
+
+def copy_line(rescue, animal):
+    return (
+        f"{profile_of(animal).emoji} **{animal.name}** {format_appeal(rescue.appeal)}"
+        f" · {RARITY_LABEL[animal.rarity]} · 💪 {power(rescue, animal)}"
+        + (f" · {ROW_LABEL[rescue.team]}" if rescue.team in ROW_LABEL else "")
+    )
+
+
+def animal_card(rescue, animal, held, expanded=False):
+    """One exact copy, with raw statistics only on demand."""
+    profile = profile_of(animal)
+    trait = TRAIT.get(animal.trait)
+    embed = discord.Embed(
+        title=animal.name,
+        description=f"{RARITY_LABEL[animal.rarity]} · {format_appeal(rescue.appeal)}\n"
+                    f"{profile.emoji} {profile.label} · 💪 {power(rescue, animal)}",
+        color=RARITY_COLOR[animal.rarity],
+    )
+    if animal.image_url:
+        embed.set_thumbnail(url=animal.image_url)
+    embed.add_field(name="Équipe", value=ROW_LABEL.get(rescue.team, "Hors équipe"), inline=True)
+    embed.add_field(name="Trait", value=f"{trait.emoji} {trait.label}" if trait else "Aucun", inline=True)
+    embed.add_field(name="Équipements", value="\n".join(item_name(i) for i in held) or "Aucun", inline=False)
+    if expanded:
+        for stat in STATS:
+            embed.add_field(name=f"{stat.emoji} {stat.label}", value=format_value(stat, getattr(rescue, stat.key)), inline=True)
+        if trait:
+            embed.add_field(name="Effet du trait", value=trait.description, inline=False)
+        effects = [f"**{item_name(i)}** : {ITEM[i.kind].description}" for i in held if i.kind in ITEM]
+        if effects:
+            embed.add_field(name="Effets des équipements", value="\n".join(effects)[:1024], inline=False)
+    embed.set_footer(text=f"Exemplaire #{rescue.id} · La puissance est relative à la rareté.")
+    return embed
+
+
+class CampView(discord.ui.View):
+    def __init__(self, ctx: commands.Context, scope: int, world: int):
+        super().__init__(timeout=300)
+        self.ctx = ctx
+        self.owner_id = ctx.author.id
+        self.guild_id = ctx.guild.id
+        self.scope = scope
+        self.world = world
+        self.page = "home"
+        self.index = 0
+        self.selected = None
+        self.origin = "team"
+        self.expanded = False
+        self.notice = ""
+        self.revision = 0
+        self.message = None
+        self.lock = asyncio.Lock()
+
+    async def interaction_check(self, interaction):
+        if interaction.user.id != self.owner_id or interaction.guild_id != self.guild_id:
+            await interaction.response.send_message(
+                f"Ce campement n'est pas à toi. Ouvre le tien avec {PREFIX}play.", ephemeral=True
+            )
+            return False
+        return True
+
+    async def run(self, interaction, revision, action):
+        # A double click on an old screen must never spend a second roll.
+        await interaction.response.defer()
+        async with self.lock:
+            if self.is_finished() or revision != self.revision:
+                await interaction.followup.send("Ce menu a changé. Utilise ses boutons actuels.", ephemeral=True)
+                return
+            if await worlds.scope(self.guild_id, self.owner_id) != self.scope:
+                await interaction.followup.send("Ce campement appartient à un autre monde.", ephemeral=True)
+                return
+            self.notice = ""
+            await action()
+            embed = await self.render()
+            await interaction.edit_original_response(embed=embed, view=self, allowed_mentions=discord.AllowedMentions.none())
+
+    def button(self, label, action, *, row=1, style=discord.ButtonStyle.secondary, disabled=False, emoji=None):
+        button = discord.ui.Button(label=label, row=row, style=style, disabled=disabled, emoji=emoji)
+        revision = self.revision
+
+        async def callback(interaction):
+            await self.run(interaction, revision, action)
+
+        button.callback = callback
+        self.add_item(button)
+
+    def choose(self, options, action, placeholder):
+        if not options:
+            return
+        menu = discord.ui.Select(placeholder=placeholder, options=options, row=2)
+        revision = self.revision
+
+        async def callback(interaction):
+            value = int(menu.values[0])
+
+            async def selected():
+                await action(value)
+
+            await self.run(interaction, revision, selected)
+
+        menu.callback = callback
+        self.add_item(menu)
+
+    async def go(self, page):
+        self.page, self.index, self.expanded = page, 0, False
+        self.selected = None
+
+    def nav(self):
+        for page, label, emoji in (
+            ("home", "Camp", "🏕️"), ("raid", "Raid", "⚔️"), ("team", "Équipe", "🐾"),
+            ("items", "Sac", "🎒"), ("collection", "Animaux", "📖"),
+        ):
+            self.button(label, lambda p=page: self.go(p), row=0, emoji=emoji,
+                        style=discord.ButtonStyle.primary if page == self.page else discord.ButtonStyle.secondary,
+                        disabled=page == self.page)
+
+    def pagination(self, count):
+        async def move(delta):
+            self.index += delta
+
+        if count > 1:
+            self.button("Précédent", lambda: move(-1), row=3, disabled=self.index == 0)
+            self.button("Suivant", lambda: move(1), row=3, disabled=self.index >= count - 1)
+
+    async def owned(self, session, rescue_id=None):
+        stmt = (
+            select(Rescue, Animal).join(Animal, Animal.id == Rescue.animal_id)
+            .where(Rescue.guild_id == self.scope, Rescue.user_id == self.owner_id,
+                   Animal.world == self.world)
+            .order_by(Animal.name, Rescue.appeal.desc(), Rescue.id)
+        )
+        if rescue_id is not None:
+            stmt = stmt.where(Rescue.id == rescue_id)
+        return [(r, a) for r, a in (await session.execute(stmt)).all()]
+
+    async def open_animal(self, rescue_id):
+        self.origin = self.page
+        self.page = "animal"
+        self.selected, self.expanded = rescue_id, False
+
+    async def open_item(self, item_id):
+        self.page, self.selected, self.expanded = "item", item_id, False
+
+    async def toggle_details(self):
+        self.expanded = not self.expanded
+
+    async def home(self, session):
+        status = await get_status(session, self.scope, self.owner_id)
+        reserve = await get_reserve_status(session, self.scope, self.owner_id)
+        count = await session.scalar(
+            select(func.count(func.distinct(Rescue.animal_id))).join(Animal, Animal.id == Rescue.animal_id)
+            .where(Rescue.guild_id == self.scope, Rescue.user_id == self.owner_id,
+                   Animal.world == self.world, ~Animal.boss)
+        )
+        total = await session.scalar(select(func.count(Animal.id)).where(Animal.world == self.world, ~Animal.boss))
+        attacked = await session.scalar(
+            select(RaidAttack.id).join(RaidBoss, RaidBoss.id == RaidAttack.raid_id)
+            .where(RaidBoss.guild_id == self.scope, RaidBoss.day == raids.raid_day().toordinal(),
+                   RaidAttack.user_id == self.owner_id)
+        )
+        team = await teams.team_of(session, self.scope, self.owner_id)
+        ready = "✅ Terminé" if attacked is not None and not RAID_REPEAT else "⚔️ Disponible" if team else "🐾 Forme ton équipe"
+        rolls = f"{status.rolls_left}/{status.max_rolls}" + (f" (+{status.bonus_rolls} bonus)" if status.bonus_rolls else "")
+        embed = discord.Embed(title=f"🏕️ {worlds.WORLD[self.world].name} — Campement",
+                              description=f"Bienvenue, **{self.ctx.author.display_name}** !", color=COLOR)
+        embed.add_field(name=CURRENCY_NAME, value=format_number(status.points), inline=True)
+        embed.add_field(name="Collection", value=f"{count}/{total} espèces", inline=True)
+        embed.add_field(name="Tes activités", value=f"🎲 Rolls : **{rolls}**\n"
+                        f"👐 Claims : {status.claims}/{status.max_claims}"
+                        + (f" (+{status.bonus_claims} bonus)" if status.bonus_claims else "")
+                        + f"\n⚔️ Raid : {ready}\n🌿 Totems : {format_number(reserve.pending)} {CURRENCY_NAME} à récolter",
+                        inline=False)
+        self.button("Roll ×1", self.roll, emoji="🎲", style=discord.ButtonStyle.primary,
+                    disabled=status.rolls_left <= 0 and status.bonus_rolls <= 0)
+        self.button("Récolter", self.collect, emoji="🌿", style=discord.ButtonStyle.success,
+                    disabled=reserve.pending <= 0)
+        self.button("Actualiser", self.refresh, emoji="🔄")
+        return embed
+
+    async def refresh(self):
+        pass
+
+    async def roll(self):
+        # Keep normal rescue cards public, including wishes, claims and protection.
+        cog = self.ctx.bot.get_cog("Rolls")
+        if cog is None:
+            self.notice = "Les rolls sont momentanément indisponibles."
+            return
+        await cog._roll(self.ctx, count=1, expected_scope=self.scope)
+        self.notice = "Le roll est affiché dans le salon."
+
+    async def collect(self):
+        async with SessionLocal() as session:
+            paid = await collect_reserve(session, self.scope, self.owner_id)
+            await session.commit()
+        self.notice = f"🌿 +{format_number(paid)} {CURRENCY_NAME} récoltées."
+
+    async def team_page(self, session):
+        team = await teams.team_of(session, self.scope, self.owner_id)
+        size = await teams.team_size(session, self.scope, self.owner_id)
+        held = await equipped_on(session, [r.id for r, _ in team])
+        kinds = [tuple(i.kind for i in held.get(r.id, [])) for r, _ in team]
+        used = team_slots(kinds)
+        kept = teams.fitting(team, held, size)
+        shown, self.index, count = page_slice(team, self.index)
+        lines = [copy_line(r, a) for r, a in shown]
+        embed = discord.Embed(title=f"🐾 Ton équipe · {used}/{size} places",
+                              description="\n".join(lines) or "Ton équipe est vide. Choisis un animal à ajouter.", color=COLOR)
+        # Match the actual fighting team and its working mythic, not idle items.
+        active = working_items([tuple(i.kind for i in held.get(r.id, [])) for r, _ in kept])
+        effective = {r.id: [i for i in held.get(r.id, []) if i.kind in kinds]
+                     for (r, _), kinds in zip(kept, active)}
+        embed.add_field(name="Synergies actives", value=_traits_line(team_traits(_members(kept, effective)))[:1024], inline=False)
+        if len(kept) != len(team):
+            embed.add_field(name="Attention", value="Certains animaux ne tiennent pas dans l'équipe de combat.", inline=False)
+        embed.set_footer(text=f"Page {self.index + 1}/{count} · Sélectionne un animal pour voir ses détails.")
+        self.button("Ajouter un animal", lambda: self.go("collection"), emoji="➕")
+        self.choose([self.copy_option(r, a) for r, a in shown], self.open_animal, "Choisir un combattant")
+        self.pagination(count)
+        return embed
+
+    @staticmethod
+    def copy_option(rescue, animal):
+        return discord.SelectOption(label=f"{animal.name} {format_appeal(rescue.appeal)}"[:100],
+                                    value=str(rescue.id),
+                                    description=f"#{rescue.id} · {RARITY_LABEL[animal.rarity]} · Puissance {power(rescue, animal)}"[:100])
+
+    async def collection(self, session):
+        rows = await self.owned(session)
+        shown, self.index, count = page_slice(rows, self.index)
+        embed = discord.Embed(title=f"📖 Tes animaux · {len(rows)} exemplaires",
+                              description="\n".join(copy_line(r, a) for r, a in shown) or "Sauve un animal avec un roll pour commencer.", color=COLOR)
+        embed.set_footer(text=f"Page {self.index + 1}/{count} · Les doublons sont affichés séparément.")
+        self.choose([self.copy_option(r, a) for r, a in shown], self.open_animal, "Inspecter un animal")
+        self.pagination(count)
+        return embed
+
+    async def animal(self, session):
+        rows = await self.owned(session, self.selected)
+        if not rows:
+            await self.go(self.origin)
+            self.notice = "Cet exemplaire n'est plus dans ta réserve."
+            return None
+        r, a = rows[0]
+        held = (await equipped_on(session, [r.id])).get(r.id, [])
+        self.button("Retour", lambda: self.go(self.origin), row=1)
+        self.button("Vue simple" if self.expanded else "Statistiques", self.toggle_details, row=1, emoji="📊")
+        if not r.team:
+            self.button("Ajouter à l'équipe", lambda: self.change_team(None), row=1, style=discord.ButtonStyle.success)
+        else:
+            self.button("Déplacer à l'arrière" if r.team == FRONT else "Déplacer à l'avant",
+                        lambda: self.change_team(BACK if r.team == FRONT else FRONT), row=1)
+            self.button("Retirer", self.remove_animal, row=1, style=discord.ButtonStyle.danger)
+        return animal_card(r, a, held, self.expanded)
+
+    async def change_team(self, row):
+        async with SessionLocal() as session:
+            change = await teams.add_to_team(session, self.scope, self.owner_id, lambda a: True, row,
+                                             copy_id=self.selected)
+            if change.failure is None:
+                await session.commit()
+                self.notice = f"✅ {change.animal.name} : {ROW_LABEL[change.row]}."
+            else:
+                await session.rollback()
+                self.notice = {
+                    "unknown": "Cet animal n'est plus dans ta réserve.",
+                    "full": "Ton équipe est complète.",
+                    "back_full": "La rangée arrière est complète.",
+                    "already": "Cet animal est déjà à cette place.",
+                }.get(change.failure, "Impossible de modifier l'équipe.")
+
+    async def remove_animal(self):
+        async with SessionLocal() as session:
+            removed = await teams.remove_from_team(session, self.scope, self.owner_id, lambda a: True,
+                                                   copy_id=self.selected)
+            if removed is not None:
+                await session.commit()
+                self.notice = f"✅ {removed.name} a quitté l'équipe."
+            else:
+                await session.rollback()
+                self.notice = "Cet animal n'est plus dans ton équipe."
+
+    async def items(self, session):
+        owned = await items_of(session, self.scope, self.owner_id)
+        rank = {r: i for i, r in enumerate(raids.ITEM_RARITIES)}
+        owned.sort(key=lambda i: (i.rescue_id is None, -rank.get(i.rarity, 0), i.id))
+        shown, self.index, count = page_slice(owned, self.index)
+        worn = sum(i.rescue_id is not None for i in owned)
+        embed = discord.Embed(title=f"🎒 Ton inventaire · {len(owned)} objets",
+                              description="\n".join(
+                                  f"{item_name(i)} · {RARITY_LABEL[i.rarity]}" + (" · Équipé" if i.rescue_id else "")
+                                  for i in shown
+                              ) or "Le raid quotidien te permet de trouver des équipements.", color=COLOR)
+        embed.add_field(name="Équipés / dans le sac", value=f"{worn} / {len(owned) - worn}")
+        embed.set_footer(text=f"Page {self.index + 1}/{count} · Sélectionne un objet pour voir son effet.")
+        self.choose([discord.SelectOption(label=item_name(i)[:100], value=str(i.id),
+                                         description=f"#{i.id} · {RARITY_LABEL[i.rarity]}" + (" · Équipé" if i.rescue_id else ""))
+                     for i in shown], self.open_item, "Inspecter un équipement")
+        self.pagination(count)
+        return embed
+
+    async def selected_item(self, session):
+        return next((i for i in await items_of(session, self.scope, self.owner_id) if i.id == self.selected), None)
+
+    async def item(self, session):
+        item = await self.selected_item(session)
+        if item is None:
+            await self.go("items")
+            self.notice = "Cet objet n'est plus dans ton inventaire."
+            return None
+        kind = ITEM.get(item.kind)
+        holder = await self.owned(session, item.rescue_id) if item.rescue_id is not None else []
+        embed = discord.Embed(title=item_name(item), description=f"**{RARITY_LABEL[item.rarity]}**\n"
+                              + (kind.description if kind else "Effet inconnu."), color=RARITY_COLOR[item.rarity])
+        embed.add_field(name="Équipé sur", value=holder[0][1].name if holder else "Personne", inline=False)
+        self.button("Retour", lambda: self.go("items"))
+        self.button("Équiper sur un combattant", self.pick_holder, style=discord.ButtonStyle.primary)
+        if item.rescue_id is not None:
+            self.button("Retirer l'objet", self.remove_item)
+        return embed
+
+    async def pick_holder(self):
+        self.page, self.index = "equip", 0
+
+    async def equip_page(self, session):
+        item = await self.selected_item(session)
+        if item is None:
+            await self.go("items")
+            return None
+        rows = await teams.team_of(session, self.scope, self.owner_id)
+        shown, self.index, count = page_slice(rows, self.index)
+        embed = discord.Embed(title=f"Équiper : {item_name(item)}",
+                              description="\n".join(copy_line(r, a) for r, a in shown) or "Ton équipe est vide.", color=COLOR)
+        embed.set_footer(text=f"Page {self.index + 1}/{count}")
+        self.choose([self.copy_option(r, a) for r, a in shown], self.equip_item, "Choisir un combattant")
+        self.button("Retour", self.back_to_item)
+        self.pagination(count)
+        return embed
+
+    async def back_to_item(self):
+        self.page, self.index = "item", 0
+
+    async def equip_item(self, rescue_id):
+        async with SessionLocal() as session:
+            if await equip(session, self.scope, self.owner_id, self.selected, rescue_id):
+                await session.commit()
+                self.notice = "✅ Équipement appliqué."
+                await self.back_to_item()
+            else:
+                await session.rollback()
+                self.notice = "Impossible : animal indisponible, déjà deux objets ou objet du même type."
+
+    async def remove_item(self):
+        async with SessionLocal() as session:
+            done = await unequip(session, self.scope, self.owner_id, self.selected)
+            await session.commit()
+        self.notice = "✅ Objet remis dans le sac." if done else "Cet objet n'est plus équipé."
+
+    async def raid(self, session):
+        today = await raids.todays_raid(session, self.scope)
+        if today is None:
+            return discord.Embed(title="⚔️ Raid", description="Aucun boss disponible.", color=COLOR)
+        boss, animal = today
+        mine = await session.scalar(select(RaidAttack).where(RaidAttack.raid_id == boss.id, RaidAttack.user_id == self.owner_id))
+        team = await teams.team_of(session, self.scope, self.owner_id)
+        left = max(0, boss.max_hp - boss.damage)
+        state = "☠️ Boss vaincu" if boss.killed_at else f"{bar(left, boss.max_hp)} {format_number(left)}/{format_number(boss.max_hp)} PV"
+        embed = discord.Embed(title=f"⚔️ {animal.name}", description=f"{RARITY_LABEL[animal.rarity]}\n{state}\n"
+                              f"Nouveau boss <t:{raids.next_reset()}:R>.", color=RARITY_COLOR[animal.rarity])
+        if animal.image_url:
+            embed.set_thumbnail(url=animal.image_url)
+        embed.add_field(name="Ton équipe", value=f"{len(team)} combattant(s)", inline=True)
+        embed.add_field(name="Ton attaque", value=f"✅ {format_number(mine.damage)} dégâts" if mine else "Disponible", inline=True)
+        if self.expanded:
+            embed.add_field(name="Butin", value=f"Contribution complète : {format_number(raids.raid_berries(animal.rarity))} {CURRENCY_NAME} + 1 objet.\n"
+                            f"Part de dégâts : {format_number(raids.RAID_HP_PER_PLAYER[animal.rarity])}.\n"
+                            + " · ".join(f"{RARITY_LABEL[r]} {p:.1f} %" for r, p in raids.drop_odds(animal.rarity).items()), inline=False)
+        self.button("Attaquer", self.attack, style=discord.ButtonStyle.danger, disabled=not team or (mine is not None and not RAID_REPEAT))
+        self.button("Vue simple" if self.expanded else "Butin détaillé", self.toggle_details)
+        return embed
+
+    async def attack(self):
+        async with SessionLocal() as session:
+            if await raids.todays_raid(session, self.scope) is None:
+                self.notice = "Aucun boss disponible."
+                return
+            team = await teams.fighting_team(session, self.scope, self.owner_id)
+            if not team:
+                await session.rollback()
+                self.notice = "Ton équipe est vide ou ne tient pas dans ses places."
+                return
+            outcome = await raids.attack(session, self.scope, self.owner_id, team)
+            if outcome is None:
+                self.notice = "Tu as déjà attaqué aujourd'hui."
+                return
+            loot = " · ".join(item_name(i) for i in outcome.items)
+            self.notice = (f"⚔️ {format_number(outcome.result.damage)} dégâts · "
+                           f"+{format_number(outcome.berries + outcome.kill_berries)} {CURRENCY_NAME}\n"
+                           f"🎁 {loot}" + ("\n☠️ Coup final ! Bonus distribué aux participants." if outcome.killed else ""))
+
+    async def render(self):
+        # Each render invalidates callbacks from the preceding screen.
+        self.revision += 1
+        self.clear_items()
+        self.nav()
+        async with SessionLocal() as session:
+            handler = {
+                "home": self.home, "team": self.team_page, "collection": self.collection,
+                "animal": self.animal, "items": self.items, "item": self.item,
+                "equip": self.equip_page, "raid": self.raid,
+            }[self.page]
+            embed = await handler(session)
+        if embed is None:
+            return await self.render()
+        if self.notice:
+            embed.add_field(name="Dernière action", value=self.notice[:1024], inline=False)
+        return embed
+
+    async def on_timeout(self):
+        async with self.lock:
+            for child in self.children:
+                child.disabled = True
+            if self.message is not None:
+                try:
+                    await self.message.edit(view=self)
+                except discord.HTTPException:
+                    pass
+
+
+class Camp(commands.Cog):
+    @commands.command(name="play", aliases=["camp", "campement"], hidden=True)
+    async def play(self, ctx):
+        if ctx.guild is None:
+            return
+        async with SessionLocal() as session:
+            scope = await worlds.player_scope(session, ctx.guild.id, ctx.author.id)
+            world = await worlds.world_of(session, scope)
+            if world not in worlds.WORLD or not has_stats(world):
+                return
+        view = CampView(ctx, scope, world)
+        view.message = await ctx.send(embed=await view.render(), view=view,
+                                      allowed_mentions=discord.AllowedMentions.none())
+
+
+async def setup(bot):
+    await bot.add_cog(Camp())
