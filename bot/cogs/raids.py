@@ -20,7 +20,7 @@ from ..economy import CURRENCY_NAME
 from ..items import ITEM, ITEMS_BY_RARITY, ITEMS_PER_ANIMAL, equip, equipped_on, format_item, item_name, items_of, unequip
 from ..models import Animal, Item, Rescue
 from ..stats import format_stats, has_stats, power, profile_of
-from .raid_display import STYLES, Scene, bar as _bar, find_style
+from .raid_display import STYLES, Scene, bar as _bar, find_style, tactical_replay_pages
 from .detail_view import DetailView
 from .rolls import (
     RARITY_COLOR, RARITY_LABEL, _fold, format_appeal, format_number, paginate_sections, send_pages,
@@ -126,6 +126,83 @@ class SkipView(discord.ui.View):
         self.skipped.set()
 
 
+class TacticalReplayView(discord.ui.View):
+    """Review the same fight, without a new simulation or a new channel message."""
+
+    def __init__(self, owner_id, result, scene, final):
+        super().__init__(timeout=180)
+        self.owner_id = owner_id
+        self.result = result
+        self.scene = scene
+        self.final = final
+        self.pages = None
+        self.index = -1
+        self.message = None
+        self.lock = asyncio.Lock()
+        self._sync()
+
+    def _sync(self):
+        self.replay.disabled = self.index >= 0
+        self.previous.disabled = self.index <= 0
+        self.next.disabled = self.index < 0 or self.index >= len(self.pages or []) - 1
+        self.finish.disabled = self.index < 0
+
+    async def interaction_check(self, interaction):
+        if interaction.user.id != self.owner_id:
+            await interaction.response.send_message("Ce n'est pas ton combat.", ephemeral=True)
+            return False
+        return True
+
+    async def _show(self, interaction, action):
+        await interaction.response.defer()
+        async with self.lock:
+            if self.is_finished():
+                return
+            if action == "replay":
+                if self.pages is None:
+                    self.pages = tactical_replay_pages(self.result, self.scene)
+                self.index = 0 if self.pages else -1
+            elif action == "result":
+                self.index = -1
+            elif self.index >= 0 and self.pages:
+                self.index = max(0, min(len(self.pages) - 1, self.index + action))
+            self._sync()
+            if self.index >= 0:
+                embed = self.pages[self.index].copy()
+                embed.set_footer(text=f"{embed.footer.text} · Relecture {self.index + 1}/{len(self.pages)}")
+            else:
+                embed = self.final
+            await interaction.edit_original_response(embed=embed, view=self,
+                                                     allowed_mentions=discord.AllowedMentions.none())
+
+    @discord.ui.button(label="Revoir le combat", emoji="🔎", style=discord.ButtonStyle.primary)
+    async def replay(self, interaction, button):
+        await self._show(interaction, "replay")
+
+    @discord.ui.button(emoji="◀️", style=discord.ButtonStyle.secondary)
+    async def previous(self, interaction, button):
+        await self._show(interaction, -1)
+
+    @discord.ui.button(emoji="▶️", style=discord.ButtonStyle.secondary)
+    async def next(self, interaction, button):
+        await self._show(interaction, 1)
+
+    @discord.ui.button(label="Résultat", style=discord.ButtonStyle.secondary)
+    async def finish(self, interaction, button):
+        await self._show(interaction, "result")
+
+    async def on_timeout(self):
+        async with self.lock:
+            if self.message is not None:
+                try:
+                    await self.message.edit(embed=self.final, view=None)
+                except discord.HTTPException:
+                    pass
+            self.pages = None
+            self.result = None
+            self.scene = None
+
+
 async def play_fight(ctx: commands.Context, outcome: raids.AttackOutcome, style=None) -> None:
     """Animate an attack in the channel, then show its result and loot (for
     !raid attack and !camp). `style`: RAID_ANIMATION's by default."""
@@ -139,7 +216,7 @@ async def play_fight(ctx: commands.Context, outcome: raids.AttackOutcome, style=
         title=f"⚔️ {ctx.author.display_name} attaque {result.boss.name}",
         color=color,
         footer=_traits_line(result.traits),
-        team_hp=[f.max_hp for f in result.team],
+        team_hp=result.initial_team_hp or [f.max_hp for f in result.team],
         enemy_hp=[outcome.hp_before],
         note="Le boss est déjà tombé aujourd'hui : ton attaque compte quand même pour le butin."
              if fallen else "L'attaque commence !",
@@ -187,10 +264,15 @@ async def play_fight(ctx: commands.Context, outcome: raids.AttackOutcome, style=
     )
     final = style.final(result, scene, team_hp, enemy_hp, outcome_lines,
                         discord.Color.gold() if outcome.killed else color)
+    replay = TacticalReplayView(ctx.author.id, result, scene, final) if style.key == "t" and result.rounds else None
     try:
-        await message.edit(embed=final, view=None)
+        await message.edit(embed=final, view=replay)
+        if replay is not None:
+            replay.message = message
     except discord.HTTPException:
-        await ctx.send(embed=final)
+        replacement = await ctx.send(embed=final, view=replay)
+        if replay is not None:
+            replay.message = replacement
 
 
 class Raids(commands.Cog):
