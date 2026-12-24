@@ -60,12 +60,15 @@ def _members(team, held: dict[int, list[Item]]) -> list[tuple[str, tuple, tuple]
 
 def _fitting(team, held: dict[int, list[Item]], size: int):
     """The members that fit in `size` places, in order (a giant takes two)."""
-    kept, used = [], 0
+    kept, used, back = [], 0, 0
     for r, a in team:
+        if r.team == BACK and back >= MAX_BACK:
+            continue
         need = team_slots([tuple(i.kind for i in held.get(r.id, []))])
         if used + need <= size:
             kept.append((r, a))
             used += need
+            back += r.team == BACK
     return kept
 
 
