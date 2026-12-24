@@ -14,7 +14,8 @@ from .species_collections import Collection, completed, rescued_species, total_b
 from . import milestones
 from .milestones import Milestone
 from .dinosaurs import (
-    DINO_GROUPS, DINO_TIER, FOSSIL_PRICE, FOSSILS_PER_DINO, NO_DINOS, DinoBonus, active_dinos, owned_dino_bonus, perk_changes,
+    DINO_GROUPS, DINO_TIER, FOSSIL_PRICE, FOSSILS_PER_DINO, HUNT_WEIGHT, NO_DINOS, DinoBonus, active_dinos,
+    owned_dino_bonus, perk_changes,
 )
 from .models import Animal, PlayerState, Rescue, Wish
 from .settings import get_settings
@@ -814,7 +815,8 @@ class Hatch:
 async def hatch_fossils(session: AsyncSession, guild_id: int, user_id: int, group_key: str | None) -> Hatch | None:
     """Turn FOSSILS_PER_DINO fragments into a dinosaur of the chosen group
     (Cuirassés 3/3), or of any group (`group_key` None, for everyone else),
-    drawn uniformly, with an appeal rolled at the player's level. Never the
+    drawn uniformly except the hunted one (/hunt, Théropodes 2/3), which weighs
+    HUNT_WEIGHT, with an appeal rolled at the player's level. Never the
     Tyrannosaure. The shop's wishlist boost and re-roll apply as in a roll,
     among those dinosaurs only: no boost when none of them is wished. None if
     the player doesn't have the fragments. Doesn't commit."""
@@ -836,7 +838,13 @@ async def hatch_fossils(session: AsyncSession, guild_id: int, user_id: int, grou
     wished_ids = set(
         (await session.execute(select(Wish.animal_id).where(Wish.guild_id == guild_id, Wish.user_id == user_id))).scalars()
     )
-    animal = random.choice(dinos)
+    hunted_id = status.hunt_animal_id if status.dinos.hunt else None
+
+    def pick(candidates: list[Animal]) -> Animal:
+        weights = [HUNT_WEIGHT if a.id == hunted_id else 1 for a in candidates]
+        return random.choices(candidates, weights=weights, k=1)[0]
+
+    animal = pick(dinos)
     # Wishlist boost: a chance to take one of the player's wishes among the
     # dinosaurs that can come (only the chosen group's with Cuirassés 3/3).
     wished = [a for a in dinos if a.id in wished_ids]
@@ -854,7 +862,7 @@ async def hatch_fossils(session: AsyncSession, guild_id: int, user_id: int, grou
         if not others:
             break
         rerolled.append(animal)
-        animal = random.choice(others)
+        animal = pick(others)
     copies = list(
         (
             await session.execute(
