@@ -124,6 +124,7 @@ class Admin(commands.Cog):
             rescue = Rescue(guild_id=gid, user_id=target.id, animal_id=found.id, appeal=appeal)
             give_stats(rescue, found)
             session.add(rescue)
+            await worlds.record_key_acquisition(session, gid, target.id, found.scientific_name)
             await session.commit()
         await ctx.send(
             f"{target.mention} reçoit **{found.name}** · {rarity_initials(found.rarity)} ({format_appeal(appeal)})."
