@@ -10,6 +10,7 @@ from discord.ext import commands
 from .. import worlds
 from ..config import PREFIX
 from ..db import SessionLocal
+from .portal import notify_unlock
 
 
 class Worlds(commands.Cog):
@@ -21,7 +22,10 @@ class Worlds(commands.Cog):
         if ctx.guild is None:
             return
         async with SessionLocal() as session:
-            unlocked = await worlds.unlocked_worlds(session, ctx.guild.id, ctx.author.id)
+            newly_unlocked = []
+            unlocked = await worlds.unlocked_worlds(session, ctx.guild.id, ctx.author.id, newly_unlocked=newly_unlocked)
+            if 2 in newly_unlocked:
+                await notify_unlock(ctx.author.send)
             if unlocked < 2:
                 return
             current = await worlds.current_world(session, ctx.guild.id, ctx.author.id)
