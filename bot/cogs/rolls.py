@@ -492,6 +492,7 @@ class RescueView(discord.ui.View):
                     )
                 )
                 unwished = result.rowcount > 0
+            await worlds.record_key_acquisition(session, self.guild_id, interaction.user.id, self.animal.scientific_name)
             await session.commit()
         # A duplicate adds no species, so it can't complete anything.
         if any(a.id == self.animal.id for a in before):
@@ -1157,13 +1158,14 @@ class Rolls(commands.Cog):
             pity = await dino_pity(session, gid, ctx.author.id)
             fossils_found = 0
             dino_level = RARITY_UNLOCK_LEVEL[dinosaurs.DINO_TIER]
+            has_dinos = any(a.rarity == dinosaurs.DINO_TIER for a in pool)
 
             def draw(odds: dict[str, float], pack: bool = False) -> RolledAnimal:
                 """One animal, logged and paid, as the roll it was spent on."""
                 nonlocal pity, fossils_found
                 hunted = status.hunt_animal_id if dinos.hunt else None
                 # The pity only counts regular rolls from luck 10.
-                counts = special is None and status.luck_level >= dino_level
+                counts = has_dinos and special is None and status.luck_level >= dino_level
                 forced = counts and pity + 1 >= dinosaurs.DINO_PITY
                 if forced:
                     odds = {dinosaurs.DINO_TIER: 1}
@@ -1618,6 +1620,8 @@ class Rolls(commands.Cog):
             # of a server, world 1.
             gid = await worlds.player_scope(session, ctx.guild.id, ctx.author.id) if ctx.guild else None
             stmt = select(Animal).where(worlds.animals_of(await worlds.world_of(session, gid) if gid else 1))
+            if missing:
+                stmt = stmt.where(~Animal.boss)
             if rarity is not None:
                 stmt = stmt.where(Animal.rarity == rarity)
             animals = list((await session.execute(stmt)).scalars().all())
