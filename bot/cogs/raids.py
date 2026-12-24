@@ -21,6 +21,7 @@ from ..items import ITEM, ITEMS_BY_RARITY, ITEMS_PER_ANIMAL, equip, equipped_on,
 from ..models import Animal, Item, Rescue
 from ..stats import format_stats, has_stats, power, profile_of
 from .raid_display import STYLES, Scene, bar as _bar, find_style
+from .detail_view import DetailView
 from .rolls import (
     RARITY_COLOR, RARITY_LABEL, _fold, format_appeal, format_number, paginate_sections, send_pages,
 )
@@ -141,7 +142,7 @@ class Raids(commands.Cog):
         team = await teams.team_of(session, gid, member.id)
         size = await teams.team_size(session, gid, member.id)
         held = await equipped_on(session, [r.id for r, _ in team])
-        return self._team_embed(member, team, size, held)
+        return self._team_embed(member, team, size, held, detailed=False)
 
     # ------------------------------------------------------------ !team
 
@@ -151,11 +152,16 @@ class Raids(commands.Cog):
             gid = await self._scope(session, ctx)
             if gid is None:
                 return
-            embed = await self._team_view(session, gid, ctx.author)
-        await ctx.send(embed=embed)
+            team = await teams.team_of(session, gid, ctx.author.id)
+            size = await teams.team_size(session, gid, ctx.author.id)
+            held = await equipped_on(session, [r.id for r, _ in team])
+        summary = self._team_embed(ctx.author, team, size, held, detailed=False)
+        detail = self._team_embed(ctx.author, team, size, held, detailed=True)
+        view = DetailView(ctx.author.id, gid, summary, detail)
+        view.message = await ctx.send(embed=summary, view=view)
 
     def _team_embed(self, member: discord.abc.User, team: list[tuple[Rescue, Animal]], size: int,
-                    held: dict[int, list[Item]]) -> discord.Embed:
+                    held: dict[int, list[Item]], *, detailed: bool = True) -> discord.Embed:
         lines = []
         kinds = [tuple(i.kind for i in held.get(r.id, [])) for r, _ in team]
         used = team_slots(kinds)
@@ -171,35 +177,44 @@ class Raids(commands.Cog):
                 lines.append(
                     f"{profile_of(a).emoji} **{a.name}** {format_appeal(r.appeal)} · 💪 {power(r, a)}"
                     + (f" · {trait.emoji} {trait.label}" if trait else "")
-                    + f"\n  {format_stats(r)}"
-                    + "".join(f"\n  {format_item(i, RARITY_LABEL)}" for i in held.get(r.id, []))
+                    + (f"\n  {format_stats(r)}" if detailed else "")
+                    + ("".join(f"\n  {format_item(i, RARITY_LABEL)}" for i in held.get(r.id, [])) if detailed else "")
                 )
-        levels = team_traits(_members(team, held))
-        traits = "\n".join(
+        kept = teams.fitting(team, held, size)
+        active = working_items([tuple(i.kind for i in held.get(r.id, [])) for r, _ in kept])
+        effective = {r.id: [i for i in held.get(r.id, []) if i.kind in kinds]
+                     for (r, _), kinds in zip(kept, active)}
+        levels = team_traits(_members(kept, effective))
+        traits = ("\n".join(
             f"{TRAIT[k].emoji} **{TRAIT[k].label}**{_strength(n)} : {TRAIT[k].description}"
             for k, n in levels.items()
-        ) or "*Aucun : deux animaux d'espèces différentes partageant un trait l'activent (trois le doublent).*"
+        ) or "*Aucun : deux animaux d'espèces différentes partageant un trait l'activent (trois le doublent).*") if detailed else _traits_line(levels)
+        description = "\n".join(lines)
+        limit = 3500 if detailed else 1800
+        if len(description) > limit:
+            description = description[:limit - 50] + f"\n… Tous les exemplaires dans {PREFIX}play."
         embed = discord.Embed(
             title=f"⚔️ Équipe de {member.display_name} · {used}/{size} places",
-            description="\n".join(lines), color=discord.Color.dark_red(),
+            description=description, color=discord.Color.dark_red(),
         )
-        embed.add_field(name="Traits actifs", value=traits, inline=False)
+        embed.add_field(name="Traits actifs", value=traits[:1024], inline=False)
         warnings = []
         if idle_mythics:
             warnings.append("Un seul item mythique fonctionne par équipe : le premier (avant d'abord).")
-        if used > size:
-            warnings.append("L'équipe dépasse ses places : les derniers animaux ne combattront pas.")
+        if len(kept) != len(team):
+            warnings.append("Certains animaux ne tiennent pas dans l’équipe de combat.")
         if warnings:
             embed.add_field(name="⚠️ Attention", value="\n".join(warnings), inline=False)
-        embed.add_field(
-            name="Placement",
-            value="Le boss frappe l'avant d'abord, l'arrière seulement quand l'avant est tombé. "
-                  "Tant que l'avant tient, l'arrière frappe 25 % plus fort.",
-            inline=False,
-        )
+        if detailed:
+            embed.add_field(
+                name="Placement",
+                value="Le boss frappe l'avant d'abord, l'arrière seulement quand l'avant est tombé. "
+                      "Tant que l'avant tient, l'arrière frappe 25 % plus fort.",
+                inline=False,
+            )
         embed.set_footer(
             text=f"{PREFIX}team add <animal> [avant|arrière] · {PREFIX}team remove <animal> · "
-                 f"{PREFIX}team clear · places = places de totems"
+                 f"{PREFIX}team clear · {PREFIX}play pour gérer tes exemplaires"
         )
         return embed
 
