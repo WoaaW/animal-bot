@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from sqlalchemy import exists, func, select, update
 from sqlalchemy.orm import aliased
 
-from .models import Item
+from .models import Item, Rescue
 
 ITEMS_PER_ANIMAL = 2
 
@@ -215,6 +215,7 @@ async def equip(session, scope: int, user_id: int, item_id: int, rescue_id: int)
         update(Item)
         .where(
             Item.id == item_id, Item.guild_id == scope, Item.user_id == user_id, held < ITEMS_PER_ANIMAL,
+            exists().where(Rescue.id == rescue_id, Rescue.guild_id == scope, Rescue.user_id == user_id),
             # Never twice the same kind on a copy.
             ~exists().where(other.rescue_id == rescue_id, other.kind == Item.kind, other.id != item_id),
         )

@@ -206,6 +206,9 @@ async def attack(session, scope: int, user_id: int, team, rng: random.Random | N
     if claimed.rowcount != 1 and not RAID_REPEAT:
         await session.rollback()
         return None
+    # The insert takes SQLite's write lock; another player may have attacked
+    # since todays_raid loaded this ORM instance.
+    await session.refresh(raid)
     left = max(0, raid.max_hp - raid.damage)
     # The attack goes on past the pool's end (pool mode), so the damage, and
     # the loot odds, don't depend on what the others left of it; once fallen
@@ -220,7 +223,7 @@ async def attack(session, scope: int, user_id: int, team, rng: random.Random | N
     killed = False
     if left:
         await session.execute(
-            update(RaidBoss).where(RaidBoss.id == raid.id).values(damage=RaidBoss.damage + min(damage, left))
+            update(RaidBoss).where(RaidBoss.id == raid.id).values(damage=func.min(RaidBoss.max_hp, RaidBoss.damage + min(damage, left)))
         )
         killed = (
             await session.execute(
