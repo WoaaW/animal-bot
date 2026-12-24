@@ -37,6 +37,24 @@ class TacticalTests(unittest.TestCase):
         self.assertIn("PV à la fin", frames[1].description)
         self.assertIsNone(frames[1].image.url)
 
+    def test_arena_zones_stay_in_order_even_with_empty_rows(self):
+        for row in (FRONT, BACK):
+            result = simulate([fighter("A", row=row)], boss(hp=500), Dice(), max_rounds=1)
+            scene = scene_for(result, 500)
+            frames = tactical_frames(result, scene)
+            frames += tactical_replay_pages(result, scene)
+            frames.append(STYLES["t"].final(result, scene, result.rounds[-1].team_hp,
+                                            result.rounds[-1].enemy_hp, ["Butin"], discord.Color.red()))
+            for frame in frames:
+                boss_field, front, back = frame.fields[:3]
+                self.assertTrue(boss_field.name.startswith("🦴 BOSS"))
+                self.assertTrue(front.name.startswith("🛡️ RANGÉE"))
+                self.assertTrue(back.name.startswith("⚡ RANGÉE"))
+                for field in (boss_field, front, back):
+                    self.assertFalse(field.inline)
+                    self.assertIn("━━━━━━━━━━", field.name)
+                self.assertEqual((back if row == FRONT else front).value, "*Aucun combattant*")
+
     def test_duplicate_names_and_critical_annotation(self):
         a, b, enemy = fighter("A"), fighter("A"), boss()
         result = FightResult(False, 0, [a, b], [enemy], {})
