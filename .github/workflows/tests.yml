@@ -36,4 +36,7 @@ jobs:
       - name: Equipment balance benchmark (offline)
         if: matrix.python == '3.13'
         run: python -m scripts.balance_items --samples 300
+      - name: Last survivor multiplier comparison (offline)
+        if: matrix.python == '3.13'
+        run: python -m scripts.balance_items --giant-grid --samples 300
 
