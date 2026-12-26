@@ -133,7 +133,7 @@ DINO_PROFILES = {
     "Carnotaurus": "predator",
     "Albertosaurus": "predator",
     "Deinonychus": "predator",
-    # The raid bosses' dinosaurs (bot/raids.py).
+    # The last zone's dinosaur bosses (bot/zones.py).
     "Giganotosaurus": "predator",
     "Therizinosaurus": "colossus",
     "Utahraptor": "agile",

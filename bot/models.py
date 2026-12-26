@@ -29,7 +29,7 @@ class Animal(Base):
     # counted there.
     world: Mapped[int] = mapped_column(default=1, server_default="1")
     # Fights (bot/combat.py), in worlds past the first: the species' trait
-    # (a key of combat.TRAITS), and whether it's a raid boss (bot/raids.py),
+    # (a key of combat.TRAITS), and whether it's a zone's boss (bot/zones.py),
     # which can't be rolled or obtained.
     trait: Mapped[str | None] = mapped_column(String(20), nullable=True)
     boss: Mapped[bool] = mapped_column(default=False, server_default="0")
@@ -196,6 +196,11 @@ class PlayerState(Base):
     # /admin give hands out. Rows from before it existed are backfilled by
     # init_db from the balance plus everything spent (_backfill_total_earned).
     total_earned: Mapped[int] = mapped_column(default=0, server_default="0")
+    # The fights of the Prehistory (bot/zones.py): the last level won, and the
+    # rewarded wins on levels already won, on replay_day (date ordinal, in Belgium).
+    zone_level: Mapped[int] = mapped_column(default=0, server_default="0")
+    replay_wins: Mapped[int] = mapped_column(default=0, server_default="0")
+    replay_day: Mapped[int] = mapped_column(default=0, server_default="0")
     # Shop level of the fragments found in rolls (FOSSIL_ROLL_CHANCE).
     fossil_roll_level: Mapped[int] = mapped_column(default=0, server_default="0")
 
@@ -253,42 +258,8 @@ class WorldScope(Base):
     world: Mapped[int] = mapped_column()
 
 
-class RaidBoss(Base):
-    """A scope's raid boss of one day (bot/raids.py), created by the first
-    look at it that day: its animal, its shared hit points (set from the
-    players active then) and the damage dealt so far. `killed_at` is set by
-    the attack that brings the damage to max_hp."""
-
-    __tablename__ = "raid_bosses"
-    __table_args__ = (UniqueConstraint("guild_id", "day"),)
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    guild_id: Mapped[int] = mapped_column(BigInteger)  # scope
-    day: Mapped[int] = mapped_column()  # date ordinal, in Belgium
-    animal_id: Mapped[int] = mapped_column(ForeignKey("animals.id"))
-    max_hp: Mapped[int] = mapped_column()
-    damage: Mapped[int] = mapped_column(default=0, server_default="0")
-    killed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-
-
-class RaidAttack(Base):
-    """A player's attack on a raid boss, one per day: the damage dealt and
-    whether they got the kill bonus (given to every participant once the
-    boss falls, at once to later attackers)."""
-
-    __tablename__ = "raid_attacks"
-    __table_args__ = (UniqueConstraint("raid_id", "user_id"),)
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    raid_id: Mapped[int] = mapped_column(ForeignKey("raid_bosses.id"))
-    user_id: Mapped[int] = mapped_column(BigInteger)
-    damage: Mapped[int] = mapped_column(default=0, server_default="0")
-    attacked_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
-    bonus: Mapped[bool] = mapped_column(default=False, server_default="0")
-
-
 class Item(Base):
-    """An item a player owns (bot/items.py), per scope, dropped by raids.
+    """An item a player owns (bot/items.py), per scope, won in fights (bot/zones.py).
     `rescue_id` is the copy it's equipped on (ITEMS_PER_ANIMAL at most),
     None while it's in the bag; a trade of the copy puts it back in the bag."""
 

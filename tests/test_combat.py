@@ -3,15 +3,12 @@ are apart). `Dice` replaces chance, so every number can be worked out by hand;
 `FuzzTests` then checks what must hold in any fight, items included."""
 import itertools
 import random
-import statistics
 import unittest
-from unittest.mock import patch
 
 import support  # noqa: F401  first: it sets the environment
 
-from bot import raids
 from bot.combat import (
-    BACK, EVENT_KINDS, FRONT, MAX_DODGE, RAID_MULT, RAID_ROUNDS, TRAITS, Fighter, raid_boss_fighter, simulate,
+    BACK, EVENT_KINDS, FRONT, MAX_DODGE, MAX_ROUNDS, TRAITS, Fighter, enemy_fighter, simulate,
     team_fighter, team_traits,
 )
 from bot.items import ITEMS
@@ -151,14 +148,14 @@ class RoundTests(unittest.TestCase):
 
     def test_lasts_ten_rounds_at_most(self):
         result = simulate([fighter(hp=10**6)], boss(), Dice())
-        self.assertEqual((len(result.rounds), result.won), (RAID_ROUNDS, False))
+        self.assertEqual((len(result.rounds), result.won), (MAX_ROUNDS, False))
 
     def test_stops_when_the_team_falls(self):
         result = simulate([fighter(hp=100)], boss(), Dice())
         self.assertEqual(len(result.rounds), 2)
         self.assertEqual(result.damage, 50)  # it fell before its second attack
 
-    def test_stops_when_the_boss_falls_outside_a_raid(self):
+    def test_stops_when_the_enemy_falls(self):
         result = simulate([fighter()], boss(hp=120), Dice())
         self.assertEqual((result.won, result.damage, len(result.rounds)), (True, 120, 3))
 
@@ -257,9 +254,11 @@ def random_team(rng, rarity, size, items=True):
 
 def random_boss(rng, rarity, hp):
     profile = rng.choice(list(PROFILE.values()))
-    return raid_boss_fighter(
+    made = enemy_fighter(
         Animal(name="Boss", scientific_name="Boss", rarity=rarity, world=2,
-               taxa=f"|{profile.taxa[0]}|" if profile.taxa else "|Biota|"), hp, hp)
+               taxa=f"|{profile.taxa[0]}|" if profile.taxa else "|Biota|"), damage_mult=rng.choice((1, 5, 15)))
+    made.hp = made.max_hp = hp
+    return made
 
 
 class FuzzTests(unittest.TestCase):
@@ -299,8 +298,8 @@ class FuzzTests(unittest.TestCase):
                 self.assertEqual(shown, max(0, left - dealt))
                 self.assertEqual(result.won, dealt >= left)
                 numbered = [r for r in result.rounds if r.header.startswith("**Tour")]
-                self.assertLessEqual(len(numbered), RAID_ROUNDS)
-                if len(numbered) < RAID_ROUNDS:
+                self.assertLessEqual(len(numbered), MAX_ROUNDS)
+                if len(numbered) < MAX_ROUNDS:
                     self.assertFalse(any(f.alive for f in team))
 
     def test_the_same_seed_plays_the_same_fight(self):
@@ -310,28 +309,94 @@ class FuzzTests(unittest.TestCase):
         self.assertEqual(lines(), lines())
 
 
-class RaidBossTests(unittest.TestCase):
+    def test_several_enemies(self):
+        for seed in range(800):
+            rng = random.Random(seed)
+            random.seed(seed)
+            rarity = rng.choice(list(STAT_BASE))
+            enemies = [random_boss(rng, rarity, rng.choice((50, 500, 5000))) for _ in range(rng.randint(2, 4))]
+            if rng.random() < 0.5:
+                rng.choice(enemies).boss = True
+            result = simulate(random_team(rng, rarity, rng.randint(1, 6)), enemies, rng)
+            with self.subTest(seed=seed):
+                size, shown = len(result.team), [e.max_hp for e in enemies]
+                for round_ in result.rounds:
+                    alive = [hp > 0 for hp in shown]
+                    acted = [e.actor for e in round_.events if e.kind == "sweep"]
+                    self.assertLessEqual(len(acted), 1)
+                    for e in round_.events:
+                        self.assertEqual(len(e.hp), size + len(enemies))
+                        now = list(e.hp[size:])
+                        self.assertTrue(all(0 <= new <= old for new, old in zip(now, shown)))
+                        shown = now
+                    self.assertEqual(round_.enemy_hp, shown)
+                    # The dead at the start of a round do nothing in it.
+                    for e in round_.events:
+                        actor = next((n for n, foe in enumerate(enemies) if foe is e.actor), None)
+                        if actor is not None and e.kind in ("sweep", "skip"):
+                            self.assertTrue(alive[actor])
+                dealt = sum(e.amount for e in events(result, "attack", "crit", "effect"))
+                self.assertEqual(result.damage, dealt)
+                self.assertEqual(result.damage, sum(e.max_hp for e in enemies) - sum(shown))
+                self.assertEqual(result.won, not any(shown))
+                self.assertEqual(len(events(result, "fall")), shown.count(0))
+
+
+class SeveralEnemiesTests(unittest.TestCase):
+    """100 in attack and defense everywhere: a hit does 50."""
+
+    def foe(self, name, hp=10**6, **more):
+        return fighter(name, hp, **more)
+
+    def test_attacked_in_their_order(self):
+        result = simulate([fighter()], [self.foe("A", 100), self.foe("B", 50)], Dice())
+        self.assertEqual([e.target.name for e in events(result, "attack")], ["A", "A", "B"])
+        self.assertEqual((result.won, result.damage, len(result.rounds)), (True, 150, 3))
+        self.assertEqual([r.enemy_hp for r in result.rounds], [[50, 50], [0, 50], [0, 0]])
+
+    def test_won_only_when_all_are_down(self):
+        result = simulate([fighter()], [self.foe("A", 50), self.foe("B")], Dice(), 3)
+        self.assertFalse(result.won)
+
+    def test_each_one_standing_strikes_once_a_round(self):
+        result = simulate([fighter(attack=1)], [self.foe("A"), self.foe("B")], Dice(), 2)
+        self.assertEqual([e.actor.name for e in events(result, "hurt")], ["A", "B"] * 2)
+
+    def test_only_the_boss_sweeps(self):
+        team = [fighter("X", attack=1), fighter("Y", attack=1)]
+        result = simulate(team, [self.foe("A"), self.foe("B", boss=True)], Dice(), 3)
+        self.assertEqual([e.actor.name for e in events(result, "sweep")], ["B"])
+        self.assertEqual([(e.actor.name, e.target.name) for e in result.rounds[2].events if e.kind == "hurt"],
+                         [("A", "X"), ("B", "X"), ("B", "Y")])
+
+    def test_the_first_standing_sweeps_without_a_boss(self):
+        result = simulate([fighter()], [self.foe("A", 50), self.foe("B")], Dice(), 3)
+        self.assertEqual([e.actor.name for e in events(result, "sweep")], ["B"])
+
+    def test_the_item_effects_stay_on_the_enemy_hit(self):
+        first, second = self.foe("A", 50), self.foe("B")
+        simulate([fighter(items=("machoire", "dard"))], [first, second], Dice(), 3)
+        self.assertEqual((round(first.softened, 2), round(second.softened, 2)), (0.08, 0.16))
+        self.assertEqual([n for n, _ in second.venom.values()], [2])
+
+    def test_the_meteorite_falls_on_the_next_enemy(self):
+        result = simulate([fighter(attack=1, items=("meteorite",))], [self.foe("A", 10), self.foe("B")], Dice(), 2)
+        self.assertEqual([e.target.name for e in result.rounds[-1].events if e.kind == "effect"], ["A", "B"])
+
+    def test_the_mosquito_clones_the_boss(self):
+        result = simulate([fighter(items=("moustique",))], [self.foe("A"), self.foe("B", boss=True)], Dice(), 1)
+        self.assertIn("B", result.team[-1].name)
+
+
+class EnemyTests(unittest.TestCase):
     def test_built_from_the_middle_of_three_stars(self):
         who = Animal(name="Boss", scientific_name="Boss", rarity="epic", world=2, taxa="|Biota|")
-        made = raid_boss_fighter(who, 300, 900)
-        self.assertEqual((made.hp, made.max_hp, made.attack, made.defense, made.dodge), (300, 900, 48, 48, 72))
-        self.assertEqual((made.damage_mult, made.crit, made.speed), (RAID_MULT["epic"], 0, 100))
-
-    def test_balance_stays_in_range(self):
-        # Rough on purpose (teams at random, no items): it only warns when a
-        # change makes a boss a wall or a formality.
-        sizes = dict(zip(RAID_MULT, (1, 2, 3, 4, 5, 5, 5)))
-        for rarity, size in sizes.items():
-            rng = random.Random(3)
-            random.seed(3)
-            with patch.object(rng, "randint", lambda low, high: 3):  # ★★★ teams
-                results = [
-                    simulate(random_team(rng, rarity, size, items=False), random_boss(rng, rarity, 10**6), rng, pool=10**6)
-                    for _ in range(200)
-                ]
-            damage = statistics.mean(r.damage for r in results) / raids.RAID_HP_PER_PLAYER[rarity]
-            rounds = statistics.mean(len(r.rounds) for r in results)
-            self.assertTrue(0.5 <= damage <= 2 and 4 <= rounds < 10, (rarity, round(damage, 2), round(rounds, 1)))
+        plain, made = enemy_fighter(who), enemy_fighter(who, 2, 3, name="Boss 1", boss=True)
+        self.assertEqual((made.max_hp, made.body_hp), (made.hp, plain.hp))
+        self.assertAlmostEqual(made.hp, 2 * plain.hp, delta=1)
+        self.assertEqual((made.attack, made.defense, made.dodge), (48, 48, 72))
+        self.assertEqual((made.damage_mult, made.crit, made.speed), (3, 0, 100))
+        self.assertEqual((made.name, made.boss, plain.name, plain.boss), ("Boss 1", True, "Boss", False))
 
 
 if __name__ == "__main__":

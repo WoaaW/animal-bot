@@ -5,17 +5,26 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import support
-from sqlalchemy import func, select
+from sqlalchemy import select
 
-from bot import raids
+from bot import zones
 from bot.cogs.camp import Camp, CampView, animal_card, page_slice
-from bot.cogs.raid_display import STYLES
-from bot.cogs.raids import play_fight
+from bot.cogs.fight_display import STYLES
+from bot.cogs.fights import play_fight
 from bot.cogs.detail_view import DetailView
-from bot.combat import FRONT
-from bot.models import Animal, Item, PlayerWorld, RaidAttack, RaidBoss, Rescue, WorldScope
+from bot.combat import FRONT, simulate
+from bot.models import Animal, Item, PlayerState, PlayerWorld, Rescue, WorldScope
 from bot.stats import STATS, give_stats
 import discord
+
+
+def won_fight(team, enemies, rng=None):
+    """The real fight, against enemies about to fall."""
+    for e in enemies:
+        e.hp = e.max_hp = 1
+        e.dodge = 0
+        e.damage_mult = 0.01  # a lone animal must survive to the end
+    return simulate(team, enemies, rng)
 
 
 class PaginationTests(unittest.TestCase):
@@ -54,12 +63,13 @@ class CampTests(support.DatabaseFileTests):
         self.view.stop()
         await super().asyncTearDown()
 
-    async def test_home_does_not_create_raid_and_has_controls(self):
+    async def test_home_has_controls_and_the_next_fight(self):
         embed = await self.view.render()
         self.assertIn("Campement", embed.title)
-        self.assertIn("Roll ×1", [getattr(child, "label", None) for child in self.view.children])
-        async with self.sessions() as session:
-            self.assertIsNone(await session.scalar(select(RaidBoss)))
+        self.assertIn("Roll ×1", self.labels())
+        self.assertIn("forme ton équipe", str(embed.to_dict()))
+        await self.make_team()
+        self.assertIn("prochain **1-1**", str((await self.view.render()).to_dict()))
 
     async def test_stats_hidden_by_default(self):
         basic = animal_card(self.copies[0], self.animal, [])
@@ -155,68 +165,97 @@ class CampTests(support.DatabaseFileTests):
         click.response.send_modal.assert_not_awaited()
         click.edit_original_response.assert_awaited_once()
 
-    async def add_boss(self):
+    async def add_enemies(self, won=0):
         async with self.sessions() as session:
-            session.add(Animal(name="Smilodon", scientific_name="Smilodon", rarity="common", world=2, boss=True))
+            for name in {n for z in zones.ZONES for f in z.fights for n in f.enemies} - {"Iguanodon"}:
+                session.add(Animal(name=name, scientific_name=name, rarity="common", world=2))
+            await zones.set_progress(session, -1, 1, won)
             await session.commit()
+
+    async def make_team(self):
+        self.view.selected = self.copies[0].id
+        await self.view.change_team(FRONT)
 
     def labels(self, disabled=False):
         return [c.label for c in self.view.children if isinstance(c, discord.ui.Button) and c.disabled == disabled]
 
-    async def test_raid_screen(self):
-        await self.add_boss()
-        await self.view.go("raid")
-        embed = await self.view.render()
-        self.assertIn("Smilodon", embed.title)
-        self.assertIn("Attaquer", self.labels(disabled=True))  # no team
-        self.assertNotIn("Butin", [f.name for f in embed.fields])
-        await self.view.toggle_details()
-        loot = next(f.value for f in (await self.view.render()).fields if f.name == "Butin")
-        self.assertRegex(loot, r"\d,\d %|\d\d %")
-        self.assertNotRegex(loot, r"\d\.\d")
+    def options(self):
+        return [o.label for c in self.view.children if isinstance(c, discord.ui.Select) for o in c.options]
 
-    async def test_attack_plays_the_fight_once(self):
-        await self.add_boss()
-        self.view.selected = self.copies[0].id
-        await self.view.change_team(FRONT)
-        await self.view.go("raid")
-        with patch("bot.cogs.camp.play_fight", AsyncMock()) as fight, \
-                patch.object(raids, "RAID_REPEAT", False), patch("bot.cogs.camp.RAID_REPEAT", False), \
-                patch.object(raids, "RAID_BOSS_RARITY", None):
+    async def test_zone_screens(self):
+        await self.add_enemies(won=8)
+        await self.view.go("zones")
+        embed = await self.view.render()  # the player's zone
+        self.assertIn("Zone 2/7", embed.title)
+        self.assertIn("Combat 2-2", self.labels())
+        self.assertEqual([o.split(" ·")[0] for o in self.options()], ["2-1", "2-2"])
+        self.view.zone = 1
+        await self.view.render()
+        self.assertEqual(len(self.options()), 7)
+        self.view.zone = 3  # still hidden
+        embed = await self.view.render()
+        self.assertIn("???", embed.title)
+        self.assertEqual(self.options(), [])
+
+    async def test_every_fight_has_its_screen(self):
+        await self.add_enemies(won=zones.LAST_LEVEL)
+        await self.make_team()
+        for zone in range(1, len(zones.ZONES) + 1):
+            await self.view.go("zones")
+            self.view.zone = zone
             await self.view.render()
-            self.assertIn("Attaquer", self.labels())
-            await self.view.attack()
-            self.assertIn("dégâts", self.view.notice)
+            self.assertEqual(len(self.options()), 7)
+        for level in range(1, zones.LAST_LEVEL + 1):
+            await self.view.open_fight(level)
+            embed = await self.view.render()
+            self.assertIn(zones.code(level), embed.title)
+            self.assertIn("Combattre", self.labels())
+            self.assertEqual(embed.description.count("PV"), len(zones.fight_of(level).enemies))
+
+    async def test_a_fight_is_played_and_told(self):
+        await self.add_enemies()
+        await self.view.open_fight(1)
+        await self.view.render()
+        self.assertIn("Combattre", self.labels(disabled=True))  # no team
+        await self.make_team()
+        await self.view.open_fight(1)
+        with patch("bot.cogs.camp.play_fight", AsyncMock()) as fight:
             await self.view.render()
-            self.assertIn("Attaquer", self.labels(disabled=True))
-            await self.view.attack()
-            self.assertIn("déjà attaqué", self.view.notice)
+            self.assertIn("Combattre", self.labels())
+            with patch.object(zones, "simulate", won_fight):
+                await self.view.fight()
+            self.assertIn("Victoire", self.view.notice)
+            self.assertIn("🎁", self.view.notice)
+            await self.view.render()
+            self.assertIn("Combat 1-2", self.labels())
+            await self.view.open_fight(3)
+            await self.view.fight()
+            self.assertIn("verrouillé", self.view.notice)
         fight.assert_awaited_once()
         async with self.sessions() as session:
-            self.assertEqual(await session.scalar(select(func.count(RaidAttack.id))), 1)
+            self.assertEqual(await session.scalar(select(PlayerState.zone_level)), 1)
 
     async def test_result_kept_when_the_fight_cannot_be_shown(self):
-        await self.add_boss()
-        self.view.selected = self.copies[0].id
-        await self.view.change_team(FRONT)
+        await self.add_enemies()
+        await self.make_team()
+        await self.view.open_fight(1)
         refused = discord.Forbidden(MagicMock(status=403), "no")
-        with patch("bot.cogs.camp.play_fight", AsyncMock(side_effect=refused)):
-            await self.view.attack()
+        with patch("bot.cogs.camp.play_fight", AsyncMock(side_effect=refused)), patch.object(zones, "simulate", won_fight):
+            await self.view.fight()
         self.assertIn("🎁", self.view.notice)
 
     async def test_play_fight_ends_on_the_result(self):
-        await self.add_boss()
+        await self.add_enemies(won=6)
+        self.copies[0].team = FRONT
         async with self.sessions() as session:
-            rows = [(self.copies[0], self.animal, [])]
-            self.copies[0].team = FRONT
-            outcome = await raids.attack(session, -1, 1, rows)
+            outcome = await zones.fight(session, -1, 1, [(self.copies[0], self.animal, [])], 7)
         message = SimpleNamespace(edit=AsyncMock())
         ctx = SimpleNamespace(author=self.ctx.author, send=AsyncMock(return_value=message))
         await play_fight(ctx, outcome, dataclasses.replace(STYLES["a"], seconds=0))
         ctx.send.assert_awaited_once()
         final = message.edit.await_args.kwargs
         self.assertIsNone(final["view"])
-        self.assertIn("Butin", str(final["embed"].to_dict()))
+        self.assertIn("Victoire" if outcome.result.won else "Défaite", str(final["embed"].to_dict()))
 
     async def test_items_screens(self):
         self.view.selected = self.copies[0].id

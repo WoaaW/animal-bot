@@ -6,7 +6,7 @@ from discord.ext import commands
 
 from sqlalchemy import select
 
-from .. import worlds
+from .. import worlds, zones
 from .portal import notify_unlock
 from ..db import SessionLocal
 from ..economy import (
@@ -157,7 +157,7 @@ class Admin(commands.Cog):
         return [app_commands.Choice(name=n, value=n) for n in names if needle in _fold(n)][:25]
 
     # Same quoting as /admin animal on the prefix side: !admin item "Taxon Lazare" @membre
-    @admin.command(name="item", description="Donne un item de raid à un joueur (debug).")
+    @admin.command(name="item", description="Donne un item de combat à un joueur (debug).")
     @app_commands.describe(
         item="L'item à donner",
         member="Le joueur (toi par défaut)",
@@ -170,7 +170,7 @@ class Admin(commands.Cog):
             await ctx.send("Utilise cette commande dans un serveur.", ephemeral=True)
             return
         target = member or ctx.author
-        # The target's current world (bot/worlds.py); items only exist where there are raids.
+        # The target's current world (bot/worlds.py); items only exist where there are fights.
         gid = await worlds.scope(ctx.guild.id, target.id)
         needle = _fold(item)
         kind = next((k for k in ITEMS if needle in (_fold(k.label), k.key)), None)
@@ -185,7 +185,7 @@ class Admin(commands.Cog):
                 return
         async with SessionLocal() as session:
             if not has_stats(await worlds.world_of(session, gid)):
-                await ctx.send("Ce joueur est dans un monde sans raids.", ephemeral=True)
+                await ctx.send("Ce joueur est dans un monde sans combats.", ephemeral=True)
                 return
             given = await give_item(session, gid, target.id, kind=kind.key, trait=trait_key)
             await session.commit()
@@ -206,6 +206,29 @@ class Admin(commands.Cog):
     async def give_item_trait_autocomplete(self, interaction: discord.Interaction, current: str):
         needle = _fold(current)
         return [app_commands.Choice(name=t.label, value=t.label) for t in TRAITS if needle in _fold(t.label)][:25]
+
+    @admin.command(name="zone", description="Place un joueur devant un combat des zones (debug).")
+    @app_commands.describe(level="Le combat à débloquer, comme 3-7", member="Le joueur (toi par défaut)")
+    async def set_zone(self, ctx: commands.Context, level: str, member: discord.Member | None = None):
+        if ctx.guild is None:
+            await ctx.send("Utilise cette commande dans un serveur.", ephemeral=True)
+            return
+        target = member or ctx.author
+        number = zones.parse_level(level)
+        if number is None:
+            await ctx.send(f"Les combats vont de 1-1 à {zones.code(zones.LAST_LEVEL)}.", ephemeral=True)
+            return
+        gid = await worlds.scope(ctx.guild.id, target.id)
+        async with SessionLocal() as session:
+            if await worlds.world_of(session, gid) != zones.WORLD:
+                await ctx.send("Ce joueur est dans un monde sans combats.", ephemeral=True)
+                return
+            await zones.set_progress(session, gid, target.id, number - 1)
+            await session.commit()
+        await ctx.send(
+            f"Le prochain combat de {target.mention} est le {zones.code(number)} (rejeux du jour remis à zéro).",
+            ephemeral=True, allowed_mentions=discord.AllowedMentions.none(),
+        )
 
     @admin.command(name="reset", description=f"Remet à zéro les {CURRENCY_WORD}, rolls, claims et améliorations d'un joueur.")
     @app_commands.describe(member="Le joueur (toi par défaut)")

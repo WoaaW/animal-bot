@@ -1,5 +1,5 @@
 """A player's fight team (`Rescue.team`: 0, FRONT or BACK), for !team and the
-raids (bot/cogs/raids.py).
+fights (bot/cogs/fights.py).
 
 Whether an animal fits depends on the whole team, so every change goes
 through `lock` first: it takes SQLite's write lock before anything is read,
@@ -132,7 +132,7 @@ async def clear_team(session, scope: int, user_id: int) -> None:
 
 
 async def fighting_team(session, scope: int, user_id: int) -> list[tuple[Rescue, Animal, list[Item]]]:
-    """The members that will fight, with their items, as raids.attack takes
+    """The members that will fight, with their items, as zones.fight takes
     them. Keeps the lock, so the team attacking is the player's at that very
     moment: attack (which commits) or roll back right after."""
     await lock(session, scope, user_id)

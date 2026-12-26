@@ -4,7 +4,7 @@ import logging
 import discord
 from discord.ext import commands
 
-from .config import CONFIG_WARNINGS, DEV_GUILD_ID, DISCORD_TOKEN, PREFIX, RAID_BOSS_RARITY, RAID_REPEAT
+from .config import DEV_GUILD_ID, DISCORD_TOKEN, PREFIX
 from .db import init_db
 
 intents = discord.Intents.default()
@@ -65,10 +65,6 @@ async def on_ready():
 
 async def main():
     logging.basicConfig(level=logging.INFO)
-    for warning in CONFIG_WARNINGS:
-        log.warning(warning)
-    if RAID_REPEAT or RAID_BOSS_RARITY:
-        log.warning("Réglages de test actifs : RAID_REPEAT=%s, RAID_BOSS_RARITY=%s", RAID_REPEAT, RAID_BOSS_RARITY)
     await init_db()
     async with bot:
         await bot.load_extension("bot.cogs.rolls")
@@ -90,7 +86,7 @@ async def main():
         await bot.load_extension("bot.cogs.help")
         await bot.load_extension("bot.cogs.admin")
         await bot.load_extension("bot.cogs.worlds")  # !world, secret (bot/worlds.py)
-        await bot.load_extension("bot.cogs.raids")  # !team, !raid, !items, secret (bot/raids.py)
+        await bot.load_extension("bot.cogs.fights")  # !team, !zones, !fight, !items, prefix-only (bot/zones.py)
         await bot.load_extension("bot.cogs.camp")  # !camp, secret prehistoric camp
         await bot.start(DISCORD_TOKEN)
 

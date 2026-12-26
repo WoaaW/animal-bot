@@ -1,10 +1,11 @@
-"""Fights (worlds past the first): a player's team against the server's
-raid boss of the day (bot/raids.py).
+"""Fights (worlds past the first): a player's team against the enemies of a
+zone's fight (bot/zones.py), one or several.
 
 The team is chosen from the player's reserve (not the totems), as many
 animals as they have totem places, each in the front or the back row. The
-boss hits the front row first, the back row only once the front has fallen;
-the back row hits harder while the front still stands. Every species has a
+enemies hit the front row first, the back row only once the front has
+fallen; the back row hits harder while the front still stands. The team
+attacks the enemies one after the other, in their order. Every species has a
 trait (`Animal.trait`): two animals of different species sharing one
 activate its bonus for the whole team, three or more double it.
 
@@ -12,8 +13,8 @@ Every animal has a speed: each round it adds it to a gauge and attacks once
 per whole point there (0.25: once every four rounds; 2: twice a round), and
 a crit chance. Items (bot/items.py) hook into the fight below.
 
-`simulate` plays a whole attack at once and returns its rounds, for the
-cog's animation (cogs/raids.py).
+`simulate` plays a whole fight at once and returns its rounds, for the
+animation (bot/cogs/fight_display.py).
 """
 
 import random
@@ -122,26 +123,11 @@ FULL_GAUGE = 1 - 1e-9
 MAX_DODGE = 600           # tenths of a percent
 SWEEP_EVERY = 3           # every third round the opponent hits the whole team…
 SWEEP_DAMAGE = 0.5        # …at this share of a normal hit
-RAID_ROUNDS = 10          # one attack lasts this many rounds at most
-POOL_RESERVE = 10 ** 12   # raid mode: keeps the boss standing once the pool is empty
-# The raid boss: its animal at this aura level (the middle of that aura's
-# bounds), its damage ×RAID_MULT[rarity] (computed from its plain attack, so
-# the team's defense keeps its weight); its hit
-# points are the raid's shared pool (bot/raids.py). Set by simulation so that
-# a well-built team of the boss's rarity, ★★★, of the size a player has by
-# then (1 animal for commons, 2, 3, 4, then 5 from legendary) lasts about
-# 7.5 of the RAID_ROUNDS on average. (Uncommon is above rare: the team
-# doubles from commons to uncommons.)
-RAID_LEVEL = 3
-RAID_MULT = {
-    "common": 3.92,
-    "uncommon": 14.26,
-    "rare": 9.85,
-    "epic": 15.18,
-    "legendary": 15.28,
-    "mythic": 13.57,
-    "dinosaur": 22.96,
-}
+MAX_ROUNDS = 10           # a fight lasts this many rounds at most: a defeat if an enemy still stands
+POOL_RESERVE = 10 ** 12   # pool mode: keeps the enemy standing once the pool is empty
+# The enemies (bot/zones.py): their animal at this aura level (the middle of
+# its bounds), their hit points and damage multiplied by the fight's own numbers.
+ENEMY_LEVEL = 3
 
 
 # ---------------------------------------------------------------- fighters
@@ -161,11 +147,12 @@ class Fighter:
     traits: tuple[str, ...] = ()  # the species' first, then an Os gravé's
     items: tuple[str, ...] = ()  # kinds (bot/items.py)
     hp: int = 0
-    body_hp: int = 0  # the boss's own hit points stat, for its clone
-    # The boss's damage multiplier (RAID_MULT): it hits as its plain attack
+    body_hp: int = 0  # an enemy's own hit points stat, for its clone
+    # An enemy's damage multiplier (its fight's): it hits as its plain attack
     # would, times this, so the team's defense counts as in an even fight.
     damage_mult: float = 1.0
     summoned: bool = False  # the Moustique's clone: no trait, no revival
+    boss: bool = False  # the main enemy: it leads the sweeps, and the Moustique clones it
     # Fight state.
     gauge: float = 0.0
     shield: int = 0
@@ -178,8 +165,13 @@ class Fighter:
     root_used: bool = False
     egg_used: bool = False
     lazarus_used: bool = False
-    poison: int = 0  # Dard venimeux stacks on the boss
-    poison_value: float = 0.0
+    # An enemy's state: attack and defense lost (Ambre, Mâchoire), whether it
+    # loses its next turn, and the Dard venimeux's (stacks, damage of one) by holder.
+    enemy: bool = False
+    slowed: float = 0.0
+    softened: float = 0.0
+    stunned: bool = False
+    venom: dict[int, tuple[int, float]] = field(default_factory=dict)
     image: str | None = None  # the animal's picture, for the animations
 
     def __post_init__(self):
@@ -208,21 +200,21 @@ def team_fighter(rescue, animal, row: int, items=()) -> Fighter:
     )
 
 
-def raid_boss_fighter(animal, hp: int, max_hp: int) -> Fighter:
-    """The raid boss with `hp` of its shared pool of `max_hp` left. It acts
-    once a round, and never lands critical hits."""
-    mid = {s.key: sum(stat_bounds(animal, RAID_LEVEL, s)) / 2 for s in STATS}
+def enemy_fighter(animal, hp_mult: float = 1.0, damage_mult: float = 1.0, *, name: str | None = None,
+                  boss: bool = False) -> Fighter:
+    """An animal as an enemy. It acts once a round, and never lands critical hits."""
+    mid = {s.key: sum(stat_bounds(animal, ENEMY_LEVEL, s)) / 2 for s in STATS}
     return Fighter(
-        animal.name, profile_of(animal).emoji, max_hp,
+        name or animal.name, profile_of(animal).emoji, max(1, round(mid["hp"] * hp_mult)),
         round(mid["attack"]), round(mid["defense"]), round(mid["dodge"]),
-        hp=hp, body_hp=round(mid["hp"]), damage_mult=RAID_MULT[animal.rarity], image=animal.image_url,
+        body_hp=round(mid["hp"]), damage_mult=damage_mult, boss=boss, image=animal.image_url,
     )
 
 
 # ---------------------------------------------------------------- the fight
 
 
-# What happened, for the animations (bot/cogs/raid_display.py), which each
+# What happened, for the animations (bot/cogs/fight_display.py), which each
 # show it their own way. Kinds: "attack" / "crit" (the team hits an enemy),
 # "hurt" (an enemy hits a team member), "dodge", "block" (a hit cancelled:
 # shell, immunity, flight), "ko", "revive", "heal", "item" (an item or trait
@@ -258,11 +250,10 @@ class Round:
 
 @dataclass
 class FightResult:
-    won: bool  # every enemy fell (the raid boss: its pool is empty)
+    won: bool  # every enemy fell (pool mode: the pool is empty)
     damage: int  # dealt to the enemies
     team: list[Fighter]
-    # A list so that fights against several enemies can come later; a raid
-    # has one, the boss.
+    # In the order the team attacks them.
     enemies: list[Fighter]
     traits: dict[str, float]
     rounds: list[Round] = field(default_factory=list)
@@ -270,7 +261,8 @@ class FightResult:
 
     @property
     def boss(self) -> Fighter:
-        return self.enemies[0]
+        """The main enemy: the boss, or the first one."""
+        return next((e for e in self.enemies if e.boss), self.enemies[0])
 
     @property
     def fighters(self) -> list[Fighter]:
@@ -278,10 +270,14 @@ class FightResult:
 
 
 class _Fight:
-    def __init__(self, team: list[Fighter], boss: Fighter, rng: random.Random, max_rounds: int,
+    def __init__(self, team: list[Fighter], enemies: list[Fighter], rng: random.Random, max_rounds: int,
                  pool: int | None = None):
-        self.rng, self.boss, self.max_rounds = rng, boss, max_rounds
-        # Raid mode: the boss's hit points are what's left of the shared pool,
+        self.rng, self.enemies, self.max_rounds = rng, enemies, max_rounds
+        for e in enemies:
+            e.enemy = True
+        boss = next((e for e in enemies if e.boss), enemies[0])
+        # Pool mode (one enemy; for the group raids planned, unused for now):
+        # the enemy's hit points are what's left of a shared pool,
         # but the attack goes on once it's empty (hit points kept above 0 by
         # this reserve), so the damage measures the whole attack whatever the
         # pool held: arriving last costs nothing in loot odds.
@@ -297,9 +293,6 @@ class _Fight:
         self.traits = team_traits([(f.species, f.traits, f.items) for f in order])
         self.number = 0
         self.taken = 0  # damage the team took (Météorite)
-        self.ambre = 0.0
-        self.machoire = 0.0
-        self.stunned = False
         self.events: list[Event] = []
         for f in order:
             if f.has("carbonifere"):
@@ -316,12 +309,12 @@ class _Fight:
                 summoned=True, image=boss.image,
             )
             self.team.append(clone)
-        self.result = FightResult(False, 0, self.team, [boss], self.traits,
+        self.result = FightResult(False, 0, self.team, self.enemies, self.traits,
                                   initial_team_hp=[f.hp for f in self.team])
 
     def log(self, kind: str, text: str, actor: Fighter | None = None, target: Fighter | None = None,
             amount: int = 0) -> None:
-        hp = tuple(f.hp for f in self.team) + (self.boss_left(),)
+        hp = tuple(f.hp for f in self.team) + tuple(self.enemies_left())
         self.events.append(Event(kind, text, actor, target, amount, hp))
 
     # ------------------------------------------------ effective values
@@ -331,6 +324,13 @@ class _Fight:
 
     def standing(self) -> list[Fighter]:
         return [f for f in self.team if f.alive]
+
+    def foes(self) -> list[Fighter]:
+        return [e for e in self.enemies if e.alive]
+
+    def target(self) -> Fighter | None:
+        """Who the team attacks: the first enemy standing, in their order."""
+        return next((e for e in self.enemies if e.alive), None)
 
     def front_stands(self) -> bool:
         return any(f.alive and f.row == FRONT for f in self.team)
@@ -357,7 +357,7 @@ class _Fight:
         return f.defense * (1 + pct)
 
     def dodge_of(self, f: Fighter) -> float:
-        if f is self.boss:
+        if f.enemy:
             return f.dodge
         extra = it.DUVET_DODGE * f.has("duvet") + it.REFLET_DODGE * f.has("reflet_glace")
         return min(MAX_DODGE, f.dodge + DODGE_STEP * self.s("insaisissable") + extra)
@@ -371,9 +371,9 @@ class _Fight:
         speed = f.speed / 100 * (1 + it.TENDON_SPEED * f.has("tendon"))
         return speed * (it.PLUME_SPEED if f.has("plume_quetzal") and f.row == BACK else 1)
 
-    def boss_attack(self) -> float:
-        cut = self.ambre + (it.GLACIAIRE_ATK if "souffle_glaciaire" in self.held else 0)
-        return self.boss.attack * max(0.1, 1 - cut)
+    def enemy_attack(self, enemy: Fighter) -> float:
+        cut = enemy.slowed + (it.GLACIAIRE_ATK if "souffle_glaciaire" in self.held else 0)
+        return enemy.attack * max(0.1, 1 - cut)
 
     # ------------------------------------------------ hits
 
@@ -384,18 +384,18 @@ class _Fight:
 
     def hit(self, attacker: Fighter, defender: Fighter, *, share: float = 1.0, mult: float = 1.0,
             verb: str = "attaque", free: bool = False, sweep: bool = False) -> None:
-        rng, boss = self.rng, self.boss
-        ours = attacker is not boss
+        rng = self.rng
+        ours = not attacker.enemy
         if rng.random() * 1000 < self.dodge_of(defender):
             self.log("dodge", f"🌀 {defender.name} esquive {attacker.name} !", attacker, defender)
-            if not ours and defender.has("reflet_glace") and boss.alive:
-                self.hit(defender, boss, mult=it.REFLET_DMG, verb="contre-attaque", free=True)
+            if not ours and defender.has("reflet_glace") and attacker.alive:
+                self.hit(defender, attacker, mult=it.REFLET_DMG, verb="contre-attaque", free=True)
             return
         if ours:
             a = self.attack_of(attacker)
-            d = boss.defense * (1 - self.machoire) * (1 - it.AIGUISER_PIERCE * attacker.has("pierre_aiguiser"))
+            d = defender.defense * (1 - defender.softened) * (1 - it.AIGUISER_PIERCE * attacker.has("pierre_aiguiser"))
         else:
-            a, d = self.boss_attack(), self.defense_of(defender)
+            a, d = self.enemy_attack(attacker), self.defense_of(defender)
         damage = a * a / (a + max(d, 1)) * rng.uniform(0.9, 1.1) * share * mult * attacker.damage_mult
         crit = False
         if ours:
@@ -414,15 +414,14 @@ class _Fight:
             damage *= it.PEAU_SWEEP
         damage = max(1, round(damage))
         if ours:
-            self.wound_boss(attacker, damage, crit, verb, free)
+            self.wound_enemy(attacker, defender, damage, crit, verb, free)
         else:
-            self.wound_team(defender, damage, verb)
+            self.wound_team(attacker, defender, damage, verb)
 
-    def wound_boss(self, attacker: Fighter, damage: int, crit: bool, verb: str, free: bool) -> None:
-        boss = self.boss
-        damage = min(damage, boss.hp)
-        boss.hp -= damage
-        line = f"{'🎯' if crit else '💥'} {attacker.name} {verb} {boss.name} : -{damage}"
+    def wound_enemy(self, attacker: Fighter, enemy: Fighter, damage: int, crit: bool, verb: str, free: bool) -> None:
+        damage = min(damage, enemy.hp)
+        enemy.hp -= damage
+        line = f"{'🎯' if crit else '💥'} {attacker.name} {verb} {enemy.name} : -{damage}"
         heals = []
         steal = LIFESTEAL_STEP * self.s("vampirique")
         if steal and not attacker.summoned:
@@ -436,31 +435,31 @@ class _Fight:
             if healed:
                 line += f" (🌲 {target.name} +{healed})"
                 heals.append((target, healed))
-        self.log("crit" if crit else "attack", line, attacker, boss, damage)
+        self.log("crit" if crit else "attack", line, attacker, enemy, damage)
         for target, healed in heals:
             self.log("heal", "", attacker, target, healed)
-        self.check_pool()
+        self.check_fall(enemy)
         self.after_team_damage(damage)
         if attacker.has("ambre_poisseuse"):
-            self.ambre = min(it.AMBRE_MAX, self.ambre + it.AMBRE_STEP)
+            enemy.slowed = min(it.AMBRE_MAX, enemy.slowed + it.AMBRE_STEP)
         if attacker.has("machoire"):
-            self.machoire = min(it.MACHOIRE_MAX, self.machoire + it.MACHOIRE_STEP)
+            enemy.softened = min(it.MACHOIRE_MAX, enemy.softened + it.MACHOIRE_STEP)
         if attacker.has("dard"):
-            attacker.poison = min(it.DARD_STACKS, attacker.poison + 1)
-            attacker.poison_value = self.attack_of(attacker) * it.DARD_PCT
+            stacks, _ = enemy.venom.get(id(attacker), (0, 0.0))
+            enemy.venom[id(attacker)] = (min(it.DARD_STACKS, stacks + 1), self.attack_of(attacker) * it.DARD_PCT)
         if attacker.has("orbe_sang") and attacker.alive:
             before = attacker.hp
             attacker.hp = max(1, attacker.hp - round(attacker.max_hp * it.ORBE_COST))
             spent = before - attacker.hp
             if spent:
                 self.log("item", f"🩸 Orbe de sang : {attacker.name} sacrifie {spent} PV.", attacker, attacker, spent)
-        if crit and "fulgurite" in self.held and not free and boss.alive:
+        if crit and "fulgurite" in self.held and not free and self.target():
             others = [f for f in self.standing() if f is not attacker]
             if others:
                 self.log("item", "⚡ La foudre de la fulgurite frappe !", attacker)
                 for ally in self.rng.sample(others, min(it.FULGURITE_STRIKES, len(others))):
-                    if boss.alive:
-                        self.hit(ally, boss, verb="foudroie", free=True)
+                    if target := self.target():
+                        self.hit(ally, target, verb="foudroie", free=True)
 
     def after_team_damage(self, damage: int) -> None:
         """Damage the team just dealt, whatever its source (Chaîne alimentaire)."""
@@ -468,18 +467,18 @@ class _Fight:
             if f.alive and f.has("chaine_alimentaire"):
                 f.flat_atk += damage * it.CHAINE_PCT
 
-    def direct_to_boss(self, damage: float, line: str, actor: Fighter | None = None) -> None:
-        """Damage ignoring defense and dodge (poison, thorns, impact)."""
-        damage = min(max(1, round(damage)), self.boss.hp)
+    def direct(self, enemy: Fighter, damage: float, line: str, actor: Fighter | None = None) -> int:
+        """Damage ignoring defense and dodge (poison, thorns, impact); returns it."""
+        damage = min(max(1, round(damage)), enemy.hp)
         if damage <= 0:
-            return
-        self.boss.hp -= damage
-        self.log("effect", f"{line} : -{damage}", actor, self.boss, damage)
-        self.check_pool()
+            return 0
+        enemy.hp -= damage
+        self.log("effect", f"{line} : -{damage}", actor, enemy, damage)
+        self.check_fall(enemy)
         self.after_team_damage(damage)
+        return damage
 
-    def wound_team(self, f: Fighter, damage: int, verb: str) -> None:
-        boss = self.boss
+    def wound_team(self, enemy: Fighter, f: Fighter, damage: int, verb: str) -> None:
         if f.immune_until >= self.number:
             self.log("block", f"🦕 {f.name} est intouchable !", f, f)
             return
@@ -494,21 +493,21 @@ class _Fight:
             damage = min(damage, f.hp - 1)
         f.hp = max(0, f.hp - damage)
         self.taken += damage
-        line = f"{boss.emoji} {boss.name} {verb} {f.name} : -{damage}" + (f" (🛡️ {absorbed} absorbés)" if absorbed else "")
+        line = f"{enemy.emoji} {enemy.name} {verb} {f.name} : -{damage}" + (f" (🛡️ {absorbed} absorbés)" if absorbed else "")
         if not f.alive:
             line += " · ☠️ KO"
-        self.log("hurt", line, boss, f, damage)
+        self.log("hurt", line, enemy, f, damage)
         if not f.alive:
-            self.log("ko", "", boss, f)
-        if damage and f.has("cuir_epineux") and boss.alive:
-            self.direct_to_boss(damage * it.CUIR_REFLECT, f"🌵 Les épines de {f.name} blessent {boss.name}", f)
+            self.log("ko", "", enemy, f)
+        if damage and f.has("cuir_epineux") and enemy.alive:
+            self.direct(enemy, damage * it.CUIR_REFLECT, f"🌵 Les épines de {f.name} blessent {enemy.name}", f)
         if f.alive and f.has("racine") and not f.root_used and f.hp < f.max_hp * it.RACINE_BELOW:
             f.root_used = True
             healed = self.heal(f, f.max_hp * it.RACINE_HEAL)
             self.log("heal", f"🍂 {f.name} mâche sa racine : +{healed}", f, f, healed)
         counter = COUNTER_STEP * self.s("rancunier")
-        if f.alive and counter and not f.summoned and boss.alive and self.rng.random() < counter:
-            self.hit(f, boss, verb="riposte sur", free=True)
+        if f.alive and counter and not f.summoned and enemy.alive and self.rng.random() < counter:
+            self.hit(f, enemy, verb="riposte sur", free=True)
         if not f.alive:
             self.fallen(f)
 
@@ -539,56 +538,62 @@ class _Fight:
 
     def team_attack(self, f: Fighter) -> None:
         f.attacks += 1
-        self.hit(f, self.boss)
-        if f.has("ammonite") and f.attacks % it.AMMONITE_EVERY == 0 and self.boss.alive and f.alive:
-            self.hit(f, self.boss, verb="frappe encore", free=True)
+        self.hit(f, self.target())
+        if f.has("ammonite") and f.attacks % it.AMMONITE_EVERY == 0 and f.alive and (target := self.target()):
+            self.hit(f, target, verb="frappe encore", free=True)
 
     def team_turn(self) -> None:
         for f in list(self.team):
-            if not f.alive or not self.boss.alive:
+            if not f.alive or not self.target():
                 continue
             f.gauge += self.speed_of(f)
-            while f.gauge >= FULL_GAUGE and f.alive and self.boss.alive:
+            while f.gauge >= FULL_GAUGE and f.alive and self.target():
                 f.gauge -= 1
                 self.team_attack(f)
 
-    def boss_turn(self) -> None:
-        boss, number = self.boss, self.number
-        if not boss.alive or not self.standing():
+    def enemies_turn(self) -> None:
+        """Every enemy standing acts once; on a sweep round, only the boss
+        (the first one standing without it) sweeps, the others hit as usual."""
+        foes = self.foes()
+        leader = next((e for e in foes if e.boss), foes[0] if foes else None)
+        for enemy in foes:
+            if enemy.alive and self.standing():
+                self.enemy_turn(enemy, sweeps=enemy is leader and self.number % SWEEP_EVERY == 0)
+
+    def enemy_turn(self, enemy: Fighter, sweeps: bool) -> None:
+        if "ere_glaciaire" in self.held and self.number % 2 == 0:
+            self.log("skip", f"🧊 {enemy.name} est pris dans la glace.", enemy)
             return
-        if "ere_glaciaire" in self.held and number % 2 == 0:
-            self.log("skip", f"🧊 {boss.name} est pris dans la glace.", boss)
+        if enemy.stunned:
+            enemy.stunned = False
+            self.log("skip", f"💫 {enemy.name} est étourdi.", enemy)
             return
-        if self.stunned:
-            self.stunned = False
-            self.log("skip", f"💫 {boss.name} est étourdi.", boss)
-            return
-        if number % SWEEP_EVERY == 0:
-            self.log("sweep", f"🌪️ {boss.name} frappe toute l'équipe !", boss)
+        if sweeps:
+            self.log("sweep", f"🌪️ {enemy.name} frappe toute l'équipe !", enemy)
             for target in self.standing():
-                if not boss.alive:  # a counter can knock it out mid-sweep
+                if not enemy.alive:  # a counter can knock it out mid-sweep
                     break
                 if target.has("plume_quetzal"):
                     self.log("block", f"🪽 {target.name} s'envole au-dessus du coup.", target, target)
                     continue
-                self.hit(boss, target, share=SWEEP_DAMAGE, verb="touche", sweep=True)
+                self.hit(enemy, target, share=SWEEP_DAMAGE, verb="touche", sweep=True)
             for f in self.standing():
-                if f.has("coeur_volcan") and boss.alive:
+                if f.has("coeur_volcan") and enemy.alive:
                     self.log("item", f"🌋 {f.name} entre en éruption !", f)
-                    self.hit(f, boss, mult=it.VOLCAN_DMG, verb="brûle", free=True)
-                    self.stunned = True
+                    self.hit(f, enemy, mult=it.VOLCAN_DMG, verb="brûle", free=True)
+                    enemy.stunned = True
             return
         alive = self.standing()
         taunts = [f for f in alive if f.has("corne_defi")]
         front = [f for f in alive if f.row == FRONT]
-        self.hit(boss, self.rng.choice(taunts or front or alive))
+        self.hit(enemy, self.rng.choice(taunts or front or alive))
 
     def lightning(self) -> None:
         """Vif ×2: a free attack of the whole team."""
         self.log("item", "⚡ Attaque éclair de l'équipe !")
         for f in list(self.team):
-            if f.alive and self.boss.alive:
-                self.hit(f, self.boss, free=True)
+            if f.alive and (target := self.target()):
+                self.hit(f, target, free=True)
 
     def start_of_round(self) -> None:
         if "cambrien" in self.held:
@@ -613,65 +618,72 @@ class _Fight:
                 self.log("heal", f"🌿 La fougère géante soigne l'équipe : +{healed}", holder, None, healed)
 
     def end_of_round(self) -> None:
-        poison = sum(f.poison * f.poison_value for f in self.team)
-        if poison and self.boss.alive:
-            self.direct_to_boss(poison, f"🦂 Le venin ronge {self.boss.name}")
+        for enemy in self.foes():
+            # In the team's order, as floats don't add up the same in another.
+            poison = sum(n * value for n, value in (enemy.venom.get(id(f), (0, 0.0)) for f in self.team))
+            if poison:
+                self.direct(enemy, poison, f"🦂 Le venin ronge {enemy.name}")
         for f in self.standing():
             if f.has("baies"):
                 healed = self.heal(f, f.max_hp * it.BAIES_HEAL)
                 if healed:
                     self.log("heal", f"🌿 Les baies soignent {f.name} : +{healed} PV.", f, f, healed)
 
-    def boss_left(self) -> int:
-        """The boss's hit points as shown: in raid mode, what's left of the pool."""
-        return max(0, self.boss.hp - self.reserve)
+    def enemies_left(self) -> list[int]:
+        """The enemies' hit points as shown: in pool mode, what's left of the pool."""
+        return [max(0, e.hp - self.reserve) for e in self.enemies]
 
-    def check_pool(self) -> None:
-        if self.reserve and not self.pool_fell and self.boss_left() == 0:
-            self.pool_fell = True
-            self.log("fall", f"☠️ **{self.boss.name} tombe !** L'équipe continue de frapper pour le butin.",
-                     None, self.boss)
+    def check_fall(self, enemy: Fighter) -> None:
+        if self.reserve:
+            if not self.pool_fell and self.enemies_left() == [0]:
+                self.pool_fell = True
+                self.log("fall", f"☠️ **{enemy.name} tombe !** L'équipe continue de frapper pour le butin.", None, enemy)
+        elif not enemy.alive:
+            self.log("fall", f"☠️ **{enemy.name} tombe !**", None, enemy)
 
     def snapshot(self, header: str) -> None:
-        self.result.rounds.append(Round(header, self.events, [f.hp for f in self.team], [self.boss_left()],
+        self.result.rounds.append(Round(header, self.events, [f.hp for f in self.team], self.enemies_left(),
                                         [f.max_hp for f in self.team]))
         self.events = []
 
     def play(self) -> FightResult:
-        boss = self.boss
-        start_hp = boss.hp
-        self.pool_fell = self.reserve and self.boss_left() == 0  # already fallen: nothing to announce
+        start_hp = sum(e.hp for e in self.enemies)
+        self.pool_fell = bool(self.reserve) and self.enemies_left() == [0]  # already fallen: nothing to announce
         if self.s("vif") >= 2:
             self.lightning()
             self.snapshot("**Attaque éclair**")
         for number in range(1, self.max_rounds + 1):
-            if not boss.alive or not self.standing():
+            if not self.target() or not self.standing():
                 break
             self.number = number
             self.start_of_round()
             if self.s("vif"):  # looked at every round: the Explosion cambrienne can give it
                 self.team_turn()
-                self.boss_turn()
+                self.enemies_turn()
             else:
-                self.boss_turn()
+                self.enemies_turn()
                 self.team_turn()
             self.end_of_round()
             self.snapshot(f"**Tour {number}**")
-        if "meteorite" in self.held and boss.alive and self.taken:
-            self.direct_to_boss(self.taken * it.METEORITE_PCT, f"☄️ La météorite s'abat sur {boss.name}")
+        if "meteorite" in self.held and self.target() and self.taken:
+            impact = self.taken * it.METEORITE_PCT
+            for enemy in self.foes():  # what the first can't take falls on the next
+                if impact > 0:
+                    impact -= self.direct(enemy, impact, f"☄️ La météorite s'abat sur {enemy.name}")
             self.snapshot("**Impact !**")
-        self.result.won = self.boss_left() == 0
-        self.result.damage = start_hp - boss.hp
+        self.result.won = not any(self.enemies_left())
+        self.result.damage = start_hp - sum(e.hp for e in self.enemies)
         return self.result
 
 
-def simulate(team: list[Fighter], boss: Fighter, rng: random.Random | None = None,
-             max_rounds: int = RAID_ROUNDS, pool: int | None = None) -> FightResult:
-    """Play an attack to the end: the boss falls, the team falls or
-    `max_rounds` pass. `team`'s fighters are changed in place (bonuses, hit
-    points); the result's team is in fight order, front row first, with the
-    Moustique's clone at the end. With `pool` (a raid), the boss starts with
-    that many hit points but the attack goes on once they're gone: the
-    result's damage counts it all, its rounds show the pool, and `won` says
-    the pool is empty."""
-    return _Fight(list(team), boss, rng or random.Random(), max_rounds, pool).play()
+def simulate(team: list[Fighter], enemies: list[Fighter] | Fighter, rng: random.Random | None = None,
+             max_rounds: int = MAX_ROUNDS, pool: int | None = None) -> FightResult:
+    """Play a fight to the end: every enemy falls (won), the team falls or
+    `max_rounds` pass. The team attacks the enemies one after the other, in
+    their order. The fighters are changed in place (bonuses, hit points); the
+    result's team is in fight order, front row first, with the Moustique's
+    clone at the end. With `pool`, the only enemy starts with that many hit
+    points but the attack goes on once they're gone: the result's damage
+    counts it all, its rounds show the pool, and `won` says it's empty."""
+    enemies = [enemies] if isinstance(enemies, Fighter) else list(enemies)
+    return _Fight(list(team), enemies, rng or random.Random(), max_rounds, pool).play()

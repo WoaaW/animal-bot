@@ -6,17 +6,17 @@ from unittest.mock import AsyncMock
 import support  # noqa: F401
 import discord
 
-from bot.cogs.raid_display import (
+from bot.cogs.fight_display import (
     Scene, STYLES, TACTICAL_LINES, _tactical_action, _tactical_entries,
     _tactical_names, find_style, tactical_frames, tactical_replay_pages,
 )
-from bot.cogs.raids import TacticalReplayView
+from bot.cogs.fights import TacticalReplayView
 from bot.combat import BACK, FRONT, Event, FightResult, Round, simulate
 from test_combat import Dice, boss, fighter
 
 
 def scene_for(result, hp):
-    return Scene("Raid", discord.Color.red(), "Aucun", result.initial_team_hp, [hp], "Début")
+    return Scene("Combat", discord.Color.red(), "Aucun", result.initial_team_hp, [hp], "Début")
 
 
 def field_text(embed, prefix):
@@ -47,7 +47,7 @@ class TacticalTests(unittest.TestCase):
                                             result.rounds[-1].enemy_hp, ["Butin"], discord.Color.red()))
             for frame in frames:
                 boss_field, front, back = frame.fields[:3]
-                self.assertTrue(boss_field.name.startswith("🦴 BOSS"))
+                self.assertTrue(boss_field.name.startswith("🦴 ADVERSAIRE"))
                 self.assertTrue(front.name.startswith("🛡️ RANGÉE"))
                 self.assertTrue(back.name.startswith("⚡ RANGÉE"))
                 for field in (boss_field, front, back):

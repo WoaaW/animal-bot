@@ -1,7 +1,7 @@
 """The private-to-its-owner controls of the prehistoric camp (prefix !camp).
 
 Navigation edits one message. Only rolls (their usual public rescue cards) and
-raid attacks (their animation) post in the channel.
+fights (their animation) post in the channel.
 Every write delegates to the existing game services, not to the UI's snapshots.
 """
 import asyncio
@@ -11,16 +11,15 @@ import discord
 from discord.ext import commands
 from sqlalchemy import func, select
 
-from .. import raids, teams, worlds
+from .. import teams, worlds, zones
 from ..combat import BACK, FRONT, ROW_LABEL, TRAIT, team_slots, team_traits, working_items
-from ..config import PREFIX, RAID_REPEAT
+from ..config import PREFIX
 from ..db import SessionLocal
 from ..economy import CURRENCY_NAME, collect_reserve, get_reserve_status, get_status
-from ..items import ITEM, equip, equipped_on, item_name, items_of, unequip
-from ..models import Animal, Item, RaidAttack, RaidBoss, Rescue
+from ..items import ITEM, ITEM_RARITIES, equip, equipped_on, item_name, items_of, unequip
+from ..models import Animal, Item, Rescue
 from ..stats import STATS, format_value, has_stats, power, profile_of
-from .raid_display import bar
-from .raids import _members, _odds_line, _traits_line, play_fight
+from .fights import _members, _traits_line, one_fight, play_fight, result_lines, zone_embed
 from .world_guide import guide_embed
 from .rolls import RARITY_COLOR, RARITY_LABEL, _fold, format_appeal, format_number
 
@@ -98,6 +97,7 @@ class CampView(discord.ui.View):
         self.page = "home"
         self.index = 0
         self.selected = None
+        self.zone = None  # the zone shown; None for the player's own
         self.origin = "team"
         self.expanded = False
         self.notice = ""
@@ -172,7 +172,7 @@ class CampView(discord.ui.View):
 
     async def go(self, page):
         self.page, self.index, self.expanded = page, 0, False
-        self.selected = None
+        self.selected = self.zone = None
         self.query = ""
 
     def search_button(self):
@@ -199,7 +199,7 @@ class CampView(discord.ui.View):
 
     def nav(self):
         for page, label, emoji in (
-            ("home", "Camp", "🏕️"), ("raid", "Raid", "⚔️"), ("team", "Équipe", "🐾"),
+            ("home", "Camp", "🏕️"), ("zones", "Zones", "🗺️"), ("team", "Équipe", "🐾"),
             ("items", "Sac", "🎒"), ("collection", "Animaux", "📖"),
         ):
             self.button(label, lambda p=page: self.go(p), row=0, emoji=emoji,
@@ -245,13 +245,13 @@ class CampView(discord.ui.View):
                    Animal.world == self.world, ~Animal.boss)
         )
         total = await session.scalar(select(func.count(Animal.id)).where(Animal.world == self.world, ~Animal.boss))
-        attacked = await session.scalar(
-            select(RaidAttack.id).join(RaidBoss, RaidBoss.id == RaidAttack.raid_id)
-            .where(RaidBoss.guild_id == self.scope, RaidBoss.day == raids.raid_day().toordinal(),
-                   RaidAttack.user_id == self.owner_id)
-        )
+        won, replays = await zones.progress(session, self.scope, self.owner_id)
         team = await teams.team_of(session, self.scope, self.owner_id)
-        ready = "✅ Terminé" if attacked is not None and not RAID_REPEAT else "⚔️ Disponible" if team else "🐾 Forme ton équipe"
+        following = zones.code(won + 1) if won < zones.LAST_LEVEL else None
+        ready = (
+            "🐾 forme ton équipe" if not team
+            else f"prochain **{following}**" if following else "toutes les zones vaincues 👑"
+        ) + f" · {replays}/{zones.REPLAY_WINS} rejoués avec butin"
         rolls = f"{status.rolls_left}/{status.max_rolls}" + (f" (+{status.bonus_rolls} bonus)" if status.bonus_rolls else "")
         embed = discord.Embed(title=f"🏕️ {worlds.WORLD[self.world].name} — Campement",
                               description=f"Bienvenue, **{self.ctx.author.display_name}** !", color=COLOR)
@@ -260,7 +260,7 @@ class CampView(discord.ui.View):
         embed.add_field(name="Tes activités", value=f"🎲 Rolls : **{rolls}**\n"
                         f"👐 Claims : {status.claims}/{status.max_claims}"
                         + (f" (+{status.bonus_claims} bonus)" if status.bonus_claims else "")
-                        + f"\n⚔️ Raid : {ready}\n🌿 Totems : {format_number(reserve.pending)} {CURRENCY_NAME} à récolter",
+                        + f"\n⚔️ Combats : {ready}\n🌿 Totems : {format_number(reserve.pending)} {CURRENCY_NAME} à récolter",
                         inline=False)
         self.button("Roll ×1", self.roll, emoji="🎲", style=discord.ButtonStyle.primary,
                     disabled=status.rolls_left <= 0 and status.bonus_rolls <= 0)
@@ -385,7 +385,7 @@ class CampView(discord.ui.View):
 
     async def items(self, session):
         owned = await items_of(session, self.scope, self.owner_id)
-        rank = {r: i for i, r in enumerate(raids.ITEM_RARITIES)}
+        rank = {r: i for i, r in enumerate(ITEM_RARITIES)}
         owned.sort(key=lambda i: (i.rescue_id is None, -rank.get(i.rarity, 0), i.id))
         if self.query:
             needle = _fold(self.query)
@@ -397,7 +397,7 @@ class CampView(discord.ui.View):
                               description="\n".join(
                                   f"{item_name(i)} · {RARITY_LABEL[i.rarity]}" + (" · Équipé" if i.rescue_id else "")
                                   for i in shown
-                              ) or ("Aucun objet trouvé." if self.query else "Le raid quotidien te permet de trouver des équipements."), color=COLOR)
+                              ) or ("Aucun objet trouvé." if self.query else "Gagne des combats pour trouver des équipements."), color=COLOR)
         embed.add_field(name="Équipés / dans le sac", value=f"{worn} / {len(owned) - worn}")
         embed.set_footer(text=f"Page {self.index + 1}/{count} · Sélectionne un objet pour voir son effet.")
         self.choose([discord.SelectOption(label=item_name(i)[:100], value=str(i.id),
@@ -471,53 +471,95 @@ class CampView(discord.ui.View):
             await session.commit()
         self.notice = "✅ Objet remis dans le sac." if done else "Cet objet n'est plus équipé."
 
-    async def raid(self, session):
-        today = await raids.todays_raid(session, self.scope)
-        if today is None:
-            return discord.Embed(title="⚔️ Raid", description="Aucun boss disponible.", color=COLOR)
-        boss, animal = today
-        mine = await session.scalar(select(RaidAttack).where(RaidAttack.raid_id == boss.id, RaidAttack.user_id == self.owner_id))
-        team = await teams.team_of(session, self.scope, self.owner_id)
-        left = max(0, boss.max_hp - boss.damage)
-        state = "☠️ Boss vaincu" if boss.killed_at else f"{bar(left, boss.max_hp)} {format_number(left)}/{format_number(boss.max_hp)} PV"
-        embed = discord.Embed(title=f"⚔️ {animal.name}", description=f"{RARITY_LABEL[animal.rarity]}\n{state}\n"
-                              f"Nouveau boss <t:{raids.next_reset()}:R>.", color=RARITY_COLOR[animal.rarity])
-        if animal.image_url:
-            embed.set_thumbnail(url=animal.image_url)
-        embed.add_field(name="Ton équipe", value=f"{len(team)} combattant(s)", inline=True)
-        embed.add_field(name="Ton attaque", value=f"✅ {format_number(mine.damage)} dégâts" if mine else "Disponible", inline=True)
-        if self.expanded:
-            embed.add_field(name="Butin", value=f"Contribution complète : {format_number(raids.raid_berries(animal.rarity))} {CURRENCY_NAME} + 1 objet.\n"
-                            f"Part de dégâts : {format_number(raids.RAID_HP_PER_PLAYER[animal.rarity])}.\n"
-                            + _odds_line(raids.drop_odds(animal.rarity)), inline=False)
-        self.button("Attaquer", self.attack, style=discord.ButtonStyle.danger, disabled=not team or (mine is not None and not RAID_REPEAT))
-        self.button("Vue simple" if self.expanded else "Butin détaillé", self.toggle_details)
+    async def zones_page(self, session):
+        won, replays = await zones.progress(session, self.scope, self.owner_id)
+        animals = await zones.zone_animals(session)
+        following = min(won + 1, zones.LAST_LEVEL)
+        if self.zone is None:  # where the player is
+            self.zone = zones.place(following)[0]
+        embed = zone_embed(self.zone, won, replays, animals)
+        first = zones.level_of(self.zone, 1)
+        if won + 1 >= first:
+            self.button(f"Combat {zones.code(following)}", lambda: self.open_fight(following), emoji="⚔️",
+                        style=discord.ButtonStyle.danger)
+            self.choose([
+                discord.SelectOption(label=f"{zones.code(n)} · {zones.enemies_text(n, animals)}"[:100], value=str(n),
+                                     emoji="✅" if n <= won else "⚔️")
+                for n in range(first, min(first + zones.FIGHTS_PER_ZONE, won + 2, zones.LAST_LEVEL + 1))
+            ], self.open_fight, "Choisir un combat")
+
+        async def move(delta):
+            self.zone += delta
+
+        self.button("Zone précédente", lambda: move(-1), row=3, disabled=self.zone == 1)
+        self.button("Zone suivante", lambda: move(1), row=3, disabled=self.zone == len(zones.ZONES))
         return embed
 
-    async def attack(self):
+    async def open_fight(self, level):
+        self.page, self.selected = "fight", level
+
+    async def back_to_zones(self):
+        self.page, self.zone, self.selected = "zones", zones.place(self.selected)[0], None
+
+    async def fight_page(self, session):
+        level = self.selected
+        won, replays = await zones.progress(session, self.scope, self.owner_id)
+        animals = await zones.zone_animals(session)
+        team = await teams.team_of(session, self.scope, self.owner_id)
+        zone = zones.zone_of(level)
+        enemies = zones.enemies_of(level, animals)
+        embed = discord.Embed(
+            title=f"{zone.emoji} Combat {zones.code(level)}" + (" · Boss" if zones.is_boss(level) else ""),
+            description="\n".join(
+                f"{'👑 ' if e.boss else ''}{e.emoji} **{e.name}** · {format_number(e.max_hp)} PV" for e in enemies
+            ), color=COLOR)
+        main = next((e for e in enemies if e.boss), enemies[0])
+        if main.image:
+            embed.set_thumbnail(url=main.image)
+        embed.add_field(name="Ton équipe", value=" · ".join(a.name for _, a in team)[:1024] or "Vide : forme-la d'abord.",
+                        inline=False)
+        if len(enemies) > 1:
+            embed.set_footer(text="Ton équipe attaque les ennemis dans cet ordre.")
+        self.button("Combattre", self.fight, style=discord.ButtonStyle.danger, emoji="⚔️",
+                    disabled=not team or level > won + 1)
+        if level <= won and level < zones.LAST_LEVEL:
+            self.button(f"Combat {zones.code(level + 1)}", lambda: self.open_fight(level + 1), emoji="➡️")
+        self.button("Retour", self.back_to_zones)
+        reward = (
+            f"{format_number(zone.berries * (zones.BOSS_BERRIES if zones.is_boss(level) else 1))} {CURRENCY_NAME} et "
+            + (f"{zones.BOSS_ITEMS} items" if zones.is_boss(level) else "1 item")
+            if level > won else
+            f"{format_number(zone.berries * zones.REPLAY_BERRIES_PCT // 100)} {CURRENCY_NAME} et 1 item "
+            f"(encore {replays}/{zones.REPLAY_WINS} aujourd'hui)"
+        )
+        embed.add_field(name="🎁 Si tu gagnes", value=reward, inline=False)
+        return embed
+
+    async def fight(self):
+        with one_fight(self.ctx) as free:
+            if free:
+                await self._fight()
+            else:
+                self.notice = "Ton combat précédent n'est pas fini (⏩ pour le passer)."
+
+    async def _fight(self):
         async with SessionLocal() as session:
-            if await raids.todays_raid(session, self.scope) is None:
-                self.notice = "Aucun boss disponible."
-                return
             team = await teams.fighting_team(session, self.scope, self.owner_id)
             if not team:
                 await session.rollback()
                 self.notice = "Ton équipe est vide ou ne tient pas dans ses places."
                 return
-            outcome = await raids.attack(session, self.scope, self.owner_id, team)
-            if outcome is None:
-                self.notice = "Tu as déjà attaqué aujourd'hui."
-                return
+            outcome = await zones.fight(session, self.scope, self.owner_id, team, self.selected)
+        if outcome is None:
+            self.notice = "Ce combat est encore verrouillé."
+            return
         # The write lock is released. The menu waits for the end of the fight,
         # so it doesn't give the result away.
         try:
             await play_fight(self.ctx, outcome)
         except discord.HTTPException:
-            pass  # the attack counts: its result is in the menu anyway
-        loot = " · ".join(item_name(i) for i in outcome.items)
-        self.notice = (f"⚔️ {format_number(outcome.result.damage)} dégâts · "
-                       f"+{format_number(outcome.berries + outcome.kill_berries)} {CURRENCY_NAME}\n"
-                       f"🎁 {loot}" + ("\n☠️ Coup final ! Bonus distribué aux participants." if outcome.killed else ""))
+            pass  # the fight counts: its result is in the menu anyway
+        self.notice = "\n".join(result_lines(outcome))
 
     async def render(self):
         # Each render invalidates callbacks from the preceding screen.
@@ -528,7 +570,7 @@ class CampView(discord.ui.View):
             handler = {
                 "home": self.home, "team": self.team_page, "collection": self.collection,
                 "animal": self.animal, "items": self.items, "item": self.item,
-                "equip": self.equip_page, "raid": self.raid, "guide": self.guide,
+                "equip": self.equip_page, "zones": self.zones_page, "fight": self.fight_page, "guide": self.guide,
             }[self.page]
             embed = await handler(session)
         if embed is None:

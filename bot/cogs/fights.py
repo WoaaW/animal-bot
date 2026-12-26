@@ -1,33 +1,35 @@
-"""Raids and teams (bot/raids.py, bot/combat.py, bot/items.py), in worlds
-past the first: !team, !raid, !items.
+"""Fights and teams (bot/zones.py, bot/combat.py, bot/items.py), in worlds
+past the first: !team, !zones, !fight, !items.
 
 Prefix-only and silent in the first world, like !world: a slash command
-would show up in everyone's list, and worlds are a secret."""
+would show up in everyone's list, even those with no second world."""
 
 import asyncio
+from contextlib import contextmanager
 
 import discord
 from discord.ext import commands
 from sqlalchemy import select
 
-from .. import raids, teams, worlds
+from .. import teams, worlds, zones
 from ..combat import (
-    BACK, FRONT, MAX_BACK, RAID_ROUNDS, ROW_LABEL, TRAIT, team_slots, team_traits, working_items,
+    BACK, FRONT, MAX_BACK, MAX_ROUNDS, ROW_LABEL, TRAIT, team_slots, team_traits, working_items,
 )
-from ..config import PREFIX, RAID_ANIMATION
+from ..config import PREFIX, FIGHT_ANIMATION
 from ..db import SessionLocal
 from ..economy import CURRENCY_NAME
-from ..items import ITEM, ITEMS_BY_RARITY, ITEMS_PER_ANIMAL, equip, equipped_on, format_item, item_name, items_of, unequip
+from ..items import ITEM, ITEM_RARITIES, ITEMS_PER_ANIMAL, equip, equipped_on, format_item, item_name, items_of, unequip
 from ..models import Animal, Item, Rescue
 from ..stats import format_stats, has_stats, power, profile_of
-from .raid_display import STYLES, Scene, bar as _bar, find_style, tactical_replay_pages
+from .fight_display import STYLES, Scene, find_style, tactical_replay_pages
 from .detail_view import DetailView
 from .rolls import (
-    RARITY_COLOR, RARITY_LABEL, _fold, format_appeal, format_number, paginate_sections, send_pages,
+    RARITY_LABEL, _fold, format_appeal, format_number, paginate_sections, send_pages,
 )
 
 ITEMS_PER_PAGE = 12  # !items: lines, section headers included, each item taking two on screen
 MAX_IDS_SHOWN = 5    # numbers listed for identical items
+ZONE_COLOR = discord.Color.dark_green()
 ROW_WORDS = {"avant": FRONT, "front": FRONT, "arriere": BACK, "back": BACK}
 
 
@@ -83,7 +85,7 @@ def item_pages(owned: list[Item], holders: dict[int, str], member: discord.abc.U
     for item in owned:
         if not item.rescue_id:
             bag.setdefault(item.rarity, {}).setdefault((item.kind, item.trait), []).append(item)
-    for rarity in reversed(raids.ITEM_RARITIES):
+    for rarity in reversed(ITEM_RARITIES):
         if rarity in bag:
             lines = []
             for same in bag[rarity].values():
@@ -99,7 +101,7 @@ def item_pages(owned: list[Item], holders: dict[int, str], member: discord.abc.U
     )
     pages[0].add_field(
         name="Comment ça marche",
-        value=f"Le boss du jour (`{PREFIX}raid`) en fait tomber. {ITEMS_PER_ANIMAL} items au plus par animal, "
+        value=f"Chaque combat gagné (`{PREFIX}zones`) en donne. {ITEMS_PER_ANIMAL} items au plus par animal, "
               "jamais deux fois le même, et un seul item mythique fonctionne par équipe.",
         inline=False,
     )
@@ -120,7 +122,7 @@ class SkipView(discord.ui.View):
     @discord.ui.button(label="Passer", emoji="⏩", style=discord.ButtonStyle.secondary)
     async def skip(self, interaction: discord.Interaction, button: discord.ui.Button):
         if interaction.user.id != self.owner_id:
-            await interaction.response.send_message("Ce n'est pas ton attaque.", ephemeral=True)
+            await interaction.response.send_message("Ce n'est pas ton combat.", ephemeral=True)
             return
         await interaction.response.defer()
         self.skipped.set()
@@ -203,23 +205,39 @@ class TacticalReplayView(discord.ui.View):
             self.scene = None
 
 
-async def play_fight(ctx: commands.Context, outcome: raids.AttackOutcome, style=None) -> None:
-    """Animate an attack in the channel, then show its result and loot (for
-    !raid attack and !camp). `style`: RAID_ANIMATION's by default."""
-    style = style or find_style(RAID_ANIMATION) or STYLES["a"]
-    loot = [format_item(i, RARITY_LABEL) for i in outcome.items]
-    rarity = outcome.animal.rarity
-    result = outcome.result
-    fallen = outcome.hp_before == 0
-    color = RARITY_COLOR.get(rarity, discord.Color.dark_red())
+# (guild, player) whose fight is being fought or shown: tries are unlimited,
+# but one animation at a time each.
+_fighting: set[tuple[int, int]] = set()
+
+
+@contextmanager
+def one_fight(ctx):
+    """Yields whether the player may fight now, and holds their place meanwhile."""
+    key = (ctx.guild.id, ctx.author.id)
+    if key in _fighting:
+        yield False
+        return
+    _fighting.add(key)
+    try:
+        yield True
+    finally:
+        _fighting.discard(key)
+
+
+async def play_fight(ctx: commands.Context, outcome: zones.FightOutcome, style=None) -> None:
+    """Animate a fight in the channel, then show its result and loot (for
+    !fight and !camp). `style`: FIGHT_ANIMATION's by default."""
+    style = style or find_style(FIGHT_ANIMATION) or STYLES["a"]
+    result, level = outcome.result, outcome.level
+    zone = zones.zone_of(level)
+    color = ZONE_COLOR
     scene = Scene(
-        title=f"⚔️ {ctx.author.display_name} attaque {result.boss.name}",
+        title=f"{zone.emoji} {ctx.author.display_name} · Combat {zones.code(level)}",
         color=color,
         footer=_traits_line(result.traits),
         team_hp=result.initial_team_hp or [f.max_hp for f in result.team],
-        enemy_hp=[outcome.hp_before],
-        note="Le boss est déjà tombé aujourd'hui : ton attaque compte quand même pour le butin."
-             if fallen else "L'attaque commence !",
+        enemy_hp=[e.max_hp for e in result.enemies],
+        note="Le combat commence !",
     )
     frames = style.frames(result, scene)
     view = SkipView(ctx.author.id)
@@ -238,32 +256,8 @@ async def play_fight(ctx: commands.Context, outcome: raids.AttackOutcome, style=
     last = result.rounds[-1] if result.rounds else None
     team_hp = last.team_hp if last else scene.team_hp
     enemy_hp = last.enemy_hp if last else scene.enemy_hp
-    ending = (
-        "Tous tes animaux sont tombés." if not any(f.alive for f in result.team)
-        else f"Les {RAID_ROUNDS} tours sont passés."
-    )
-    if fallen:
-        ending = "Le boss était déjà tombé aujourd'hui. " + ending
-    outcome_lines = [f"{ending} **{format_number(result.damage)}** dégâts infligés."]
-    if outcome.killed:
-        outcome_lines.append("☠️ **Tu portes le coup final !** Le boss tombe.")
-        if outcome.bonus_users:
-            outcome_lines.append(
-                f"Item bonus et {format_number(outcome.kill_berries)} {CURRENCY_NAME} pour les autres "
-                "participants : " + ", ".join(f"<@{u}>" for u in outcome.bonus_users)
-            )
-    elif not fallen:
-        outcome_lines.append(f"Il reste au boss {format_number(outcome.hp_after)} PV.")
-    outcome_lines.append(
-        f"📊 {_chance(100 * outcome.share)} de ta part → {_odds_line(raids.drop_odds(rarity, outcome.share))}"
-    )
-    outcome_lines.append(
-        f"🎁 Butin : **+{format_number(outcome.berries + outcome.kill_berries)}** {CURRENCY_NAME}"
-        + (f" (dont {format_number(outcome.kill_berries)} du boss vaincu)" if outcome.kill_berries else "")
-        + " · " + " · ".join(loot)
-    )
-    final = style.final(result, scene, team_hp, enemy_hp, outcome_lines,
-                        discord.Color.gold() if outcome.killed else color)
+    final = style.final(result, scene, team_hp, enemy_hp, result_lines(outcome),
+                        discord.Color.gold() if result.won else discord.Color.dark_grey())
     replay = TacticalReplayView(ctx.author.id, result, scene, final) if style.key == "t" and result.rounds else None
     try:
         await message.edit(embed=final, view=replay)
@@ -275,12 +269,73 @@ async def play_fight(ctx: commands.Context, outcome: raids.AttackOutcome, style=
             replay.message = replacement
 
 
-class Raids(commands.Cog):
+def result_lines(outcome: zones.FightOutcome) -> list[str]:
+    """What a fight's end tells: the result, what it pays and what comes next."""
+    result, level = outcome.result, outcome.level
+    if not result.won:
+        left = sum(result.rounds[-1].enemy_hp) if result.rounds else 1
+        share = max(1, round(100 * left / sum(e.max_hp for e in result.enemies)))
+        why = (
+            "Tous tes animaux sont tombés." if not any(f.alive for f in result.team)
+            else f"Les {MAX_ROUNDS} tours sont passés."
+        )
+        return [f"💀 **Défaite.** {why} Il restait {share} % des PV adverses.",
+                "Perdre ne coûte rien : change ton équipe ou tes items, et retente ta chance."]
+    lines = [f"🏆 **Victoire !** Combat {zones.code(level)} " + ("remporté." if outcome.first else "regagné.")]
+    if outcome.items:
+        loot = " · ".join(format_item(i, RARITY_LABEL) for i in outcome.items)
+        lines.append(f"🎁 **+{format_number(outcome.berries)}** {CURRENCY_NAME} · {loot}")
+    if not outcome.first:
+        lines.append(
+            f"Victoires rejouées avec butin restantes aujourd'hui : {outcome.replays_left}/{zones.REPLAY_WINS}."
+            if outcome.items else
+            f"Pas de butin : tes {zones.REPLAY_WINS} victoires rejouées du jour sont passées."
+        )
+    elif level == zones.LAST_LEVEL:
+        lines.append("👑 **Tu as vaincu toutes les zones de la Préhistoire !**")
+    elif zones.is_boss(level):
+        following = zones.zone_of(level + 1)
+        lines.append(f"🗺️ Nouvelle zone : {following.emoji} **{following.name}** !")
+    return lines
+
+
+def zone_embed(number: int, won: int, replays: int, animals: dict[str, Animal]) -> discord.Embed:
+    """A zone's fights for a player whose last level won is `won`."""
+    zone = zones.ZONES[number - 1]
+    first = zones.level_of(number, 1)
+    title = f"Zone {number}/{len(zones.ZONES)}"
+    if won + 1 < first:
+        return discord.Embed(
+            title=f"🔒 {title} · ???", description=f"Bats le boss de la zone {number - 1} pour la découvrir.",
+            color=discord.Color.dark_grey(),
+        )
+    lines = []
+    for level in range(first, first + zones.FIGHTS_PER_ZONE):
+        mark = "✅" if level <= won else "⚔️" if level == won + 1 else "🔒"
+        text = f"{mark} `{zones.code(level)}` {zones.enemies_text(level, animals)}"
+        lines.append(f"**{text}**" if level == won + 1 else text)
+    embed = discord.Embed(title=f"{zone.emoji} {title} · {zone.name}", description="\n".join(lines), color=ZONE_COLOR)
+    embed.add_field(
+        name="🎁 Butin",
+        value=f"1re victoire : **{format_number(zone.berries)}** {CURRENCY_NAME} et 1 item "
+              f"(boss : {format_number(zone.berries * zones.BOSS_BERRIES)} et {zones.BOSS_ITEMS} items)\n"
+              f"Combat rejoué : {format_number(zone.berries * zones.REPLAY_BERRIES_PCT // 100)} et 1 item, "
+              f"encore {replays}/{zones.REPLAY_WINS} fois aujourd'hui\n"
+              f"{_odds_line(zone.drops)}",
+        inline=False,
+    )
+    boss = animals.get(zone.boss)
+    if boss is not None and boss.image_url:
+        embed.set_thumbnail(url=boss.image_url)
+    return embed
+
+
+class Fights(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
 
     async def _scope(self, session, ctx: commands.Context) -> int | None:
-        """The invoker's scope if their world has raids, else None (and the
+        """The invoker's scope if their world has fights, else None (and the
         command stays silent)."""
         if ctx.guild is None:
             return None
@@ -357,7 +412,7 @@ class Raids(commands.Cog):
         if detailed:
             embed.add_field(
                 name="Placement",
-                value="Le boss frappe l'avant d'abord, l'arrière seulement quand l'avant est tombé. "
+                value="Les ennemis frappent l'avant d'abord, l'arrière seulement quand l'avant est tombé. "
                       "Tant que l'avant tient, l'arrière frappe 25 % plus fort.",
                 inline=False,
             )
@@ -424,128 +479,69 @@ class Raids(commands.Cog):
             await session.commit()
         await ctx.send("Ton équipe est vide.")
 
-    # ------------------------------------------------------------ !raid
+    # ------------------------------------------------------------ !zones, !fight
 
-    @commands.group(name="raid", invoke_without_command=True, hidden=True)
-    async def raid(self, ctx: commands.Context):
+    @commands.command(name="zones", aliases=["zone"], hidden=True)
+    async def zones(self, ctx: commands.Context, number: int | None = None):
         async with SessionLocal() as session:
             gid = await self._scope(session, ctx)
             if gid is None:
                 return
-            today = await raids.todays_raid(session, gid)
-            if today is None:
-                return
-            boss, animal = today
-            attacks = await raids.attacks_of(session, boss.id)
-        left = max(0, boss.max_hp - boss.damage)
-        state = (
-            f"☠️ **Vaincu !** Chaque participant a reçu un item bonus et "
-            f"{format_number(raids.kill_berries(animal.rarity))} {CURRENCY_NAME}, "
-            "et ceux qui l'attaquent encore aujourd'hui les reçoivent aussi."
-            if boss.killed_at else
-            f"`{_bar(left, boss.max_hp)}` {format_number(left)}/{format_number(boss.max_hp)} PV"
-        )
-        lines = [
-            f"{profile_of(animal).emoji} *{animal.scientific_name}* — **{RARITY_LABEL[animal.rarity]}**",
-            state,
-            "",
-            "Chaque joueur l'attaque **une fois par jour** avec son équipe "
-            f"(`{PREFIX}team`), {RAID_ROUNDS} tours au plus. Chaque attaque rapporte des {CURRENCY_NAME} "
-            f"et un item ; s'il tombe avant minuit, **tous les participants** reçoivent un item de plus "
-            f"et {format_number(raids.kill_berries(animal.rarity))} {CURRENCY_NAME}.",
-            f"Nouveau boss <t:{raids.next_reset()}:R>.",
-        ]
-        share = raids.RAID_HP_PER_PLAYER[animal.rarity]
-        embed = discord.Embed(
-            title=f"🦴 Boss du jour : {animal.name}", url=animal.wiki_url, description="\n".join(lines),
-            color=RARITY_COLOR.get(animal.rarity, discord.Color.dark_red()),
-        )
-        if attacks:
-            embed.add_field(
-                name=f"Participants ({len(attacks)})",
-                value="\n".join(f"<@{a.user_id}> · {format_number(a.damage)} dégâts" for a in attacks[:20])
-                + (f"\n… et {len(attacks) - 20} autres" if len(attacks) > 20 else ""),
-                inline=False,
-            )
-        embed.add_field(
-            name="🎁 Butin",
-            value=f"**{format_number(raids.raid_berries(animal.rarity))}** {CURRENCY_NAME} · "
-                  f"{_odds_line(raids.drop_odds(animal.rarity))}\n"
-                  f"Si tu fais **ta part** : {format_number(share)} dégâts. En dessous, moins de "
-                  f"{CURRENCY_NAME} (au moins {format_number(raids.raid_berries(animal.rarity, 0))}) "
-                  "et les items les plus rares deviennent moins probables.",
-            inline=False,
-        )
-        mine = next((a for a in attacks if a.user_id == ctx.author.id), None)
-        embed.set_footer(
-            text=("Tu as déjà attaqué aujourd'hui." if mine else f"{PREFIX}raid attack pour lancer ton équipe.")
-            + f" · {PREFIX}raid loot : la chance de chaque item"
-        )
-        if animal.image_url:
-            embed.set_image(url=animal.image_url)
-        await ctx.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
-
-    # style: the animation (bot/cogs/raid_display.py), to compare them.
-    @raid.command(name="attack", aliases=["attaquer", "attaque"])
-    async def raid_attack(self, ctx: commands.Context, style: str | None = None):
-        chosen = find_style(style) if style else None  # None: the default one
-        if style and chosen is None:
-            await ctx.send("Animations : " + ", ".join(f"`{s.key}` ({s.label})" for s in STYLES.values()) + ".")
+            won, replays = await zones.progress(session, gid, ctx.author.id)
+            animals = await zones.zone_animals(session)
+        if number is None:
+            number = zones.place(min(won + 1, zones.LAST_LEVEL))[0]
+        if not 1 <= number <= len(zones.ZONES):
+            await ctx.send(f"Il y a {len(zones.ZONES)} zones : `{PREFIX}zones 1` à `{PREFIX}zones {len(zones.ZONES)}`.")
             return
+        embed = zone_embed(number, won, replays, animals)
+        embed.set_footer(text=f"{PREFIX}fight : le prochain combat · {PREFIX}fight 1-3 : en rejouer un · {PREFIX}zones <numéro>")
+        await ctx.send(embed=embed)
+
+    # A level (the next one by default) and an animation (bot/cogs/fight_display.py), in any order.
+    @commands.command(name="fight", aliases=["combat"], hidden=True)
+    async def fight(self, ctx: commands.Context, *words: str):
+        level = style = None
+        for word in words:
+            if any(c.isdigit() for c in word):
+                level = zones.parse_level(word)
+                valid = level is not None
+            else:
+                style = find_style(word)
+                valid = style is not None
+            if not valid:
+                async with SessionLocal() as session:
+                    if await self._scope(session, ctx) is None:
+                        return
+                await ctx.send(
+                    f"Combats : de `{PREFIX}fight 1-1` à `{PREFIX}fight {zones.code(zones.LAST_LEVEL)}`. "
+                    "Animations : " + ", ".join(f"`{s.key}` ({s.label})" for s in STYLES.values()) + "."
+                )
+                return
+        with one_fight(ctx) as free:
+            await self._fight(ctx, level, style, free)
+
+    async def _fight(self, ctx: commands.Context, level: int | None, style, free: bool):
         async with SessionLocal() as session:
             gid = await self._scope(session, ctx)
             if gid is None:
                 return
-            # First: it may commit (the day's first look), which would release
-            # the lock fighting_team keeps until the attack is over.
-            if await raids.todays_raid(session, gid) is None:
+            if not free:
+                await ctx.send("Ton combat précédent n'est pas fini (⏩ pour le passer).")
                 return
             team = await teams.fighting_team(session, gid, ctx.author.id)
             if not team:
                 await session.rollback()
                 await ctx.send(f"Ton équipe est vide : `{PREFIX}team add <animal>`.")
                 return
-            outcome = await raids.attack(session, gid, ctx.author.id, team)
-            if outcome is None:
-                await ctx.send(f"Tu as déjà attaqué le boss aujourd'hui. Nouveau boss <t:{raids.next_reset()}:R>.")
-                return
-        await play_fight(ctx, outcome, chosen)
-
-    @raid.command(name="loot", aliases=["butin", "drops"])
-    async def raid_loot(self, ctx: commands.Context):
-        async with SessionLocal() as session:
-            gid = await self._scope(session, ctx)
-            if gid is None:
-                return
-            today = await raids.todays_raid(session, gid)
-            if today is None:
-                return
-            boss, animal = today
-            mine = next((a for a in await raids.attacks_of(session, boss.id) if a.user_id == ctx.author.id), None)
-        odds = raids.drop_odds(animal.rarity)
-        embed = discord.Embed(
-            title=f"🎁 Butin de {animal.name}",
-            description=(
-                f"Chaque attaque rapporte **{format_number(raids.raid_berries(animal.rarity))}** "
-                f"{CURRENCY_NAME} et **un** item, tiré selon ces chances (s'il tombe, chaque participant "
-                f"reçoit un item de plus et {format_number(raids.kill_berries(animal.rarity))} {CURRENCY_NAME}). C'est si tu fais ta part, "
-                f"**{format_number(raids.RAID_HP_PER_PLAYER[animal.rarity])}** dégâts ; à la moitié, par "
-                f"exemple : {format_number(raids.raid_berries(animal.rarity, 0.5))} {CURRENCY_NAME} et "
-                f"{_odds_line(raids.drop_odds(animal.rarity, 0.5))}."
-            ),
-            color=RARITY_COLOR.get(animal.rarity, discord.Color.dark_gold()),
-        )
-        for rarity, pct in odds.items():
-            kinds = ITEMS_BY_RARITY[rarity]
-            embed.add_field(
-                name=f"{RARITY_LABEL[rarity]} · {_chance(pct)} ({_chance(pct / len(kinds))} chacun)",
-                value="\n".join(f"{k.emoji} **{k.label}** : {k.description}" for k in kinds)[:1024],
-                inline=False,
-            )
-        if mine:
-            share = raids.contribution(mine.damage, animal.rarity)
-            embed.set_footer(text=f"Aujourd'hui, tu as fait {round(100 * share)} % de ta part.")
-        await ctx.send(embed=embed)
+            if level is None:
+                won, _ = await zones.progress(session, gid, ctx.author.id)
+                level = min(won + 1, zones.LAST_LEVEL)
+            outcome = await zones.fight(session, gid, ctx.author.id, team, level)
+        if outcome is None:
+            await ctx.send(f"Le combat {zones.code(level)} est encore verrouillé : gagne d'abord les précédents (`{PREFIX}zones`).")
+            return
+        await play_fight(ctx, outcome, style)
 
     # ------------------------------------------------------------ !items
 
@@ -633,4 +629,4 @@ def _item_id(text: str) -> int | None:
 
 
 async def setup(bot: commands.Bot):
-    await bot.add_cog(Raids(bot))
+    await bot.add_cog(Fights(bot))

@@ -9,8 +9,8 @@ from support import DatabaseFileTests  # first: it sets the environment
 import discord
 
 from bot import worlds
-from bot.cogs import raids as raids_cog
-from bot.cogs.raids import ITEMS_PER_PAGE, MAX_IDS_SHOWN, item_pages
+from bot.cogs import fights as fights_cog
+from bot.cogs.fights import ITEMS_PER_PAGE, MAX_IDS_SHOWN, item_pages
 from bot.cogs.rolls import PAGE_CHARS, PAGE_SIZE, PaginatorView, paginate_sections
 from bot.items import ITEMS
 from bot.models import Animal, Item, Rescue
@@ -105,8 +105,8 @@ class CommandTests(DatabaseFileTests):
             sent.append(kwargs)
 
         ctx = SimpleNamespace(guild=SimpleNamespace(id=100), author=MEMBER, send=send)
-        cog = raids_cog.Raids(None)
-        with patch.object(raids_cog, "SessionLocal", self.sessions):
+        cog = fights_cog.Fights(None)
+        with patch.object(fights_cog, "SessionLocal", self.sessions):
             await cog.items.callback(cog, ctx)
             self.assertNotIn("view", sent[-1])
             self.assertIn("→ **Smilodon**", sent[-1]["embed"].description)

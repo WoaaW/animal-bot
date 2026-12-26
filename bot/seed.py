@@ -386,7 +386,7 @@ async def seed() -> None:
                 current.world = world
                 changed.append("world")
 
-            # Fights (bot/combat.py): a raid boss (bot/raids.py), never rolled,
+            # Fights (bot/combat.py): a zone's boss (bot/zones.py), never rolled,
             # and the species' trait.
             boss = bool(entry.get("boss"))
             if current.boss != boss:

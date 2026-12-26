@@ -1,6 +1,6 @@
 """How a fight is animated (bot/combat.py plays it whole, then one message is
 edited frame by frame). Several styles, to compare on the test bot
-(`!raid attack <style>`, default RAID_ANIMATION):
+(`!fight <style>`, default FIGHT_ANIMATION):
 
 - a, classic: every round, health bars and the round's last actions;
 - b, board: every round, one box per fighter with what happened to it;
@@ -10,8 +10,7 @@ edited frame by frame). Several styles, to compare on the test bot
 - f, journal: the whole log scrolling in a coloured code block (ANSI, which
   Discord only colours on desktop).
 
-Every style takes a list of enemies (FightResult.enemies), so fights against
-several can come later; a raid has one, the boss. Not a cog."""
+Every style takes a list of enemies (FightResult.enemies). Not a cog."""
 
 from dataclasses import dataclass
 
@@ -422,7 +421,7 @@ def _tactical_action(event: Event, names: dict[int, str]) -> str:
         icon = "🎯" if event.kind == "crit" else "🔻" if event.kind == "hurt" else "⚔️"
         detail = " · critique" if event.kind == "crit" else ""
         if verb != "attaque":
-            detail += f" · {verb}"
+            detail += f" · {verb.removesuffix(' sur')}"
         return f"{icon} **{source} → {dest}** : {format_number(event.amount)} dégâts{detail}{extra}"
     if event.kind == "dodge" and actor is not None and target is not None:
         return f"💨 **{names[id(actor)]} → {names[id(target)]}** : esquivé"
@@ -459,8 +458,8 @@ def _tactical_board(result: FightResult, scene: Scene, team_hp, enemy_hp, team_m
         hp = max(0, hp)
         state = (f"{bar(min(hp, f.max_hp), f.max_hp)} {format_number(hp)}/{format_number(f.max_hp)} PV"
                  if hp else "☠️ 0 PV")
-        enemies.append(f"{f.emoji} **{names[id(f)]}**\n{state}")
-    embed.add_field(name=_tactical_zone("🦴 BOSS"), value=("\n".join(enemies) or "—")[:1024], inline=False)
+        enemies.append(f"{'👑 ' if f.boss else ''}{f.emoji} **{names[id(f)]}**\n{state}")
+    embed.add_field(name=_tactical_zone("👑 BOSS" if result.boss.boss else "🦴 ADVERSAIRE" + "S" * (len(result.enemies) > 1)), value=("\n".join(enemies) or "—")[:1024], inline=False)
     # Keep the three arena zones adjacent and in the same order on every frame,
     # even if a row is empty. The variable-length action log lives below them.
     for row in (FRONT, BACK):

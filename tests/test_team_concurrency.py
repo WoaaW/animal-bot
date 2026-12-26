@@ -11,12 +11,12 @@ from support import DatabaseFileTests  # first: it sets the environment
 
 from sqlalchemy import func, select, update
 
-from bot import raids, teams, worlds
-from bot.cogs import raids as raids_cog
+from bot import teams, worlds, zones
+from bot.cogs import fights as fights_cog
 from bot.combat import BACK, FRONT, MAX_BACK
 from bot.economy import _give_rescue, add_points
 from bot.items import equip
-from bot.models import Animal, Item, PlayerState, RaidBoss, Rescue
+from bot.models import Animal, Item, PlayerState, Rescue
 from bot.stats import give_stats
 
 GUILD = 100
@@ -198,16 +198,14 @@ class TeamConcurrencyTests(DatabaseFileTests):
         done = await asyncio.gather(*(self.equip(i, self.copies[0]) for i in items))
         self.assertEqual(sum(done), 1)
 
-    # ------------------------------------------------------------ raids
+    # ------------------------------------------------------------ fights
 
     async def test_the_team_attacking_is_the_one_at_that_moment(self):
         # Once the attack has read the team, a change waits for its end.
         await self.places(4)
         await self.add(self.animals[0], FRONT)
         async with self.sessions() as session:
-            session.add(RaidBoss(
-                guild_id=self.scope, day=raids.raid_day().toordinal(), animal_id=self.boss.id, max_hp=10**8
-            ))
+            session.add(Animal(name="Ennemi", scientific_name=zones.fight_of(1).enemies[0], world=2, rarity="common"))
             await session.commit()
         async with self.sessions() as session:
             team = await teams.fighting_team(session, self.scope, 1)
@@ -215,7 +213,7 @@ class TeamConcurrencyTests(DatabaseFileTests):
             adding = asyncio.create_task(self.add(self.animals[1], FRONT))
             await asyncio.sleep(0.05)
             self.assertFalse(trading.done() or adding.done())
-            outcome = await raids.attack(session, self.scope, 1, team)
+            outcome = await zones.fight(session, self.scope, 1, team, 1)
         self.assertEqual([f.name for f in outcome.result.team], ["Animal 0"])
         self.assertEqual(await asyncio.gather(trading, adding), [None, None])
         self.assertEqual(await self.rows(), {FRONT: 1})
@@ -241,8 +239,8 @@ class TeamConcurrencyTests(DatabaseFileTests):
                               author=SimpleNamespace(id=1, display_name="Player"))
         async with self.sessions() as session:
             await worlds.move_to(session, GUILD, 1, 2)
-        cog = raids_cog.Raids(None)
-        with patch.object(raids_cog, "SessionLocal", self.sessions):
+        cog = fights_cog.Fights(None)
+        with patch.object(fights_cog, "SessionLocal", self.sessions):
             for command, arguments, answer in (
                 (cog.team_add, {"animal": "Animal 1"}, "est complète"),
                 (cog.team_add, {"animal": "Animal 0"}, "déjà dans ton équipe"),
@@ -252,7 +250,7 @@ class TeamConcurrencyTests(DatabaseFileTests):
                 (cog.items_equip, {"item": f"#{loose}", "animal": "Animal 0"}, "porte déjà 2 items"),
                 (cog.items_remove, {"item": f"#{loose}"}, "Aucun item"),
                 (cog.team_remove, {"animal": "Animal 0"}, "quitte l'équipe"),
-                (cog.raid_attack, {}, "Ton équipe est vide"),
+                (cog.fight, {}, "Ton équipe est vide"),
             ):
                 await asyncio.wait_for(command.callback(cog, ctx, **arguments), 4)
                 self.assertIn(answer, sent[-1])

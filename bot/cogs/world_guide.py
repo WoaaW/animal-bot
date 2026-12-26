@@ -7,6 +7,7 @@ from ..combat import BACK_DAMAGE, MAX_BACK
 from ..config import PREFIX
 from ..economy import BASE_RESERVE_SLOTS
 from ..items import ITEMS_PER_ANIMAL
+from ..zones import FIGHTS_PER_ZONE, REPLAY_WINS, ZONES
 
 
 def guide_embed(world: int) -> discord.Embed | None:
@@ -38,20 +39,20 @@ def guide_embed(world: int) -> discord.Embed | None:
         inline=False,
     )
     embed.add_field(
-        name="⚔️ 3. Attaque le boss du jour",
-        value="Une attaque par jour, contre un boss commun à tout le serveur. Tu gagnes toujours des baies et un item, "
-              "et si le boss tombe, tous les participants ont un bonus.",
+        name="⚔️ 3. Traverse les zones",
+        value=f"{len(ZONES)} zones de {FIGHTS_PER_ZONE} combats, avec un boss au bout de chacune. Perdre ne coûte rien : "
+              "change ton équipe et réessaie. Chaque combat gagné rapporte des baies et un item, "
+              f"et tu peux en rejouer {REPLAY_WINS} par jour pour en avoir encore.",
         inline=False,
     )
     embed.add_field(
         name="🎒 4. Équipe tes items",
-        value=f"Jusqu'à {ITEMS_PER_ANIMAL} par animal, pour revenir plus fort demain.",
+        value=f"Jusqu'à {ITEMS_PER_ANIMAL} par animal, pour passer le combat qui te bloque.",
         inline=False,
     )
     embed.add_field(
         name=f"🏕️ Commence ici : {PREFIX}camp",
-        value="Rolls, équipe, items et raid : tout s'y fait avec des boutons. Tu y retrouveras aussi ce guide.",
+        value="Rolls, équipe, items et combats : tout s'y fait avec des boutons. Tu y retrouveras aussi ce guide.",
         inline=False,
     )
-    embed.set_footer(text="🤫 Ne gâche pas la surprise à ceux qui ne sont pas encore arrivés.")
     return embed

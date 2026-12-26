@@ -1,11 +1,10 @@
-"""Items (worlds past the first): dropped by the raid boss (bot/raids.py),
+"""Items (worlds past the first): won in the zones' fights (bot/zones.py),
 kept in a player's bag and equipped on their copies, ITEMS_PER_ANIMAL per
 copy at most, never twice the same on one copy. Their effects are played by
 the fight engine (bot/combat.py), which reads the numbers below; only one
 mythic item works per team (the first, front row first).
 
-Each kind has its rarity (the boss's rarity decides which ones can drop,
-see raids.drop_rarity). The Os gravé carries a trait, drawn when it drops
+Each kind has its rarity (each zone has its chances for them, `Zone.drops`). The Os gravé carries a trait, drawn when it drops
 (`Item.trait`)."""
 
 import random
@@ -28,15 +27,15 @@ BRAISE_FIRST = 1.5          # first attack
 PEAU_SWEEP = 0.7            # sweep damage taken
 TENDON_SPEED = 0.12
 OBSIDIENNE_CRIT = 60        # tenths of a percent
-CROC_LAIT_DMG, CROC_LAIT_ROUNDS = 1.25, 5  # not by the boss's hit points: the first to attack would gain more
+CROC_LAIT_DMG, CROC_LAIT_ROUNDS = 1.25, 5
 RACINE_BELOW, RACINE_HEAL = 0.50, 0.35
 CUIR_REFLECT = 0.04
 GALET_DEF = 0.40            # front row
 DENT_CRIT = 150             # tenths of a percent
-AMBRE_STEP, AMBRE_MAX = 0.02, 0.20   # boss attack, per hit, whole team
+AMBRE_STEP, AMBRE_MAX = 0.02, 0.20   # the enemy's attack, per hit, whole team
 EMPREINTE_ATK = 0.20        # back row
 RESINE_HEAL = 0.12          # of the most wounded ally's max hp, at each of its attacks
-AIGUISER_PIERCE = 0.30      # of the boss's defense ignored
+AIGUISER_PIERCE = 0.30      # of the enemy's defense ignored
 AMMONITE_EVERY = 3          # every third attack strikes twice
 BOUCLIER_SHIELD = 0.25      # of max hp
 RALLIEMENT_ATK = 0.20       # per fallen ally
@@ -46,7 +45,7 @@ OEUF_REVIVE = 0.50
 GRIFFE_CRIT, GRIFFE_MULT = 200, 2.5
 LAVE_STEP = 0.10            # attack per round
 CORNE_DEF, CORNE_HP = 0.50, 0.30
-MACHOIRE_STEP, MACHOIRE_MAX = 0.08, 0.60  # boss defense, per hit, whole team
+MACHOIRE_STEP, MACHOIRE_MAX = 0.08, 0.60  # the enemy's defense, per hit, whole team
 HURLEMENT_ATK, HURLEMENT_ROUNDS = 0.20, 3
 FOUGERE_HEAL = 0.05           # every ally, start of every round
 ORBE_DMG, ORBE_COST = 1.5, 0.05
@@ -54,7 +53,7 @@ CRANE_BOOST = 2.0
 VOLCAN_DMG = 2.0
 SANG_FROID_ROUNDS = 5
 HORDE_STEP = 0.15           # attack and defense per standing ally
-GLACIAIRE_ATK = 0.20        # boss attack, whole fight
+GLACIAIRE_ATK = 0.20        # the enemies' attack, whole fight
 CLONE_PCT = 0.40            # moustique: the boss's clone
 LAZARE_REVIVE = 0.40
 CARBONIFERE_MULT = 1.8
@@ -92,34 +91,34 @@ ITEMS = (
     ItemKind("duvet", "Duvet", "🪶", "common", f"+{_pts(DUVET_DODGE)} points d'Esquive"),
     ItemKind("baies", "Baies séchées", "🫐", "common", f"soigne {_pct(BAIES_HEAL)} de ses PV max à la fin de chaque tour"),
     ItemKind("braise", "Braise", "🔥", "common", f"sa première attaque fait +{_pct(BRAISE_FIRST - 1)} de dégâts"),
-    ItemKind("peau", "Peau de bête", "🧥", "common", f"-{_pct(1 - PEAU_SWEEP)} de dégâts subis par le balayage du boss"),
+    ItemKind("peau", "Peau de bête", "🧥", "common", f"-{_pct(1 - PEAU_SWEEP)} de dégâts subis par les balayages"),
     ItemKind("tendon", "Tendon séché", "🦵", "common", f"+{_pct(TENDON_SPEED)} de Vitesse"),
     ItemKind("obsidienne", "Obsidienne", "🔺", "common", f"+{_pts(OBSIDIENNE_CRIT)} points de Critique"),
     # Uncommon: conditions.
     ItemKind("croc_lait", "Croc de lait", "🦷", "uncommon",
              f"+{_pct(CROC_LAIT_DMG - 1)} de dégâts pendant les {CROC_LAIT_ROUNDS} premiers tours"),
     ItemKind("coquille_oeuf", "Coquille d'œuf", "🥚", "uncommon", "annule le premier coup reçu"),
-    ItemKind("cuir_epineux", "Cuir épineux", "🌵", "uncommon", f"renvoie {_pct(CUIR_REFLECT)} des dégâts reçus au boss"),
+    ItemKind("cuir_epineux", "Cuir épineux", "🌵", "uncommon", f"renvoie {_pct(CUIR_REFLECT)} des dégâts reçus à l'ennemi"),
     ItemKind("racine", "Racine amère", "🍂", "uncommon",
              f"la première fois qu'il passe sous {_pct(RACINE_BELOW)} de PV, se soigne de {_pct(RACINE_HEAL)}"),
     ItemKind("galet", "Galet de rivière", "🪨", "uncommon", f"+{_pct(GALET_DEF)} de Défense à l'avant"),
     ItemKind("dent_requin", "Dent de requin", "🦈", "uncommon", f"+{_pts(DENT_CRIT)} points de Critique"),
     ItemKind("ambre_poisseuse", "Ambre poisseuse", "🍯", "uncommon",
-             f"chaque coup réduit l'Attaque du boss de {_pct(AMBRE_STEP)} (jusqu'à -{_pct(AMBRE_MAX)})"),
+             f"chaque coup réduit l'Attaque de l'ennemi touché de {_pct(AMBRE_STEP)} (jusqu'à -{_pct(AMBRE_MAX)})"),
     ItemKind("empreinte", "Empreinte", "🐾", "uncommon", f"+{_pct(EMPREINTE_ATK)} d'Attaque à l'arrière"),
     # Rare: builds.
     ItemKind("os_grave", "Os gravé", "🏷️", "rare", "donne un 2ᵉ trait au porteur"),
     ItemKind("resine", "Résine de conifère", "🌲", "rare",
              f"à chacune de ses attaques, soigne l'allié le plus blessé de {_pct(RESINE_HEAL)} de ses PV max"),
     ItemKind("pierre_aiguiser", "Pierre à aiguiser", "🔪", "rare",
-             f"ses coups ignorent {_pct(AIGUISER_PIERCE)} de la Défense du boss"),
+             f"ses coups ignorent {_pct(AIGUISER_PIERCE)} de la Défense de l'ennemi"),
     ItemKind("ammonite", "Ammonite", "🐚", "rare", f"chaque {AMMONITE_EVERY}ᵉ attaque frappe deux fois"),
     ItemKind("bouclier_ecailles", "Bouclier d'écailles", "🛡️", "rare",
              f"commence avec un bouclier de {_pct(BOUCLIER_SHIELD)} de ses PV max"),
     ItemKind("cri_ralliement", "Cri de ralliement", "📯", "rare",
              f"+{_pct(RALLIEMENT_ATK)} d'Attaque chaque fois qu'un allié tombe"),
     ItemKind("dard", "Dard venimeux", "🦂", "rare",
-             f"chaque coup empoisonne : le boss perd {_pct(DARD_PCT)} de l'Attaque du porteur par tour "
+             f"chaque coup empoisonne : l'ennemi perd {_pct(DARD_PCT)} de l'Attaque du porteur par tour "
              f"et par cumul (jusqu'à {DARD_STACKS})"),
     ItemKind("peinture", "Peinture rupestre", "🎨", "rare",
              f"+{_pct(PEINTURE_ATK)} d'Attaque pour toute l'équipe tant qu'il est debout"),
@@ -129,12 +128,12 @@ ITEMS = (
              f"+{_pts(GRIFFE_CRIT)} points de Critique, et ses critiques font ×{_pts(GRIFFE_MULT * 10)} au lieu de ×1,5"),
     ItemKind("coeur_lave", "Cœur de lave", "🌋", "epic", f"+{_pct(LAVE_STEP)} d'Attaque à chaque tour, cumulable"),
     ItemKind("corne_defi", "Corne de défi", "📣", "epic",
-             f"le boss le vise en priorité, même à l'arrière ; +{_pct(CORNE_DEF)} de Défense et +{_pct(CORNE_HP)} de PV"),
+             f"les ennemis le visent en priorité, même à l'arrière ; +{_pct(CORNE_DEF)} de Défense et +{_pct(CORNE_HP)} de PV"),
     ItemKind("machoire", "Mâchoire broyeuse", "🦴", "epic",
-             f"chaque coup réduit la Défense du boss de {_pct(MACHOIRE_STEP)} pour toute l'équipe "
+             f"chaque coup réduit la Défense de l'ennemi touché de {_pct(MACHOIRE_STEP)} pour toute l'équipe "
              f"(jusqu'à -{_pct(MACHOIRE_MAX)})"),
     ItemKind("reflet_glace", "Reflet de glace", "🧊", "epic",
-             f"+{_pts(REFLET_DODGE)} points d'Esquive ; quand il esquive le boss, il contre-attaque à {_pct(REFLET_DMG)}"),
+             f"+{_pts(REFLET_DODGE)} points d'Esquive ; quand il esquive un ennemi, il contre-attaque à {_pct(REFLET_DMG)}"),
     ItemKind("hurlement", "Hurlement de la meute", "🐺", "epic",
              f"toute l'équipe a +{_pct(HURLEMENT_ATK)} d'Attaque pendant les {HURLEMENT_ROUNDS} premiers tours"),
     ItemKind("fougere", "Fougère géante", "🌿", "epic",
@@ -148,8 +147,8 @@ ITEMS = (
              f"+{_pts(FULGURITE_CRIT)} points de Critique ; chaque critique de l'équipe fait frapper gratuitement "
              f"{FULGURITE_STRIKES} autres alliés"),
     ItemKind("coeur_volcan", "Cœur de volcan", "🌋", "legendary",
-             f"quand le boss balaie, il entre en éruption ({_pct(VOLCAN_DMG)} de son Attaque) et étourdit le boss, "
-             "qui saute son action suivante"),
+             f"quand un ennemi balaie, il entre en éruption ({_pct(VOLCAN_DMG)} de son Attaque) et l'étourdit : "
+             "il saute son action suivante"),
     ItemKind("sang_froid", "Sang-froid", "🩸", "legendary",
              f"aucun allié ne peut tomber sous 1 PV pendant les {SANG_FROID_ROUNDS} premiers tours"),
     ItemKind("plume_quetzal", "Plume de Quetzalcoatlus", "🪽", "legendary",
@@ -157,16 +156,16 @@ ITEMS = (
     ItemKind("instinct_horde", "Instinct de horde", "🐘", "legendary",
              f"+{_pct(HORDE_STEP)} d'Attaque et de Défense par allié debout (lui compris)"),
     ItemKind("souffle_glaciaire", "Souffle glaciaire", "❄️", "legendary",
-             f"l'Attaque du boss est réduite de {_pct(GLACIAIRE_ATK)} pendant tout le combat"),
+             f"l'Attaque des ennemis est réduite de {_pct(GLACIAIRE_ATK)} pendant tout le combat"),
     # Mythic: they change the rules. One works per team.
     ItemKind("meteorite", "Météorite de Chicxulub", "☄️", "mythic",
-             f"à la fin de l'attaque, l'impact inflige au boss {_pct(METEORITE_PCT)} de tous les dégâts que l'équipe a subis"),
+             f"si des ennemis tiennent encore à la fin du combat, l'impact leur inflige {_pct(METEORITE_PCT)} de tous les dégâts que l'équipe a subis"),
     ItemKind("moustique", "Moustique dans l'ambre", "🦟", "mythic",
-             f"un clone du boss, à {_pct(CLONE_PCT)} de ses forces, combat à tes côtés"),
+             f"un clone du boss (sinon du premier ennemi), à {_pct(CLONE_PCT)} de ses forces, combat à tes côtés"),
     ItemKind("lazare", "Taxon Lazare", "🐟", "mythic", f"chaque allié qui tombe revient une fois à {_pct(LAZARE_REVIVE)} de PV"),
     ItemKind("pangee", "Pangée", "🌍", "mythic",
              f"tous les traits de l'équipe sont actifs et ×{PANGEE_LEVEL}, même seuls"),
-    ItemKind("ere_glaciaire", "Ère glaciaire", "🧊", "mythic", "le boss n'agit qu'un tour sur deux"),
+    ItemKind("ere_glaciaire", "Ère glaciaire", "🧊", "mythic", "les ennemis n'agissent qu'un tour sur deux"),
     ItemKind("carbonifere", "Atmosphère du Carbonifère", "🫁", "mythic",
              f"gigantisme : PV, Attaque et Défense ×{_pts(CARBONIFERE_MULT * 10)}, mais il occupe deux places d'équipe"),
     ItemKind("chaine_alimentaire", "Chaîne alimentaire", "🍖", "mythic",
@@ -177,6 +176,7 @@ ITEMS = (
              f"{GEANT_ROUNDS} tours"),
 )
 ITEM = {k.key: k for k in ITEMS}
+ITEM_RARITIES = ("common", "uncommon", "rare", "epic", "legendary", "mythic")
 ITEMS_BY_RARITY: dict[str, list[ItemKind]] = {}
 for _kind in ITEMS:
     ITEMS_BY_RARITY.setdefault(_kind.rarity, []).append(_kind)
