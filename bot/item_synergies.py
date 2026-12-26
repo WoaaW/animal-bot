@@ -86,14 +86,22 @@ def active_affinities(loadouts):
     return found
 
 
-def suggestions(kind, loadouts):
-    """Show only compatible pieces already on the fighting team; placement
-    requirements are explicit, not claims that equipping is always possible."""
-    present = {k for _, kinds in loadouts for k in kinds}
+def suggestions(kind, loadouts, names=None):
+    """Show compatible pieces already on the fighting team, optionally naming
+    their carriers. Placement requirements remain explicit."""
+    holders = {}
+    for copy_id, kinds in loadouts:
+        for k in kinds:
+            holders.setdefault(k, []).append(copy_id)
     found = []
     for rule in AFFINITIES:
         other = rule.right if kind == rule.left else rule.left if kind == rule.right else None
-        if other in present:
+        if other in holders:
             placement = {"same": " · même animal", "other": " · autre animal", "any": ""}[rule.placement]
-            found.append(f"{ITEM[other].emoji} {ITEM[other].label}{placement} : {rule.reason}")
+            carriers = ""
+            if names:
+                labels = [names[i] for i in holders[other] if i in names]
+                if labels:
+                    carriers = " (" + ", ".join(labels[:2]) + (", …" if len(labels) > 2 else "") + ")"
+            found.append(f"{ITEM[other].emoji} {ITEM[other].label}{carriers}{placement} : {rule.reason}")
     return found
