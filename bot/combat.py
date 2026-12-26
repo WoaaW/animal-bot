@@ -82,7 +82,7 @@ def team_traits(members) -> dict[str, float]:
     for t, n in counts.items():
         level = 2 if n >= 3 else 1 if n >= 2 else 0
         if pangee:
-            level = it.PANGEE_LEVEL
+            level = min(3, level + it.PANGEE_LEVEL)
         if level:
             strengths[t] = level * (it.CRANE_BOOST if t in boosted else 1)
     return strengths
@@ -178,6 +178,16 @@ class Fighter:
     root_used: bool = False
     egg_used: bool = False
     lazarus_used: bool = False
+    # Turn-limited triggers and pending single-use attack bonuses.
+    normal_this_round: int = 0
+    duvet_round: int = -1
+    reflet_round: int = -1
+    peinture_round: int = -1
+    empreinte_round: int = -1
+    peinture_pending: bool = False
+    empreinte_pending: bool = False
+    rebirth_pending: bool = False
+    sang_froid_used: bool = False
     poison: int = 0  # Dard venimeux stacks on the boss
     poison_value: float = 0.0
     image: str | None = None  # the animal's picture, for the animations
@@ -296,7 +306,12 @@ class _Fight:
         self.held = {k for f in order for k in f.items}
         self.traits = team_traits([(f.species, f.traits, f.items) for f in order])
         self.number = 0
-        self.taken = 0  # damage the team took (Météorite)
+        self.taken = 0  # actual HP lost to boss
+        self.absorbed = 0
+        self.sacrificed = 0
+        self.dent_round = -1
+        self.dent_source = None
+        self.fulgurite_round = -1
         self.ambre = 0.0
         self.machoire = 0.0
         self.stunned = False
@@ -341,8 +356,7 @@ class _Fight:
         pct += it.EMPREINTE_ATK * (f.has("empreinte") and f.row == BACK)
         pct += it.LAVE_STEP * self.number * f.has("coeur_lave")
         pct += it.HORDE_STEP * len(self.standing()) * f.has("instinct_horde")
-        if any(g.alive and g.has("peinture") for g in self.team):
-            pct += it.PEINTURE_ATK
+        pct += it.LAVE_WOUNDED_ATK * (f.has("coeur_lave") and 2 * f.hp < f.max_hp)
         if "hurlement" in self.held and self.number <= it.HURLEMENT_ROUNDS:
             pct += it.HURLEMENT_ATK
         value = f.attack * (1 + pct) + f.flat_atk
@@ -350,7 +364,7 @@ class _Fight:
 
     def defense_of(self, f: Fighter) -> float:
         pct = TRAIT_STEP * self.s("robuste")
-        pct += it.CARAPACE_DEF * f.has("eclat_carapace")
+        pct += (it.CARAPACE_SHIELD_DEF if f.shield > 0 else it.CARAPACE_DEF) * f.has("eclat_carapace")
         pct += it.GALET_DEF * (f.has("galet") and f.row == FRONT)
         pct += it.CORNE_DEF * f.has("corne_defi")
         pct += it.HORDE_STEP * len(self.standing()) * f.has("instinct_horde")
@@ -363,8 +377,8 @@ class _Fight:
         return min(MAX_DODGE, f.dodge + DODGE_STEP * self.s("insaisissable") + extra)
 
     def crit_of(self, f: Fighter) -> float:
-        tenths = f.crit + it.OBSIDIENNE_CRIT * f.has("obsidienne") + it.DENT_CRIT * f.has("dent_requin")
-        tenths += it.GRIFFE_CRIT * f.has("griffe_faucille") + it.FULGURITE_CRIT * f.has("fulgurite")
+        tenths = f.crit + it.OBSIDIENNE_CRIT * f.has("obsidienne")
+        tenths += it.GRIFFE_CRIT * f.has("griffe_faucille")
         return tenths / 1000 + CRIT_STEP * self.s("precis")
 
     def speed_of(self, f: Fighter) -> float:
@@ -382,18 +396,43 @@ class _Fight:
         f.hp += max(0, healed)
         return max(0, healed)
 
+    def after_heal(self, f: Fighter, healed: int) -> None:
+        if (healed > 0 and not f.summoned and f.peinture_round != self.number
+                and any(g.alive and g.has("peinture") for g in self.team)):
+            f.peinture_round = self.number
+            if not f.peinture_pending:
+                f.peinture_pending = True
+                self.log("item", f"🎨 Peinture rupestre prépare le prochain coup de {f.name}.", target=f)
+
+    def check_root(self, f: Fighter) -> None:
+        if f.alive and f.has("racine") and not f.root_used and f.hp < f.max_hp * it.RACINE_BELOW:
+            f.root_used = True
+            healed = self.heal(f, f.max_hp * it.RACINE_HEAL)
+            self.log("heal", f"🍂 {f.name} mâche sa racine : +{healed}", f, f, healed)
+            self.after_heal(f, healed)
+
+    def poisoned(self) -> bool:
+        return any(f.poison for f in self.team)
+
     def hit(self, attacker: Fighter, defender: Fighter, *, share: float = 1.0, mult: float = 1.0,
             verb: str = "attaque", free: bool = False, sweep: bool = False) -> None:
         rng, boss = self.rng, self.boss
         ours = attacker is not boss
         if rng.random() * 1000 < self.dodge_of(defender):
             self.log("dodge", f"🌀 {defender.name} esquive {attacker.name} !", attacker, defender)
-            if not ours and defender.has("reflet_glace") and boss.alive:
-                self.hit(defender, boss, mult=it.REFLET_DMG, verb="contre-attaque", free=True)
+            if not ours:
+                if defender.has("duvet") and defender.duvet_round != self.number:
+                    defender.duvet_round = self.number
+                    defender.gauge += it.DUVET_GAUGE
+                    self.log("item", f"🪶 Duvet : {defender.name} gagne 0,25 de jauge.", defender)
+                if defender.has("reflet_glace") and defender.reflet_round != self.number and boss.alive:
+                    defender.reflet_round = self.number
+                    self.hit(defender, boss, mult=it.REFLET_DMG, verb="contre-attaque", free=True)
             return
         if ours:
             a = self.attack_of(attacker)
-            d = boss.defense * (1 - self.machoire) * (1 - it.AIGUISER_PIERCE * attacker.has("pierre_aiguiser"))
+            pierce = (it.AIGUISER_POISON_PIERCE if self.poisoned() else it.AIGUISER_PIERCE) if attacker.has("pierre_aiguiser") else 0
+            d = boss.defense * (1 - self.machoire) * (1 - pierce)
         else:
             a, d = self.boss_attack(), self.defense_of(defender)
         damage = a * a / (a + max(d, 1)) * rng.uniform(0.9, 1.1) * share * mult * attacker.damage_mult
@@ -412,17 +451,38 @@ class _Fight:
                 damage *= it.ORBE_DMG
         elif sweep and defender.has("peau"):
             damage *= it.PEAU_SWEEP
+        notes = []
+        if ours and not free and not attacker.summoned:
+            boosts = []
+            if self.dent_source is not None and self.dent_source is not attacker:
+                boosts.append(("🦈 Dent de requin", it.DENT_RELAY))
+                self.dent_source = None
+            for flag, label, factor in (
+                ("peinture_pending", "🎨 Peinture rupestre", it.PEINTURE_RELAY),
+                ("empreinte_pending", "🐾 Empreinte", it.EMPREINTE_RELAY),
+                ("rebirth_pending", "🥚 Œuf fossile", it.OEUF_REBIRTH_DMG),
+            ):
+                if getattr(attacker, flag):
+                    setattr(attacker, flag, False)
+                    boosts.append((label, factor))
+            for label, factor in boosts:
+                before = min(boss.hp, max(1, round(damage)))
+                damage *= 1 + factor
+                extra = min(boss.hp, max(1, round(damage))) - before
+                notes.append(f"{label} +{extra} dégâts")
         damage = max(1, round(damage))
         if ours:
-            self.wound_boss(attacker, damage, crit, verb, free)
+            self.wound_boss(attacker, damage, crit, verb, free, notes)
         else:
             self.wound_team(defender, damage, verb)
 
-    def wound_boss(self, attacker: Fighter, damage: int, crit: bool, verb: str, free: bool) -> None:
+    def wound_boss(self, attacker: Fighter, damage: int, crit: bool, verb: str, free: bool, notes=()) -> None:
         boss = self.boss
         damage = min(damage, boss.hp)
         boss.hp -= damage
         line = f"{'🎯' if crit else '💥'} {attacker.name} {verb} {boss.name} : -{damage}"
+        if notes:
+            line += " (" + " · ".join(notes) + ")"
         heals = []
         steal = LIFESTEAL_STEP * self.s("vampirique")
         if steal and not attacker.summoned:
@@ -439,10 +499,15 @@ class _Fight:
         self.log("crit" if crit else "attack", line, attacker, boss, damage)
         for target, healed in heals:
             self.log("heal", "", attacker, target, healed)
+            self.after_heal(target, healed)
         self.check_pool()
-        self.after_team_damage(damage)
+        self.after_team_damage(damage, attacker)
         if attacker.has("ambre_poisseuse"):
-            self.ambre = min(it.AMBRE_MAX, self.ambre + it.AMBRE_STEP)
+            poisoned = self.poisoned()
+            before = self.ambre
+            self.ambre = min(it.AMBRE_MAX, self.ambre + (it.AMBRE_POISON_STEP if poisoned else it.AMBRE_STEP))
+            if poisoned and self.ambre > before:
+                self.log("item", f"🍯 Ambre poisseuse renforcée par le venin : -{round(self.ambre * 100)} % d'Attaque au boss.", attacker)
         if attacker.has("machoire"):
             self.machoire = min(it.MACHOIRE_MAX, self.machoire + it.MACHOIRE_STEP)
         if attacker.has("dard"):
@@ -453,20 +518,29 @@ class _Fight:
             attacker.hp = max(1, attacker.hp - round(attacker.max_hp * it.ORBE_COST))
             spent = before - attacker.hp
             if spent:
+                self.sacrificed += spent
                 self.log("item", f"🩸 Orbe de sang : {attacker.name} sacrifie {spent} PV.", attacker, attacker, spent)
-        if crit and "fulgurite" in self.held and not free and boss.alive:
-            others = [f for f in self.standing() if f is not attacker]
+                self.check_root(attacker)
+        if (crit and not free and not attacker.summoned and attacker.has("dent_requin")
+                and self.dent_round != self.number and self.dent_source is None):
+            self.dent_round = self.number
+            self.dent_source = attacker
+            self.log("item", f"🦈 Dent de requin : {attacker.name} prépare le coup d'un allié.", attacker)
+        if (crit and "fulgurite" in self.held and not free and not attacker.summoned
+                and self.fulgurite_round != self.number and boss.alive):
+            others = [f for f in self.standing() if f is not attacker and not f.summoned]
             if others:
+                self.fulgurite_round = self.number
                 self.log("item", "⚡ La foudre de la fulgurite frappe !", attacker)
                 for ally in self.rng.sample(others, min(it.FULGURITE_STRIKES, len(others))):
                     if boss.alive:
                         self.hit(ally, boss, verb="foudroie", free=True)
 
-    def after_team_damage(self, damage: int) -> None:
-        """Damage the team just dealt, whatever its source (Chaîne alimentaire)."""
+    def after_team_damage(self, damage: int, actor: Fighter | None = None) -> None:
+        """Feed the chain from other allies, with a base-attack cap."""
         for f in self.team:
-            if f.alive and f.has("chaine_alimentaire"):
-                f.flat_atk += damage * it.CHAINE_PCT
+            if f.alive and f is not actor and f.has("chaine_alimentaire"):
+                f.flat_atk = min(f.attack * it.CHAINE_CAP, f.flat_atk + damage * it.CHAINE_PCT)
 
     def direct_to_boss(self, damage: float, line: str, actor: Fighter | None = None) -> None:
         """Damage ignoring defense and dodge (poison, thorns, impact)."""
@@ -476,7 +550,7 @@ class _Fight:
         self.boss.hp -= damage
         self.log("effect", f"{line} : -{damage}", actor, self.boss, damage)
         self.check_pool()
-        self.after_team_damage(damage)
+        self.after_team_damage(damage, actor)
 
     def wound_team(self, f: Fighter, damage: int, verb: str) -> None:
         boss = self.boss
@@ -490,22 +564,27 @@ class _Fight:
         absorbed = min(f.shield, damage)
         f.shield -= absorbed
         damage -= absorbed
-        if "sang_froid" in self.held and self.number <= it.SANG_FROID_ROUNDS:
-            damage = min(damage, f.hp - 1)
-        f.hp = max(0, f.hp - damage)
+        saved = ("sang_froid" in self.held and self.number <= it.SANG_FROID_ROUNDS
+                 and not f.sang_froid_used and damage >= f.hp and not f.summoned)
+        if saved:
+            f.sang_froid_used = True
+            damage = f.hp - 1
+        damage = min(damage, f.hp)
+        f.hp -= damage
         self.taken += damage
+        self.absorbed += absorbed
         line = f"{boss.emoji} {boss.name} {verb} {f.name} : -{damage}" + (f" (🛡️ {absorbed} absorbés)" if absorbed else "")
+        if saved:
+            line += " · 🩸 Sang-froid : coup fatal évité"
         if not f.alive:
             line += " · ☠️ KO"
         self.log("hurt", line, boss, f, damage)
         if not f.alive:
             self.log("ko", "", boss, f)
-        if damage and f.has("cuir_epineux") and boss.alive:
-            self.direct_to_boss(damage * it.CUIR_REFLECT, f"🌵 Les épines de {f.name} blessent {boss.name}", f)
-        if f.alive and f.has("racine") and not f.root_used and f.hp < f.max_hp * it.RACINE_BELOW:
-            f.root_used = True
-            healed = self.heal(f, f.max_hp * it.RACINE_HEAL)
-            self.log("heal", f"🍂 {f.name} mâche sa racine : +{healed}", f, f, healed)
+        if (damage or absorbed) and f.has("cuir_epineux") and boss.alive:
+            self.direct_to_boss(damage * it.CUIR_REFLECT + absorbed * it.CUIR_SHIELD_REFLECT,
+                                f"🌵 Les épines de {f.name} blessent {boss.name}", f)
+        self.check_root(f)
         counter = COUNTER_STEP * self.s("rancunier")
         if f.alive and counter and not f.summoned and boss.alive and self.rng.random() < counter:
             self.hit(f, boss, verb="riposte sur", free=True)
@@ -515,6 +594,7 @@ class _Fight:
     def fallen(self, f: Fighter) -> None:
         if f.has("oeuf_fossile") and not f.egg_used:
             f.egg_used = True
+            f.rebirth_pending = True
             f.hp = max(1, round(f.max_hp * it.OEUF_REVIVE))
             self.log("revive", f"🥚 {f.name} renaît de son œuf fossile !", f, f)
             return
@@ -523,10 +603,14 @@ class _Fight:
             f.hp = max(1, round(f.max_hp * it.LAZARE_REVIVE))
             self.log("revive", f"🐟 Taxon Lazare : {f.name} revient d'entre les disparus !", f, f)
             return
+        if f.summoned:
+            return
         for g in self.standing():
             if g.has("cri_ralliement"):
-                g.atk_bonus += it.RALLIEMENT_ATK
-                self.log("item", f"📯 {g.name} pousse un cri de ralliement !", g)
+                before = g.atk_bonus
+                g.atk_bonus = min(it.RALLIEMENT_MAX, g.atk_bonus + it.RALLIEMENT_ATK)
+                if g.atk_bonus > before:
+                    self.log("item", f"📯 {g.name} : Cri de ralliement (+{round(g.atk_bonus * 100)} % d'Attaque).", g)
         alive = [g for g in self.standing() if not g.summoned]
         if len(alive) == 1 and alive[0].has("dernier_geant") and not alive[0].giant:
             last = alive[0]
@@ -539,9 +623,17 @@ class _Fight:
 
     def team_attack(self, f: Fighter) -> None:
         f.attacks += 1
+        f.normal_this_round += 1
         self.hit(f, self.boss)
+        if f.normal_this_round == 2 and not f.summoned:
+            for g in self.standing():
+                if g is not f and g.row == BACK and g.has("empreinte") and g.empreinte_round != self.number:
+                    g.empreinte_round = self.number
+                    if not g.empreinte_pending:
+                        g.empreinte_pending = True
+                        self.log("item", f"🐾 Empreinte : {f.name} prépare le prochain coup de {g.name}.", f, g)
         if f.has("ammonite") and f.attacks % it.AMMONITE_EVERY == 0 and self.boss.alive and f.alive:
-            self.hit(f, self.boss, verb="frappe encore", free=True)
+            self.hit(f, self.boss, mult=it.AMMONITE_DMG, verb="frappe encore", free=True)
 
     def team_turn(self) -> None:
         for f in list(self.team):
@@ -591,6 +683,8 @@ class _Fight:
                 self.hit(f, self.boss, free=True)
 
     def start_of_round(self) -> None:
+        for f in self.team:
+            f.normal_this_round = 0
         if "cambrien" in self.held:
             trait = self.rng.choice(TRAITS)
             before = self.traits.get(trait.key, 0)
@@ -608,19 +702,27 @@ class _Fight:
                     self.lightning()
         holder = next((f for f in self.standing() if f.has("fougere")), None)
         if holder:
-            healed = sum(self.heal(g, g.max_hp * it.FOUGERE_HEAL) for g in self.standing())
+            restored = [(g, self.heal(g, g.max_hp * it.FOUGERE_HEAL)) for g in self.standing()]
+            healed = sum(amount for _, amount in restored)
             if healed:
                 self.log("heal", f"🌿 La fougère géante soigne l'équipe : +{healed}", holder, None, healed)
+                for g, amount in restored:
+                    self.after_heal(g, amount)
 
     def end_of_round(self) -> None:
         poison = sum(f.poison * f.poison_value for f in self.team)
         if poison and self.boss.alive:
-            self.direct_to_boss(poison, f"🦂 Le venin ronge {self.boss.name}")
+            if "souffle_glaciaire" in self.held:
+                poison *= 1 + it.GLACIAIRE_POISON
+                self.direct_to_boss(poison, f"🦂 Le venin renforcé par Souffle glaciaire ronge {self.boss.name}")
+            else:
+                self.direct_to_boss(poison, f"🦂 Le venin ronge {self.boss.name}")
         for f in self.standing():
             if f.has("baies"):
                 healed = self.heal(f, f.max_hp * it.BAIES_HEAL)
                 if healed:
                     self.log("heal", f"🌿 Les baies soignent {f.name} : +{healed} PV.", f, f, healed)
+                    self.after_heal(f, healed)
 
     def boss_left(self) -> int:
         """The boss's hit points as shown: in raid mode, what's left of the pool."""
@@ -657,8 +759,9 @@ class _Fight:
                 self.team_turn()
             self.end_of_round()
             self.snapshot(f"**Tour {number}**")
-        if "meteorite" in self.held and boss.alive and self.taken:
-            self.direct_to_boss(self.taken * it.METEORITE_PCT, f"☄️ La météorite s'abat sur {boss.name}")
+        impact = (self.taken + self.absorbed) * it.METEORITE_PCT + self.sacrificed * it.METEORITE_SACRIFICE
+        if "meteorite" in self.held and boss.alive and impact:
+            self.direct_to_boss(impact, f"☄️ La météorite s'abat sur {boss.name}")
             self.snapshot("**Impact !**")
         self.result.won = self.boss_left() == 0
         self.result.damage = start_hp - boss.hp
