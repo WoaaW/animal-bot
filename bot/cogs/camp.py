@@ -356,7 +356,24 @@ class CampView(discord.ui.View):
             self.button("Déplacer à l'arrière" if r.team == FRONT else "Déplacer à l'avant",
                         lambda: self.change_team(BACK if r.team == FRONT else FRONT), row=1)
             self.button("Retirer", self.remove_animal, row=1, style=discord.ButtonStyle.danger)
-        return animal_card(r, a, held, self.expanded)
+        embed = animal_card(r, a, held, self.expanded)
+        if self.expanded and held:
+            loadouts, names = await self.equipment_context(session)
+            active = next((kinds for copy_id, kinds in loadouts if copy_id == r.id), ())
+            matches = list(dict.fromkeys(line for kind in active for line in suggestions(kind, loadouts, names)))
+            if matches:
+                embed.add_field(name="Combinaisons à explorer", value="\n".join(matches[:4])[:1024], inline=False)
+        return embed
+
+    async def equipment_context(self, session):
+        """Actual fighting team and its working equipment, not benched copies."""
+        team = await teams.team_of(session, self.scope, self.owner_id)
+        size = await teams.team_size(session, self.scope, self.owner_id)
+        held = await equipped_on(session, [r.id for r, _ in team])
+        kept = teams.fitting(team, held, size)
+        active = working_items([tuple(i.kind for i in held.get(r.id, [])) for r, _ in kept])
+        return ([(r.id, kinds) for (r, _), kinds in zip(kept, active)],
+                {r.id: a.name for r, a in kept})
 
     async def change_team(self, row):
         async with SessionLocal() as session:
@@ -426,12 +443,8 @@ class CampView(discord.ui.View):
         families = families_of(item.kind)
         if families:
             embed.add_field(name="Orientations", value=" · ".join(families), inline=False)
-        team = await teams.team_of(session, self.scope, self.owner_id)
-        size = await teams.team_size(session, self.scope, self.owner_id)
-        held = await equipped_on(session, [r.id for r, _ in team])
-        kept = teams.fitting(team, held, size)
-        active = working_items([tuple(i.kind for i in held.get(r.id, [])) for r, _ in kept])
-        matches = suggestions(item.kind, [(r.id, kinds) for (r, _), kinds in zip(kept, active)])
+        loadouts, names = await self.equipment_context(session)
+        matches = suggestions(item.kind, loadouts, names)
         if matches:
             embed.add_field(name="À combiner avec ton équipe",
                             value="\n".join(matches[:3])[:1024], inline=False)
