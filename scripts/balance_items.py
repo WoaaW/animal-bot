@@ -14,6 +14,9 @@ import statistics
 import sys
 from dataclasses import replace
 from types import SimpleNamespace
+from unittest.mock import patch
+
+from bot import items as it
 
 from bot.combat import BACK, FRONT, TRAITS, Fighter, raid_boss_fighter, simulate
 from bot.items import ITEM, ITEMS_BY_RARITY
@@ -85,14 +88,16 @@ def play(team, enemy, loadout, seed):
     return result.damage, rounds, alive, heals, absorbed
 
 
-def benchmark(rarity, samples, seed=42):
-    cases = {name: [[], []] for name in BUILDS}
+def benchmark(rarity, samples, seed=42, builds=None):
+    builds = BUILDS if builds is None else builds
+    cases = {name: [[], []] for name in builds}
     baseline = []
     for i in range(samples):
         case_seed = seed + i
         team, enemy = setup_case(rarity, case_seed)
         baseline.append(play(team, enemy, [()] * 4, case_seed))
-        for j, (name, loadout) in enumerate(BUILDS.items()):
+        for name, loadout in builds.items():
+            j = list(BUILDS).index(name)
             control = random_loadout(loadout, random.Random(case_seed + 1_000_003 * (j + 1)))
             cases[name][0].append(play(team, enemy, loadout, case_seed))
             cases[name][1].append(play(team, enemy, control, case_seed))
@@ -110,16 +115,31 @@ def benchmark(rarity, samples, seed=42):
         }
 
 
+def giant_grid(rarity, samples, seed=42):
+    """Compare the proposed ×3, ×4 and ×5 with identical initial cases.
+
+    Only the offline process changes the constant, and it is restored after
+    each run. Random control gear containing the same item uses the candidate
+    multiplier too; raw damage permits direct comparison across candidates.
+    """
+    for multiplier in (3.0, 4.0, 5.0):
+        with patch.object(it, "GEANT_ATK", multiplier):
+            for row in benchmark(rarity, samples, seed, {"sacrifice": BUILDS["sacrifice"]}):
+                yield {"giant_multiplier": multiplier, **row}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--samples", type=int, default=300, help="paired cases per rarity")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--rarity", choices=list(STAT_BASE), action="append")
     parser.add_argument("--csv", help="optional CSV output file")
+    parser.add_argument("--giant-grid", action="store_true", help="compare x3, x4, x5 for the Sacrifice build")
     args = parser.parse_args()
     if args.samples < 1:
         parser.error("--samples must be positive")
-    rows = (row for rarity in args.rarity or STAT_BASE for row in benchmark(rarity, args.samples, args.seed))
+    run = giant_grid if args.giant_grid else benchmark
+    rows = (row for rarity in args.rarity or STAT_BASE for row in run(rarity, args.samples, args.seed))
 
     def write(stream):
         first = next(rows)
