@@ -18,6 +18,7 @@ from ..db import SessionLocal
 from ..economy import CURRENCY_NAME, collect_reserve, get_reserve_status, get_status
 from ..emojis import plain
 from ..items import ITEM, ITEM_RARITIES, equip, equipped_on, item_name, items_of, unequip
+from ..item_synergies import active_affinities, families_of, suggestions
 from ..models import Animal, Item, Rescue
 from ..stats import STATS, format_value, has_stats, power, profile_of
 from .fights import _members, _traits_line, one_fight, play_fight, result_lines, zone_embed
@@ -310,6 +311,14 @@ class CampView(discord.ui.View):
         effective = {r.id: [i for i in held.get(r.id, []) if i.kind in kinds]
                      for (r, _), kinds in zip(kept, active)}
         embed.add_field(name="Synergies actives", value=_traits_line(team_traits(_members(kept, effective)))[:1024], inline=False)
+        affinities = active_affinities([(r.id, kinds) for (r, _), kinds in zip(kept, active)])
+        if affinities:
+            counts = {}
+            for rule in affinities:
+                counts[rule.family] = counts.get(rule.family, 0) + 1
+            embed.add_field(name="Combinaisons d'équipements possibles",
+                            value="\n".join(f"{family} · {count} combinaison(s)" for family, count in counts.items()),
+                            inline=False)
         if len(kept) != len(team):
             embed.add_field(name="Attention", value="Certains animaux ne tiennent pas dans l'équipe de combat.", inline=False)
         embed.set_footer(text=f"Page {self.index + 1}/{count} · Sélectionne un animal pour voir ses détails.")
@@ -355,7 +364,24 @@ class CampView(discord.ui.View):
             self.button("Déplacer à l'arrière" if r.team == FRONT else "Déplacer à l'avant",
                         lambda: self.change_team(BACK if r.team == FRONT else FRONT), row=1)
             self.button("Retirer", self.remove_animal, row=1, style=discord.ButtonStyle.danger)
-        return animal_card(r, a, held, self.expanded)
+        embed = animal_card(r, a, held, self.expanded)
+        if self.expanded and held:
+            loadouts, names = await self.equipment_context(session)
+            active = next((kinds for copy_id, kinds in loadouts if copy_id == r.id), ())
+            matches = list(dict.fromkeys(line for kind in active for line in suggestions(kind, loadouts, names)))
+            if matches:
+                embed.add_field(name="Combinaisons à explorer", value="\n".join(matches[:4])[:1024], inline=False)
+        return embed
+
+    async def equipment_context(self, session):
+        """Actual fighting team and its working equipment, not benched copies."""
+        team = await teams.team_of(session, self.scope, self.owner_id)
+        size = await teams.team_size(session, self.scope, self.owner_id)
+        held = await equipped_on(session, [r.id for r, _ in team])
+        kept = teams.fitting(team, held, size)
+        active = working_items([tuple(i.kind for i in held.get(r.id, [])) for r, _ in kept])
+        return ([(r.id, kinds) for (r, _), kinds in zip(kept, active)],
+                {r.id: a.name for r, a in kept})
 
     async def change_team(self, row):
         async with SessionLocal() as session:
@@ -422,6 +448,18 @@ class CampView(discord.ui.View):
         embed = discord.Embed(title=item_name(item), description=f"**{RARITY_LABEL[item.rarity]}**\n"
                               + (kind.description if kind else "Effet inconnu."), color=RARITY_COLOR[item.rarity])
         embed.add_field(name="Équipé sur", value=holder[0][1].name if holder else "Personne", inline=False)
+        families = families_of(item.kind)
+        if families:
+            embed.add_field(name="Orientations", value=" · ".join(families), inline=False)
+        loadouts, names = await self.equipment_context(session)
+        matches = suggestions(item.kind, loadouts, names)
+        if matches:
+            embed.add_field(name="À combiner avec ton équipe",
+                            value="\n".join(matches[:3])[:1024], inline=False)
+            if self.expanded and len(matches) > 3:
+                embed.add_field(name="Autres pistes", value="\n".join(matches[3:])[:1024], inline=False)
+            if len(matches) > 3:
+                self.button("Vue simple" if self.expanded else "Plus de synergies", self.toggle_details)
         self.button("Retour", self.back_to_items)
         self.button("Équiper sur un combattant", self.pick_holder, style=discord.ButtonStyle.primary)
         if item.rescue_id is not None:

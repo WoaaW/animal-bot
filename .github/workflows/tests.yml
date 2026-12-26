@@ -33,3 +33,10 @@ jobs:
           cache-dependency-path: constraints.txt
       - run: pip install -c constraints.txt -e .
       - run: python -W ignore -m unittest discover -s tests -v
+      - name: Equipment balance benchmark (offline)
+        if: matrix.python == '3.13'
+        run: python -m scripts.balance_items --samples 300
+      - name: Last survivor multiplier comparison (offline)
+        if: matrix.python == '3.13'
+        run: python -m scripts.balance_items --giant-grid --samples 300
+

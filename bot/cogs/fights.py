@@ -128,6 +128,33 @@ class SkipView(discord.ui.View):
         self.skipped.set()
 
 
+def equipment_report(result, color) -> discord.Embed:
+    """Measured item effects, grouped by kind; no counterfactual simulation."""
+    embed = discord.Embed(
+        title="🎒 Contribution des équipements",
+        description="Effets effectivement mesurés pendant ce combat. Les bonus passifs de statistiques ne sont pas isolés ; les dégâts bonus peuvent être inclus dans d'autres dégâts affichés.",
+        color=color,
+    )
+    lines = []
+    for key, metrics in result.item_stats.items():
+        kind = ITEM.get(key)
+        name = f"{kind.emoji} **{kind.label}**" if kind else key
+        values = " · ".join(f"{format_number(value)} {label}" for label, value in metrics.items())
+        lines.append(f"{name} : {values}")
+    if not lines:
+        embed.add_field(name="Bilan", value="Aucun effet mesurable déclenché. Les bonus passifs restent appliqués.", inline=False)
+    else:
+        chunk = []
+        for line in lines:
+            if chunk and len("\n".join(chunk + [line])) > 950:
+                embed.add_field(name="Effets mesurés", value="\n".join(chunk), inline=False)
+                chunk = []
+            chunk.append(line)
+        if chunk:
+            embed.add_field(name="Effets mesurés", value="\n".join(chunk), inline=False)
+    return embed
+
+
 class TacticalReplayView(discord.ui.View):
     """Review the same fight, without a new simulation or a new channel message."""
 
@@ -147,7 +174,8 @@ class TacticalReplayView(discord.ui.View):
         self.replay.disabled = self.index >= 0
         self.previous.disabled = self.index <= 0
         self.next.disabled = self.index < 0 or self.index >= len(self.pages or []) - 1
-        self.finish.disabled = self.index < 0
+        self.finish.disabled = self.index == -1
+        self.equipment.disabled = self.index == -2
 
     async def interaction_check(self, interaction):
         if interaction.user.id != self.owner_id:
@@ -166,12 +194,16 @@ class TacticalReplayView(discord.ui.View):
                 self.index = 0 if self.pages else -1
             elif action == "result":
                 self.index = -1
+            elif action == "equipment":
+                self.index = -2
             elif self.index >= 0 and self.pages:
                 self.index = max(0, min(len(self.pages) - 1, self.index + action))
             self._sync()
             if self.index >= 0:
                 embed = self.pages[self.index].copy()
                 embed.set_footer(text=f"Relecture {self.index + 1}/{len(self.pages)}")
+            elif self.index == -2:
+                embed = equipment_report(self.result, self.scene.color)
             else:
                 embed = self.final
             await interaction.edit_original_response(embed=embed, view=self,
@@ -192,6 +224,10 @@ class TacticalReplayView(discord.ui.View):
     @discord.ui.button(label="Résultat", style=discord.ButtonStyle.secondary)
     async def finish(self, interaction, button):
         await self._show(interaction, "result")
+
+    @discord.ui.button(label="Équipements", emoji="🎒", style=discord.ButtonStyle.secondary)
+    async def equipment(self, interaction, button):
+        await self._show(interaction, "equipment")
 
     async def on_timeout(self):
         async with self.lock:

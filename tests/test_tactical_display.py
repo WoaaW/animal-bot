@@ -117,6 +117,10 @@ class ReplayTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(view.index, 0)
             await view._show(interaction, 1)
             self.assertEqual(view.index, 1)
+            await view._show(interaction, "equipment")
+            self.assertEqual(view.index, -2)
+            self.assertIn("Contribution des équipements", interaction.edit_original_response.await_args.kwargs["embed"].title)
+            self.assertFalse(view.finish.disabled)
             await view._show(interaction, "result")
             self.assertIs(interaction.edit_original_response.await_args.kwargs["embed"], final)
             interaction.user.id = 2

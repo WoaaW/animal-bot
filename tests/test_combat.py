@@ -11,6 +11,7 @@ from bot.combat import (
     BACK, EVENT_KINDS, FRONT, MAX_DODGE, MAX_ROUNDS, TRAITS, Fighter, enemy_fighter, simulate,
     team_fighter, team_traits,
 )
+from bot import items as it
 from bot.items import ITEMS
 from bot.models import Animal, Rescue
 from bot.stats import PROFILE, STAT_BASE, give_stats
@@ -376,7 +377,8 @@ class SeveralEnemiesTests(unittest.TestCase):
     def test_the_item_effects_stay_on_the_enemy_hit(self):
         first, second = self.foe("A", 50), self.foe("B")
         simulate([fighter(items=("machoire", "dard"))], [first, second], Dice(), 3)
-        self.assertEqual((round(first.softened, 2), round(second.softened, 2)), (0.08, 0.16))
+        self.assertEqual((round(first.softened, 2), round(second.softened, 2)),
+                         (it.MACHOIRE_STEP, 2 * it.MACHOIRE_STEP))
         self.assertEqual([n for n, _ in second.venom.values()], [2])
 
     def test_the_meteorite_falls_on_the_next_enemy(self):
