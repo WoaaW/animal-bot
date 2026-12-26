@@ -20,8 +20,9 @@ ITEMS_PER_ANIMAL = 2
 
 # Effects, read by bot/combat.py and quoted in the descriptions.
 SILEX_ATK = 0.10
-CARAPACE_DEF = 0.15
+CARAPACE_DEF, CARAPACE_SHIELD_DEF = 0.15, 0.25
 MOELLE_HP = 0.12
+DUVET_GAUGE = 0.25
 DUVET_DODGE = 50            # tenths of a percent
 BAIES_HEAL = 0.04           # of max hp, end of every round
 BRAISE_FIRST = 1.5          # first attack
@@ -30,23 +31,24 @@ TENDON_SPEED = 0.12
 OBSIDIENNE_CRIT = 60        # tenths of a percent
 CROC_LAIT_DMG, CROC_LAIT_ROUNDS = 1.25, 5  # not by the boss's hit points: the first to attack would gain more
 RACINE_BELOW, RACINE_HEAL = 0.50, 0.35
-CUIR_REFLECT = 0.04
+CUIR_REFLECT, CUIR_SHIELD_REFLECT = 0.06, 0.15
 GALET_DEF = 0.40            # front row
-DENT_CRIT = 150             # tenths of a percent
-AMBRE_STEP, AMBRE_MAX = 0.02, 0.20   # boss attack, per hit, whole team
-EMPREINTE_ATK = 0.20        # back row
-RESINE_HEAL = 0.12          # of the most wounded ally's max hp, at each of its attacks
-AIGUISER_PIERCE = 0.30      # of the boss's defense ignored
+DENT_RELAY = 0.20             # tenths of a percent
+AMBRE_STEP, AMBRE_POISON_STEP, AMBRE_MAX = 0.02, 0.03, 0.20   # boss attack, per hit, whole team
+EMPREINTE_ATK, EMPREINTE_RELAY = 0.20, 0.15        # back row
+RESINE_HEAL = 0.08          # of the most wounded ally's max hp, at each of its attacks
+AIGUISER_PIERCE, AIGUISER_POISON_PIERCE = 0.20, 0.35      # of the boss's defense ignored
+AMMONITE_DMG = 0.70
 AMMONITE_EVERY = 3          # every third attack strikes twice
 BOUCLIER_SHIELD = 0.25      # of max hp
-RALLIEMENT_ATK = 0.20       # per fallen ally
+RALLIEMENT_ATK, RALLIEMENT_MAX = 0.20, 0.60       # per fallen ally
 DARD_PCT, DARD_STACKS = 0.06, 5      # of the holder's attack, per stack and round
-PEINTURE_ATK = 0.06         # whole team, while the holder stands
-OEUF_REVIVE = 0.50
-GRIFFE_CRIT, GRIFFE_MULT = 200, 2.5
-LAVE_STEP = 0.10            # attack per round
-CORNE_DEF, CORNE_HP = 0.50, 0.30
-MACHOIRE_STEP, MACHOIRE_MAX = 0.08, 0.60  # boss defense, per hit, whole team
+PEINTURE_RELAY = 0.15         # whole team, while the holder stands
+OEUF_REVIVE, OEUF_REBIRTH_DMG = 0.50, 0.50
+GRIFFE_CRIT, GRIFFE_MULT = 150, 2.2
+LAVE_STEP, LAVE_WOUNDED_ATK = 0.10, 0.15            # attack per round
+CORNE_DEF, CORNE_HP = 0.30, 0.20
+MACHOIRE_STEP, MACHOIRE_MAX = 0.06, 0.40  # boss defense, per hit, whole team
 HURLEMENT_ATK, HURLEMENT_ROUNDS = 0.20, 3
 FOUGERE_HEAL = 0.05           # every ally, start of every round
 ORBE_DMG, ORBE_COST = 1.5, 0.05
@@ -54,17 +56,17 @@ CRANE_BOOST = 2.0
 VOLCAN_DMG = 2.0
 SANG_FROID_ROUNDS = 5
 HORDE_STEP = 0.15           # attack and defense per standing ally
-GLACIAIRE_ATK = 0.20        # boss attack, whole fight
+GLACIAIRE_ATK, GLACIAIRE_POISON = 0.15, 0.25        # boss attack, whole fight
 CLONE_PCT = 0.40            # moustique: the boss's clone
 LAZARE_REVIVE = 0.40
 CARBONIFERE_MULT = 1.8
-CHAINE_PCT = 0.10           # of the team's damage, as attack
-GEANT_ATK, GEANT_ROUNDS = 5.0, 3
-PANGEE_LEVEL = 3
-METEORITE_PCT = 0.10        # of the damage the team took
+CHAINE_PCT, CHAINE_CAP = 0.10, 1.0           # of the team's damage, as attack
+GEANT_ATK, GEANT_ROUNDS = 3.0, 3
+PANGEE_LEVEL = 1  # one extra level, capped at three before ancestor multiplier
+METEORITE_PCT, METEORITE_SACRIFICE = 0.10, 0.05        # of the damage the team took
 PLUME_SPEED = 1.5
 REFLET_DODGE, REFLET_DMG = 150, 2.0
-FULGURITE_CRIT, FULGURITE_STRIKES = 150, 2
+FULGURITE_STRIKES = 2
 
 
 def _pct(x: float) -> str:
@@ -87,11 +89,11 @@ class ItemKind:
 ITEMS = (
     # Common: plain stats.
     ItemKind("silex", "Silex taillé", "🪨", "common", f"+{_pct(SILEX_ATK)} d'Attaque"),
-    ItemKind("eclat_carapace", "Éclat de carapace", "🛡️", "common", f"+{_pct(CARAPACE_DEF)} de Défense"),
+    ItemKind("eclat_carapace", "Éclat de carapace", "🛡️", "common", f"+{_pct(CARAPACE_DEF)} de Défense (+{_pct(CARAPACE_SHIELD_DEF)} avec un bouclier)"),
     ItemKind("os_moelle", "Os à moelle", "🦴", "common", f"+{_pct(MOELLE_HP)} de PV"),
-    ItemKind("duvet", "Duvet", "🪶", "common", f"+{_pts(DUVET_DODGE)} points d'Esquive"),
+    ItemKind("duvet", "Duvet", "🪶", "common", f"+{_pts(DUVET_DODGE)} points d'Esquive ; après une esquive, +0,25 de jauge (une fois par tour)"),
     ItemKind("baies", "Baies séchées", "🫐", "common", f"soigne {_pct(BAIES_HEAL)} de ses PV max à la fin de chaque tour"),
-    ItemKind("braise", "Braise", "🔥", "common", f"sa première attaque fait +{_pct(BRAISE_FIRST - 1)} de dégâts"),
+    ItemKind("braise", "Braise", "🔥", "common", f"sa première attaque normale fait +{_pct(BRAISE_FIRST - 1)} de dégâts"),
     ItemKind("peau", "Peau de bête", "🧥", "common", f"-{_pct(1 - PEAU_SWEEP)} de dégâts subis par le balayage du boss"),
     ItemKind("tendon", "Tendon séché", "🦵", "common", f"+{_pct(TENDON_SPEED)} de Vitesse"),
     ItemKind("obsidienne", "Obsidienne", "🔺", "common", f"+{_pts(OBSIDIENNE_CRIT)} points de Critique"),
@@ -99,81 +101,81 @@ ITEMS = (
     ItemKind("croc_lait", "Croc de lait", "🦷", "uncommon",
              f"+{_pct(CROC_LAIT_DMG - 1)} de dégâts pendant les {CROC_LAIT_ROUNDS} premiers tours"),
     ItemKind("coquille_oeuf", "Coquille d'œuf", "🥚", "uncommon", "annule le premier coup reçu"),
-    ItemKind("cuir_epineux", "Cuir épineux", "🌵", "uncommon", f"renvoie {_pct(CUIR_REFLECT)} des dégâts reçus au boss"),
+    ItemKind("cuir_epineux", "Cuir épineux", "🌵", "uncommon", f"renvoie {_pct(CUIR_REFLECT)} des PV perdus et {_pct(CUIR_SHIELD_REFLECT)} des dégâts absorbés par son bouclier"),
     ItemKind("racine", "Racine amère", "🍂", "uncommon",
-             f"la première fois qu'il passe sous {_pct(RACINE_BELOW)} de PV, se soigne de {_pct(RACINE_HEAL)}"),
+             f"la première fois qu'il passe sous {_pct(RACINE_BELOW)} de PV (sacrifice compris), se soigne de {_pct(RACINE_HEAL)} de ses PV max"),
     ItemKind("galet", "Galet de rivière", "🪨", "uncommon", f"+{_pct(GALET_DEF)} de Défense à l'avant"),
-    ItemKind("dent_requin", "Dent de requin", "🦈", "uncommon", f"+{_pts(DENT_CRIT)} points de Critique"),
+    ItemKind("dent_requin", "Dent de requin", "🦈", "uncommon", f"son critique prépare la prochaine attaque normale réussie d'un autre allié : +{_pct(DENT_RELAY)} de dégâts (une fois par tour pour l'équipe)"),
     ItemKind("ambre_poisseuse", "Ambre poisseuse", "🍯", "uncommon",
-             f"chaque coup réduit l'Attaque du boss de {_pct(AMBRE_STEP)} (jusqu'à -{_pct(AMBRE_MAX)})"),
-    ItemKind("empreinte", "Empreinte", "🐾", "uncommon", f"+{_pct(EMPREINTE_ATK)} d'Attaque à l'arrière"),
+             f"chaque coup réduit l'Attaque du boss de {_pct(AMBRE_STEP)}, ou {_pct(AMBRE_POISON_STEP)} s'il est déjà empoisonné (max. -{_pct(AMBRE_MAX)})"),
+    ItemKind("empreinte", "Empreinte", "🐾", "uncommon", f"+{_pct(EMPREINTE_ATK)} d'Attaque à l'arrière ; si un autre allié attaque normalement deux fois dans le tour, +{_pct(EMPREINTE_RELAY)} de dégâts au prochain coup normal réussi (une fois par tour)"),
     # Rare: builds.
     ItemKind("os_grave", "Os gravé", "🏷️", "rare", "donne un 2ᵉ trait au porteur"),
     ItemKind("resine", "Résine de conifère", "🌲", "rare",
-             f"à chacune de ses attaques, soigne l'allié le plus blessé de {_pct(RESINE_HEAL)} de ses PV max"),
+             f"à chaque coup réussi, soigne l'allié le plus blessé de {_pct(RESINE_HEAL)} de ses PV max"),
     ItemKind("pierre_aiguiser", "Pierre à aiguiser", "🔪", "rare",
-             f"ses coups ignorent {_pct(AIGUISER_PIERCE)} de la Défense du boss"),
-    ItemKind("ammonite", "Ammonite", "🐚", "rare", f"chaque {AMMONITE_EVERY}ᵉ attaque frappe deux fois"),
+             f"ses coups ignorent {_pct(AIGUISER_PIERCE)} de la Défense du boss, ou {_pct(AIGUISER_POISON_PIERCE)} s'il est empoisonné"),
+    ItemKind("ammonite", "Ammonite", "🐚", "rare", f"chaque {AMMONITE_EVERY}ᵉ attaque normale déclenche un coup gratuit à {_pct(AMMONITE_DMG)} de puissance"),
     ItemKind("bouclier_ecailles", "Bouclier d'écailles", "🛡️", "rare",
              f"commence avec un bouclier de {_pct(BOUCLIER_SHIELD)} de ses PV max"),
     ItemKind("cri_ralliement", "Cri de ralliement", "📯", "rare",
-             f"+{_pct(RALLIEMENT_ATK)} d'Attaque chaque fois qu'un allié tombe"),
+             f"+{_pct(RALLIEMENT_ATK)} d'Attaque par allié définitivement KO (max. +{_pct(RALLIEMENT_MAX)})"),
     ItemKind("dard", "Dard venimeux", "🦂", "rare",
              f"chaque coup empoisonne : le boss perd {_pct(DARD_PCT)} de l'Attaque du porteur par tour "
              f"et par cumul (jusqu'à {DARD_STACKS})"),
     ItemKind("peinture", "Peinture rupestre", "🎨", "rare",
-             f"+{_pct(PEINTURE_ATK)} d'Attaque pour toute l'équipe tant qu'il est debout"),
+             f"tant qu'il est debout, chaque soin effectif prépare le prochain coup normal réussi de l'allié soigné : +{_pct(PEINTURE_RELAY)} de dégâts (une fois par allié et par tour)"),
     # Epic: strong.
-    ItemKind("oeuf_fossile", "Œuf fossile", "🥚", "epic", f"la première fois qu'il tombe, revient à {_pct(OEUF_REVIVE)} de PV"),
+    ItemKind("oeuf_fossile", "Œuf fossile", "🥚", "epic", f"revient une fois à {_pct(OEUF_REVIVE)} de PV ; son prochain coup normal réussi fait +{_pct(OEUF_REBIRTH_DMG)} de dégâts"),
     ItemKind("griffe_faucille", "Griffe en faucille", "🗡️", "epic",
              f"+{_pts(GRIFFE_CRIT)} points de Critique, et ses critiques font ×{_pts(GRIFFE_MULT * 10)} au lieu de ×1,5"),
-    ItemKind("coeur_lave", "Cœur de lave", "🌋", "epic", f"+{_pct(LAVE_STEP)} d'Attaque à chaque tour, cumulable"),
+    ItemKind("coeur_lave", "Cœur de lave", "🌋", "epic", f"+{_pct(LAVE_STEP)} d'Attaque par tour ; +{_pct(LAVE_WOUNDED_ATK)} supplémentaires sous 50 % de PV"),
     ItemKind("corne_defi", "Corne de défi", "📣", "epic",
              f"le boss le vise en priorité, même à l'arrière ; +{_pct(CORNE_DEF)} de Défense et +{_pct(CORNE_HP)} de PV"),
     ItemKind("machoire", "Mâchoire broyeuse", "🦴", "epic",
              f"chaque coup réduit la Défense du boss de {_pct(MACHOIRE_STEP)} pour toute l'équipe "
              f"(jusqu'à -{_pct(MACHOIRE_MAX)})"),
     ItemKind("reflet_glace", "Reflet de glace", "🧊", "epic",
-             f"+{_pts(REFLET_DODGE)} points d'Esquive ; quand il esquive le boss, il contre-attaque à {_pct(REFLET_DMG)}"),
+             f"+{_pts(REFLET_DODGE)} points d'Esquive ; contre-attaque à {_pct(REFLET_DMG)} après une esquive (une fois par tour)"),
     ItemKind("hurlement", "Hurlement de la meute", "🐺", "epic",
              f"toute l'équipe a +{_pct(HURLEMENT_ATK)} d'Attaque pendant les {HURLEMENT_ROUNDS} premiers tours"),
     ItemKind("fougere", "Fougère géante", "🌿", "epic",
              f"au début de chaque tour, soigne toute l'équipe de {_pct(FOUGERE_HEAL)} de ses PV max"),
     ItemKind("orbe_sang", "Orbe de sang", "⚖️", "epic",
-             f"+{_pct(ORBE_DMG - 1)} de dégâts, mais perd {_pct(ORBE_COST)} de ses PV max à chaque attaque"),
+             f"+{_pct(ORBE_DMG - 1)} de dégâts, mais sacrifie {_pct(ORBE_COST)} de ses PV max par coup réussi (ne descend jamais sous 1 PV)"),
     # Legendary: very strong.
     ItemKind("crane_ancetre", "Crâne de l'ancêtre", "💀", "legendary",
              f"son trait compte double (actif à lui seul), et ses bonus sont ×{_pts(CRANE_BOOST * 10)}"),
     ItemKind("fulgurite", "Fulgurite", "⚡", "legendary",
-             f"+{_pts(FULGURITE_CRIT)} points de Critique ; chaque critique de l'équipe fait frapper gratuitement "
+             f"le premier critique normal de l'équipe à chaque tour fait frapper gratuitement "
              f"{FULGURITE_STRIKES} autres alliés"),
     ItemKind("coeur_volcan", "Cœur de volcan", "🌋", "legendary",
              f"quand le boss balaie, il entre en éruption ({_pct(VOLCAN_DMG)} de son Attaque) et étourdit le boss, "
              "qui saute son action suivante"),
     ItemKind("sang_froid", "Sang-froid", "🩸", "legendary",
-             f"aucun allié ne peut tomber sous 1 PV pendant les {SANG_FROID_ROUNDS} premiers tours"),
+             f"empêche un coup fatal par allié pendant les {SANG_FROID_ROUNDS} premiers tours (reste à 1 PV)"),
     ItemKind("plume_quetzal", "Plume de Quetzalcoatlus", "🪽", "legendary",
              f"immunisé au balayage, et Vitesse ×{_pts(PLUME_SPEED * 10)} à l'arrière"),
     ItemKind("instinct_horde", "Instinct de horde", "🐘", "legendary",
              f"+{_pct(HORDE_STEP)} d'Attaque et de Défense par allié debout (lui compris)"),
     ItemKind("souffle_glaciaire", "Souffle glaciaire", "❄️", "legendary",
-             f"l'Attaque du boss est réduite de {_pct(GLACIAIRE_ATK)} pendant tout le combat"),
+             f"réduit l'Attaque du boss de {_pct(GLACIAIRE_ATK)} et augmente les dégâts du poison de {_pct(GLACIAIRE_POISON)}"),
     # Mythic: they change the rules. One works per team.
     ItemKind("meteorite", "Météorite de Chicxulub", "☄️", "mythic",
-             f"à la fin de l'attaque, l'impact inflige au boss {_pct(METEORITE_PCT)} de tous les dégâts que l'équipe a subis"),
+             f"impact final : {_pct(METEORITE_PCT)} des PV perdus et dégâts absorbés, plus {_pct(METEORITE_SACRIFICE)} des PV sacrifiés"),
     ItemKind("moustique", "Moustique dans l'ambre", "🦟", "mythic",
-             f"un clone du boss, à {_pct(CLONE_PCT)} de ses forces, combat à tes côtés"),
+             f"un clone du boss, à {_pct(CLONE_PCT)} de ses forces, combat à tes côtés sans déclencher de relais ni d'attaques gratuites"),
     ItemKind("lazare", "Taxon Lazare", "🐟", "mythic", f"chaque allié qui tombe revient une fois à {_pct(LAZARE_REVIVE)} de PV"),
     ItemKind("pangee", "Pangée", "🌍", "mythic",
-             f"tous les traits de l'équipe sont actifs et ×{PANGEE_LEVEL}, même seuls"),
+             "active les traits isolés au niveau 1 et renforce les traits déjà actifs d'un niveau"),
     ItemKind("ere_glaciaire", "Ère glaciaire", "🧊", "mythic", "le boss n'agit qu'un tour sur deux"),
     ItemKind("carbonifere", "Atmosphère du Carbonifère", "🫁", "mythic",
              f"gigantisme : PV, Attaque et Défense ×{_pts(CARBONIFERE_MULT * 10)}, mais il occupe deux places d'équipe"),
     ItemKind("chaine_alimentaire", "Chaîne alimentaire", "🍖", "mythic",
-             f"gagne en Attaque {_pct(CHAINE_PCT)} de tous les dégâts infligés par l'équipe"),
+             f"gagne en Attaque {_pct(CHAINE_PCT)} des dégâts des autres alliés (max. +{_pct(CHAINE_CAP)} de son Attaque de base)"),
     ItemKind("cambrien", "Explosion cambrienne", "💥", "mythic", "à chaque tour, l'équipe gagne un trait au hasard, doublé"),
     ItemKind("dernier_geant", "Dernier des géants", "🦕", "mythic",
-             f"s'il reste seul debout : PV au maximum, Attaque ×{_pts(GEANT_ATK * 10)} et intouchable pendant "
+             f"après un KO définitif, s'il reste seul : PV au maximum, Attaque ×{_pts(GEANT_ATK * 10)} et intouchable pendant "
              f"{GEANT_ROUNDS} tours"),
 )
 ITEM = {k.key: k for k in ITEMS}
