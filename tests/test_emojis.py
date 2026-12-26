@@ -1,0 +1,139 @@
+"""The bot's own emojis (bot/emojis.py), with a fake Discord client."""
+import asyncio
+import random
+import re
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import support  # noqa: F401  first: it sets the environment
+
+from bot import emojis
+from bot.cogs import fights
+from bot.cogs.fight_display import STYLES, Scene
+from bot.combat import BACK, FRONT, TRAIT, enemy_fighter, simulate, team_fighter
+from bot.items import ITEM, ITEMS, item_name
+from bot.models import Animal, Item, Rescue
+from bot.stats import PROFILE, give_stats
+
+MARKUP = re.compile(r"<a?:\w+:\d+>")
+
+
+class Client:
+    """Keeps the emojis it's sent, like the application would."""
+
+    def __init__(self, broken=False):
+        self.emojis, self.sent, self.broken = [], [], broken
+
+    async def fetch_application_emojis(self):
+        if self.broken:
+            raise ConnectionError
+        return list(self.emojis)
+
+    async def create_application_emoji(self, *, name, image):
+        if image == b"refused":
+            raise ValueError("bad image")
+        self.sent.append(name)
+        emoji = type("Emoji", (), {"name": name, "__str__": lambda e: f"<:{e.name}:{10**18}>"})()
+        self.emojis.append(emoji)
+        return emoji
+
+
+class EmojiTests(unittest.TestCase):
+    def setUp(self):
+        for cache in (emojis._custom, emojis._standard):
+            patcher = patch.dict(cache, clear=True)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+
+    def sync(self, client, **files):
+        for name, data in files.items():
+            (self.folder / f"{name}.png").write_bytes(data)
+        asyncio.run(emojis.sync(client, self.folder))
+
+    def everything_custom(self):
+        emojis._custom.update({k: f"<:{k}_abcdef:{10**18}>" for k in emojis.known_keys()})
+
+    def test_uploaded_once_and_again_when_changed(self):
+        client = Client()
+        self.sync(client, trait_vif=b"one")
+        self.assertRegex(TRAIT["vif"].emoji, r"^<:trait_vif_\w{6}:\d+>$")
+        first = TRAIT["vif"].emoji
+        self.sync(client)  # a restart
+        self.assertEqual((len(client.sent), TRAIT["vif"].emoji), (1, first))
+        self.sync(client, trait_vif=b"two")
+        self.assertEqual(len(client.sent), 2)
+        self.assertNotEqual(TRAIT["vif"].emoji, first)
+
+    def test_the_rest_stays_standard(self):
+        with self.assertLogs("bot", "WARNING") as logs:
+            self.sync(Client(), trait_vif=b"ok", trait_viff=b"typo", trait_precis=b"refused",
+                      item_silex=b"x" * (emojis.MAX_BYTES + 1), profile_agile=b"ok")
+        self.assertEqual(len(logs.output), 3)
+        self.assertEqual((TRAIT["precis"].emoji, ITEM["silex"].emoji), ("🦅", ITEM["silex"].standard_emoji))
+        self.assertIn("profile_agile", PROFILE["agile"].emoji)
+
+    def test_discord_down(self):
+        with self.assertLogs("bot", "WARNING"):
+            self.sync(Client(broken=True), trait_vif=b"ok")
+        self.assertEqual(TRAIT["vif"].emoji, "🏃")
+
+    def test_plain(self):
+        self.everything_custom()
+        name = item_name(Item(kind="os_grave", rarity="rare", trait="vif"))
+        self.assertEqual(len(MARKUP.findall(name)), 2)
+        self.assertEqual(emojis.plain(name), f"{ITEM['os_grave'].standard_emoji} Os gravé (🏃 Vif)")
+
+    def test_names(self):
+        readme = (emojis.FOLDER / "README.md").read_text()
+        for key in emojis.known_keys():
+            self.assertRegex(key, r"^[a-z0-9_]{2,25}$")  # 32 with the hash
+            self.assertIn(f"`{key}`", readme)
+        known = set(emojis.known_keys())
+        for path in emojis.FOLDER.iterdir():
+            if path.suffix in emojis.SUFFIXES:
+                self.assertIn(path.stem, known)
+
+    def test_fights_with_custom_emojis_everywhere(self):
+        self.everything_custom()
+        for seed in range(40):
+            rng = random.Random(seed)
+            random.seed(seed)
+
+            def animal(n):
+                profile = rng.choice(list(PROFILE.values()))
+                return Animal(name=f"Un animal au nom long {n}", scientific_name=str(n), rarity="legendary", world=2,
+                              trait=rng.choice(list(TRAIT)), taxa=f"|{profile.taxa[0]}|" if profile.taxa else "|Biota|")
+
+            team = []
+            for n in range(5):
+                copy, who = Rescue(appeal=5), animal(n)
+                give_stats(copy, who)
+                held = [(k.key, "vif") for k in rng.sample(ITEMS, 2)]
+                team.append(team_fighter(copy, who, FRONT if n < 3 else BACK, held))
+            result = simulate(team, [enemy_fighter(animal(9 + n), 3, 3, boss=n == 0) for n in range(rng.randint(1, 4))], rng)
+            for style in STYLES.values():
+                scene = Scene("Combat", fights.ZONE_COLOR, fights._traits_line(dict.fromkeys(TRAIT, 2)),
+                              result.initial_team_hp, [e.max_hp for e in result.enemies], "Début")
+                last = result.rounds[-1]
+                for frame in [*style.frames(result, scene),
+                              style.final(result, scene, last.team_hp, last.enemy_hp, ["Fin"], fights.ZONE_COLOR)]:
+                    with self.subTest(seed=seed, style=style.key):
+                        self.assertLessEqual(len(frame), 6000)
+                        self.assertIn("Traits : <:", frame.description)
+                        self.assertTrue(all(len(f.value) <= 1024 and len(f.name) <= 256 for f in frame.fields))
+                        texts = [frame.title, frame.description, *(t for f in frame.fields for t in (f.name, f.value))]
+                        for text in texts:  # none cut in half
+                            self.assertNotRegex(MARKUP.sub("", text), r"<a?:|:\d{5,}")
+                        self.assertNotRegex(f"{frame.footer.text} {frame.author.name}", MARKUP)
+                        if "```" in frame.description:
+                            _, block, _ = frame.description.split("```")
+                            self.assertNotRegex(block, MARKUP)
+
+
+if __name__ == "__main__":
+    unittest.main()

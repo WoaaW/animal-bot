@@ -17,6 +17,8 @@ import random
 from dataclasses import dataclass
 from fractions import Fraction
 
+from . import emojis
+
 # The first world whose copies have stats.
 STATS_WORLD = 2
 
@@ -78,12 +80,16 @@ def band(appeal: int) -> tuple[Fraction, Fraction]:
 class Profile:
     key: str
     label: str
-    emoji: str
+    standard_emoji: str
     # Multiplier of each stat (by key). They average to 1, so no profile is
     # stronger than another overall (see power).
     weights: dict[str, float]
     # Taxa of the animals that have it (any of them in Animal.taxa).
     taxa: tuple[str, ...] = ()
+
+    @property
+    def emoji(self) -> str:
+        return emojis.get(f"profile_{self.key}", self.standard_emoji)
 
 
 PROFILES = (

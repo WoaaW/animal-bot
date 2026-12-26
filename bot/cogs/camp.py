@@ -16,6 +16,7 @@ from ..combat import BACK, FRONT, ROW_LABEL, TRAIT, team_slots, team_traits, wor
 from ..config import PREFIX
 from ..db import SessionLocal
 from ..economy import CURRENCY_NAME, collect_reserve, get_reserve_status, get_status
+from ..emojis import plain
 from ..items import ITEM, ITEM_RARITIES, equip, equipped_on, item_name, items_of, unequip
 from ..models import Animal, Item, Rescue
 from ..stats import STATS, format_value, has_stats, power, profile_of
@@ -400,7 +401,7 @@ class CampView(discord.ui.View):
                               ) or ("Aucun objet trouvé." if self.query else "Gagne des combats pour trouver des équipements."), color=COLOR)
         embed.add_field(name="Équipés / dans le sac", value=f"{worn} / {len(owned) - worn}")
         embed.set_footer(text=f"Page {self.index + 1}/{count} · Sélectionne un objet pour voir son effet.")
-        self.choose([discord.SelectOption(label=item_name(i)[:100], value=str(i.id),
+        self.choose([discord.SelectOption(label=plain(item_name(i))[:100], value=str(i.id),
                                          description=f"#{i.id} · {RARITY_LABEL[i.rarity]}" + (" · Équipé" if i.rescue_id else ""))
                      for i in shown], self.open_item, "Inspecter un équipement")
         self.pagination(count)

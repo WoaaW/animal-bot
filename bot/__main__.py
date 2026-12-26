@@ -6,6 +6,7 @@ from discord.ext import commands
 
 from .config import DEV_GUILD_ID, DISCORD_TOKEN, PREFIX
 from .db import init_db
+from .emojis import sync as sync_emojis
 
 intents = discord.Intents.default()
 # Prefix commands (!rescue) need to read message text. This is a privileged
@@ -44,6 +45,12 @@ async def on_interaction(interaction: discord.Interaction):
     age = (discord.utils.utcnow() - interaction.created_at).total_seconds()
     if age > LATE_INTERACTION_SECONDS:
         log.warning("Interaction reçue avec %.1f s de retard (type %s)", age, interaction.type.name)
+
+
+@bot.event
+async def setup_hook():
+    # In the background: uploading many images takes a while.
+    bot.emoji_sync = asyncio.create_task(sync_emojis(bot))
 
 
 @bot.event

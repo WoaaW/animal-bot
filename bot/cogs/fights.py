@@ -171,7 +171,7 @@ class TacticalReplayView(discord.ui.View):
             self._sync()
             if self.index >= 0:
                 embed = self.pages[self.index].copy()
-                embed.set_footer(text=f"{embed.footer.text} · Relecture {self.index + 1}/{len(self.pages)}")
+                embed.set_footer(text=f"Relecture {self.index + 1}/{len(self.pages)}")
             else:
                 embed = self.final
             await interaction.edit_original_response(embed=embed, view=self,
@@ -234,7 +234,7 @@ async def play_fight(ctx: commands.Context, outcome: zones.FightOutcome, style=N
     scene = Scene(
         title=f"{zone.emoji} {ctx.author.display_name} · Combat {zones.code(level)}",
         color=color,
-        footer=_traits_line(result.traits),
+        traits=_traits_line(result.traits),
         team_hp=result.initial_team_hp or [f.max_hp for f in result.team],
         enemy_hp=[e.max_hp for e in result.enemies],
         note="Le combat commence !",

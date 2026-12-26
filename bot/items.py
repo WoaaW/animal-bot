@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from sqlalchemy import exists, func, select, update
 from sqlalchemy.orm import aliased
 
+from . import emojis
 from .models import Item, Rescue
 
 ITEMS_PER_ANIMAL = 2
@@ -78,9 +79,13 @@ def _pts(tenths: int) -> str:
 class ItemKind:
     key: str
     label: str
-    emoji: str
+    standard_emoji: str
     rarity: str
     description: str
+
+    @property
+    def emoji(self) -> str:
+        return emojis.get(f"item_{self.key}", self.standard_emoji)
 
 
 ITEMS = (

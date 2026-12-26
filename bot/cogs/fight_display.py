@@ -17,6 +17,7 @@ from dataclasses import dataclass
 import discord
 
 from ..combat import BACK, FRONT, ROW_LABEL, Event, FightResult, Fighter
+from ..emojis import plain
 from .rolls import format_number
 
 BAR_CELLS = 10
@@ -47,7 +48,7 @@ class Scene:
     """What every frame shares."""
     title: str  # "⚔️ X attaque Y"
     color: discord.Color
-    footer: str  # the active traits
+    traits: str  # the active ones
     team_hp: list[int]  # at the start
     enemy_hp: list[int]
     note: str  # the opening frame's line
@@ -74,9 +75,13 @@ def _enemy_lines(result: FightResult, enemy_hp: list[int]) -> list[str]:
 
 
 def _embed(scene: Scene, description: str, color: discord.Color | None = None) -> discord.Embed:
-    embed = discord.Embed(title=scene.title, description=description[:4096], color=color or scene.color)
-    embed.set_footer(text=f"Traits : {scene.footer}")
-    return embed
+    return discord.Embed(title=scene.title, description=_with_traits(description, scene), color=color or scene.color)
+
+
+def _with_traits(description: str, scene: Scene) -> str:
+    """The active traits under it, in small: a footer can't show custom emojis."""
+    traits = f"\n-# Traits : {scene.traits}"
+    return description[:4096 - len(traits)] + traits
 
 
 def _picture(f: Fighter | None) -> str | None:
@@ -297,14 +302,13 @@ def _moment(result: FightResult, scene: Scene, moment: Moment) -> discord.Embed:
     lines = [moment.text, ""] + _enemy_lines(result, enemy_hp) + [SEPARATOR]
     lines += _rows(result, team_hp, SMALL_BAR, numbers=False)
     embed = discord.Embed(
-        title=MOMENT_TITLE[e.kind].format(**names), description="\n".join(lines)[:4096],
+        title=MOMENT_TITLE[e.kind].format(**names), description=_with_traits("\n".join(lines), scene),
         color=MOMENT_COLOR.get(e.kind, scene.color),
     )
     embed.set_author(name=f"{scene.title} · {moment.header.strip('*')}")
     subject = _subject(e, result)
     if _picture(subject):
         embed.set_image(url=subject.image)
-    embed.set_footer(text=f"Traits : {scene.footer}")
     return embed
 
 
@@ -333,11 +337,11 @@ JOURNAL_STYLE = {
     "crit": "1;33", "hurt": "0;31", "ko": "1;31", "dodge": "0;34", "block": "0;34", "heal": "0;32",
     "revive": "1;32", "item": "0;35", "effect": "0;33", "sweep": "1;31", "skip": "0;36", "fall": "1;4;33",
 }
-JOURNAL_CHARS = 3300  # of the code block, escapes included (the description holds 4096)
+JOURNAL_CHARS = 3300  # of the code block at most, escapes included (the description holds 4096)
 
 
 def _paint(text: str, style: str | None) -> str:
-    text = text.replace("**", "")
+    text = plain(text.replace("**", ""))  # a code block shows no custom emoji
     return f"{ESC}[{style}m{text}{ESC}[0m" if style else text
 
 
@@ -356,10 +360,12 @@ def _journal_lines(result: FightResult, upto: int) -> list[str]:
 def _journal(result: FightResult, scene: Scene, team_hp, enemy_hp, log: list[str], after: list[str],
              color=None) -> discord.Embed:
     status = _enemy_lines(result, enemy_hp) + [SEPARATOR] + _rows(result, team_hp, SMALL_BAR)
+    around = _with_traits("\n".join(status + ["```ansi\n\n```"] + after), scene)
+    room = min(JOURNAL_CHARS, 4096 - len(around))
     kept, size = [], 0
     for line in reversed(log):  # the end of the log, as much as fits
         size += len(line) + 1
-        if size > JOURNAL_CHARS:
+        if size > room:
             break
         kept.append(line)
     block = "```ansi\n" + "\n".join(reversed(kept) or [" "]) + "\n```"

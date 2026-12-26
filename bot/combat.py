@@ -20,7 +20,7 @@ animation (bot/cogs/fight_display.py).
 import random
 from dataclasses import dataclass, field
 
-from . import items as it
+from . import emojis, items as it
 from .items import ITEM
 from .stats import STATS, profile_of, stat_bounds
 
@@ -31,9 +31,13 @@ from .stats import STATS, profile_of, stat_bounds
 class Trait:
     key: str
     label: str
-    emoji: str
+    standard_emoji: str
     # What it gives with 2 animals sharing it (doubled with 3 or more).
     description: str
+
+    @property
+    def emoji(self) -> str:
+        return emojis.get(f"trait_{self.key}", self.standard_emoji)
 
 
 TRAITS = (
