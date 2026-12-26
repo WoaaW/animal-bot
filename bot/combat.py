@@ -42,7 +42,7 @@ TRAITS = (
     Trait("increvable", "Increvable", "❤️", "+15 % de PV"),
     Trait("insaisissable", "Insaisissable", "🌫️", "+5 points d'Esquive"),
     Trait("vampirique", "Vampirique", "🩸", "soigne 10 % des dégâts infligés"),
-    Trait("vif", "Vif", "⚡", "l'équipe frappe en premier (×2 : une attaque gratuite au début)"),
+    Trait("vif", "Vif", "🏃", "l'équipe frappe en premier (×2 : une attaque gratuite au début)"),
     Trait("precis", "Précis", "🎯", "+15 points de Critique"),
     Trait("rancunier", "Rancunier", "🔁", "20 % de chances de riposter quand on est touché"),
 )
@@ -590,7 +590,7 @@ class _Fight:
 
     def lightning(self) -> None:
         """Vif ×2: a free attack of the whole team."""
-        self.log("item", "⚡ Attaque éclair de l'équipe !")
+        self.log("item", "🏃 Attaque éclair de l'équipe !")
         for f in list(self.team):
             if f.alive and (target := self.target()):
                 self.hit(f, target, free=True)

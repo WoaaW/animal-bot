@@ -33,7 +33,7 @@ class TacticalTests(unittest.TestCase):
         self.assertIn("A → Boss", actions)
         self.assertIn("B → Boss", actions)
         self.assertIn("A", field_text(frames[1], "🛡️"))
-        self.assertIn("B", field_text(frames[1], "⚡ RANGÉE"))
+        self.assertIn("B", field_text(frames[1], "🏹 RANGÉE"))
         self.assertIn("PV à la fin", frames[1].description)
         self.assertIsNone(frames[1].image.url)
 
@@ -49,7 +49,7 @@ class TacticalTests(unittest.TestCase):
                 boss_field, front, back = frame.fields[:3]
                 self.assertTrue(boss_field.name.startswith("🦴 ADVERSAIRE"))
                 self.assertTrue(front.name.startswith("🛡️ RANGÉE"))
-                self.assertTrue(back.name.startswith("⚡ RANGÉE"))
+                self.assertTrue(back.name.startswith("🏹 RANGÉE"))
                 for field in (boss_field, front, back):
                     self.assertFalse(field.inline)
                     self.assertIn("━━━━━━━━━━", field.name)

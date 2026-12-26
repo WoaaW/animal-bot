@@ -477,7 +477,7 @@ def _tactical_board(result: FightResult, scene: Scene, team_hp, enemy_hp, team_m
             visible.append(line)
         if len(visible) < len(members):
             visible.append(f"… {len(members) - len(visible)} autre(s)")
-        title = f"{'🛡️' if row == FRONT else '⚡'} RANGÉE {ROW_LABEL[row].upper()}"
+        title = f"{'🛡️' if row == FRONT else '🏹'} RANGÉE {ROW_LABEL[row].upper()}"
         embed.add_field(name=_tactical_zone(title),
                         value="\n".join(visible) or "*Aucun combattant*", inline=False)
     if actions:
