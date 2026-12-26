@@ -75,6 +75,7 @@ GitHub Actions, jamais à chaque raid sur le Pi :
 
     python -m scripts.balance_items --samples 300
     python -m scripts.balance_items --samples 1000 --rarity epic --csv balance.csv
+    python -m scripts.balance_items --giant-grid --samples 300
 
 Chaque cas utilise quatre animaux trois étoiles (cuirassé, colosse, agile,
 prédateur) et un boss de même rareté. Les six builds sont comparés à la même
