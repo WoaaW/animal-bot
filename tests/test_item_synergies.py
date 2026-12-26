@@ -135,6 +135,11 @@ class SynergyTests(unittest.TestCase):
         self.assertEqual(rows, list(benchmark("epic", 2, seed=7)))
         self.assertEqual({row["build"] for row in rows}, set(BUILDS))
         self.assertTrue(all(row["damage"] > 0 and 1 <= row["rounds"] <= 10 for row in rows))
+        from scripts.balance_items import giant_grid
+        before = it.GEANT_ATK
+        grid = list(giant_grid("epic", 2, seed=7))
+        self.assertEqual([row["giant_multiplier"] for row in grid], [3.0, 4.0, 5.0])
+        self.assertEqual(it.GEANT_ATK, before)
 
 
 class AffinityTests(unittest.TestCase):
