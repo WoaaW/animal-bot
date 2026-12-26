@@ -121,6 +121,22 @@ class SynergyTests(unittest.TestCase):
         self.assertEqual(levels, {"feroce": 3, "robuste": 1})
 
 
+    def test_report_counts_measured_effects_not_overheal(self):
+        result = fight(ally("cuir_epineux", "bouclier_ecailles"),
+                       other(items=("orbe_sang", "baies")), rounds=1)
+        self.assertEqual(result.item_stats["bouclier_ecailles"]["dégâts absorbés"], HIT)
+        self.assertEqual(result.item_stats["cuir_epineux"]["dégâts directs"], round(HIT * it.CUIR_SHIELD_REFLECT))
+        self.assertEqual(result.item_stats["orbe_sang"]["PV sacrifiés"], round(1000 * it.ORBE_COST))
+        self.assertEqual(result.item_stats["baies"]["PV restaurés"], round(1000 * it.BAIES_HEAL))
+
+    def test_benchmark_smoke_and_seed(self):
+        from scripts.balance_items import BUILDS, benchmark
+        rows = list(benchmark("epic", 2, seed=7))
+        self.assertEqual(rows, list(benchmark("epic", 2, seed=7)))
+        self.assertEqual({row["build"] for row in rows}, set(BUILDS))
+        self.assertTrue(all(row["damage"] > 0 and 1 <= row["rounds"] <= 10 for row in rows))
+
+
 class AffinityTests(unittest.TestCase):
     def test_placement_is_respected(self):
         self.assertFalse(active_affinities([(1, ("duvet",)), (2, ("reflet_glace",))]))
