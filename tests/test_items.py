@@ -123,7 +123,10 @@ class ItemTests(unittest.TestCase):
         self.assertEqual(hurt(fight(ally("galet", row=BACK))), [HIT])
 
     def test_dent_requin(self):
-        self.assertChance("dent_requin", it.DENT_CRIT, "crit")
+        result = fight(ally("dent_requin", crit=1000, speed=200), other())
+        self.assertEqual(hits_by(result, "Holder"), [hit(mult=CRIT_MULT)] * 2)
+        self.assertEqual(hits_by(result, "Other"), [hit(mult=1 + it.DENT_RELAY)])
+        self.assertEqual(len([e for e in events(result, "item") if "Dent de requin" in e.text]), 1)
 
     def test_ambre_poisseuse(self):
         # Three attacks a round, no sweep in the first two.
@@ -154,7 +157,7 @@ class ItemTests(unittest.TestCase):
         # Heals the most wounded, here not its holder.
         result = fight(other(attack=1, hp=500), ally("resine", row=BACK), rounds=2)
         healed = [(e.target.name, e.amount) for e in events(result, "heal")]
-        self.assertEqual(healed, [("Other", HIT)] * 2)  # never above the maximum
+        self.assertEqual(healed, [("Other", round(500 * it.RESINE_HEAL))] * 2)
         result = fight(other(hp=500), ally("resine", row=BACK), enemy=boss(attack=400))
         self.assertEqual([e.amount for e in events(result, "heal")], [round(500 * it.RESINE_HEAL)])
 
@@ -187,11 +190,14 @@ class ItemTests(unittest.TestCase):
         self.assertEqual([e.amount for e in events(result, "effect")], [round(100 * it.DARD_PCT * n) for n in stacks])
 
     def test_peinture(self):
-        strong = hit(100 * (1 + it.PEINTURE_ATK))
+        # No healing, no bonus.
         result = fight(ally("peinture"), other())
-        self.assertEqual((hits_by(result, "Holder"), hits_by(result, "Other")), ([strong], [strong]))
-        # Only while its holder stands: it falls in round 1, before they attack.
-        self.assertEqual(hits_by(fight(ally("peinture", hp=1), other()), "Other"), [HIT])
+        self.assertEqual((hits_by(result, "Holder"), hits_by(result, "Other")), ([HIT], [HIT]))
+        result = fight(other(items=("baies",)), ally("peinture"), rounds=2)
+        self.assertEqual(hits_by(result, "Other"), [HIT, hit(mult=1 + it.PEINTURE_RELAY)])
+        # Only a living holder can grant a bonus.
+        result = fight(ally("peinture", hp=1), other(items=("baies",)), rounds=3)
+        self.assertTrue(all("Peinture rupestre" not in e.text for e in events(result, "item")))
 
     # ------------------------------------------------------------ epic
 
@@ -266,7 +272,6 @@ class ItemTests(unittest.TestCase):
         self.assertEqual(hits_by(result, "Holder"), [hit(100 * (1 + TRAIT_STEP * it.CRANE_BOOST))])
 
     def test_fulgurite(self):
-        self.assertChance("fulgurite", it.FULGURITE_CRIT, "crit")
         team = [ally("fulgurite", attack=1), *(other(f"O{n}", crit=1000 * (n == 0)) for n in range(4))]
         result = fight(*team)
         # O0's crit (not the holder's) calls two others, for free.
@@ -274,7 +279,7 @@ class ItemTests(unittest.TestCase):
         self.assertEqual(strikes, ["Holder", "O1"])
         # The crits of free strikes call no one, or it would never end.
         result = fight(ally("fulgurite", crit=1000), other(crit=1000), other("Third", crit=1000))
-        self.assertEqual(len(events(result, "crit")), 3 + 3 * it.FULGURITE_STRIKES)
+        self.assertEqual(len(events(result, "crit")), 3 + it.FULGURITE_STRIKES)
 
     def test_coeur_volcan(self):
         result = fight(ally("coeur_volcan", hp=10**6), rounds=5)
@@ -286,8 +291,10 @@ class ItemTests(unittest.TestCase):
 
     def test_sang_froid(self):
         result = fight(ally("sang_froid", hp=60), other(hp=60), rounds=10)
-        self.assertEqual(result.rounds[it.SANG_FROID_ROUNDS - 1].team_hp, [1, 60 - HIT // 2])
-        self.assertEqual(result.rounds[it.SANG_FROID_ROUNDS].team_hp, [0, 10])
+        self.assertEqual([r.team_hp[0] for r in result.rounds[:3]], [10, 1, 0])
+        self.assertTrue(member(result).sang_froid_used)
+        self.assertTrue(member(result, "Other").sang_froid_used)
+        self.assertFalse(any(f.alive for f in result.team))
 
     def test_plume_quetzal(self):
         result = fight(ally("plume_quetzal"), other(), rounds=3)
@@ -359,7 +366,7 @@ class ItemTests(unittest.TestCase):
         result = fight(other(), ally("chaine_alimentaire"), rounds=2)
         first = 100 + HIT * it.CHAINE_PCT
         self.assertEqual(hits_by(result, "Holder")[0], hit(first))
-        second = first + (hit(first) + HIT) * it.CHAINE_PCT
+        second = first + HIT * it.CHAINE_PCT
         self.assertEqual(hits_by(result, "Holder")[1], hit(second))
 
     def draws(self, *traits):
