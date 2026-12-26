@@ -39,11 +39,11 @@ class Trait:
 TRAITS = (
     Trait("feroce", "Féroce", "🔥", "+15 % d'Attaque"),
     Trait("robuste", "Robuste", "🪨", "+15 % de Défense"),
-    Trait("increvable", "Increvable", "❤️", "+15 % de PV"),
+    Trait("increvable", "Increvable", "🫀", "+15 % de PV"),
     Trait("insaisissable", "Insaisissable", "🌫️", "+5 points d'Esquive"),
     Trait("vampirique", "Vampirique", "🩸", "soigne 10 % des dégâts infligés"),
     Trait("vif", "Vif", "🏃", "l'équipe frappe en premier (×2 : une attaque gratuite au début)"),
-    Trait("precis", "Précis", "🎯", "+15 points de Critique"),
+    Trait("precis", "Précis", "🦅", "+15 points de Critique"),
     Trait("rancunier", "Rancunier", "🔁", "20 % de chances de riposter quand on est touché"),
 )
 TRAIT = {t.key: t for t in TRAITS}
