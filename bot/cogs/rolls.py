@@ -13,7 +13,6 @@ from sqlalchemy import delete, func, select
 
 from .. import dinosaurs, milestones, worlds
 from ..species_collections import COLLECTION_TARGET, Collection, collections_of, completed, progress, rescued_species
-from ..config import PREFIX
 from ..db import SessionLocal
 from ..economy import (
     APPEAL,

@@ -15,7 +15,7 @@ stay on the real guild: they're about the player, not a world.
 
 from dataclasses import dataclass
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.dialects.sqlite import insert
 
 from .models import Animal, PlayerWorld, Rescue, WorldScope
@@ -165,15 +165,23 @@ async def unlocked_worlds(session, guild_id: int, user_id: int, *, newly_unlocke
     return unlocked
 
 
-async def move_to(session, guild_id: int, user_id: int, world: int) -> None:
-    """Put a player in a world (already checked as unlocked). Commits."""
+async def move_to(session, guild_id: int, user_id: int, world: int) -> bool:
+    """Put a player in a world (already checked as unlocked); True the first
+    time they enter it. Commits."""
     await session.execute(
         insert(PlayerWorld)
         .values(guild_id=guild_id, user_id=user_id, current=world)
         .on_conflict_do_update(index_elements=["guild_id", "user_id"], set_={"current": world})
     )
+    first = await session.execute(
+        update(PlayerWorld)
+        .where(PlayerWorld.guild_id == guild_id, PlayerWorld.user_id == user_id, PlayerWorld.visited < world)
+        .values(visited=world)
+        .execution_options(synchronize_session=False)
+    )
     await session.commit()
     _current[(guild_id, user_id)] = world
+    return first.rowcount == 1
 
 
 async def pool(session, scope: int | None) -> list[Animal]:

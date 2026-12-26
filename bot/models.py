@@ -236,6 +236,8 @@ class PlayerWorld(Base):
     user_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     current: Mapped[int] = mapped_column(default=1, server_default="1")
     unlocked: Mapped[int] = mapped_column(default=1, server_default="1")
+    # The last world whose guide they were shown, on their first visit.
+    visited: Mapped[int] = mapped_column(default=1, server_default="1")
 
 
 class WorldScope(Base):

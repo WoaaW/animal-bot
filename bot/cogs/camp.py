@@ -21,6 +21,7 @@ from ..models import Animal, Item, RaidAttack, RaidBoss, Rescue
 from ..stats import STATS, format_value, has_stats, power, profile_of
 from .raid_display import bar
 from .raids import _members, _odds_line, _traits_line, play_fight
+from .world_guide import guide_embed
 from .rolls import RARITY_COLOR, RARITY_LABEL, _fold, format_appeal, format_number
 
 PAGE_SIZE = 8
@@ -266,7 +267,13 @@ class CampView(discord.ui.View):
         self.button("Récolter", self.collect, emoji="🌿", style=discord.ButtonStyle.success,
                     disabled=reserve.pending <= 0)
         self.button("Actualiser", self.refresh, emoji="🔄")
+        if guide_embed(self.world) is not None:
+            self.button("Guide", lambda: self.go("guide"), emoji="📜")
         return embed
+
+    async def guide(self, session):
+        self.button("Retour", lambda: self.go("home"))
+        return guide_embed(self.world)
 
     async def refresh(self):
         pass
@@ -521,7 +528,7 @@ class CampView(discord.ui.View):
             handler = {
                 "home": self.home, "team": self.team_page, "collection": self.collection,
                 "animal": self.animal, "items": self.items, "item": self.item,
-                "equip": self.equip_page, "raid": self.raid,
+                "equip": self.equip_page, "raid": self.raid, "guide": self.guide,
             }[self.page]
             embed = await handler(session)
         if embed is None:

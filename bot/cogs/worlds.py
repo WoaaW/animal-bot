@@ -11,6 +11,7 @@ from .. import worlds
 from ..config import PREFIX
 from ..db import SessionLocal
 from .portal import notify_unlock
+from .world_guide import guide_embed
 
 
 class Worlds(commands.Cog):
@@ -45,9 +46,10 @@ class Worlds(commands.Cog):
             if number == current:
                 await ctx.send(f"Tu es déjà dans le monde **{worlds.WORLD[number].name}**.")
                 return
-            await worlds.move_to(session, ctx.guild.id, ctx.author.id, number)
+            first = await worlds.move_to(session, ctx.guild.id, ctx.author.id, number)
         world = worlds.WORLD[number]
-        await ctx.send(f"🌀 {ctx.author.mention} passe dans le monde {world.emoji} **{world.name}**…")
+        await ctx.send(f"🌀 {ctx.author.mention} passe dans le monde {world.emoji} **{world.name}**…",
+                       embed=guide_embed(number) if first else None)
 
 
 async def setup(bot: commands.Bot):
