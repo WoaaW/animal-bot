@@ -257,7 +257,7 @@ class CampView(discord.ui.View):
         if rescue_id is not None:
             stmt = stmt.where(Rescue.id == rescue_id)
         rows = [(r, a) for r, a in (await session.execute(stmt)).all()]
-        return sorted(rows, key=lambda ra: (ra[1].name, -power(*ra), ra[0].id))
+        return sorted(rows, key=lambda ra: (-power(*ra), ra[1].name, ra[0].id))
 
     async def open_animal(self, rescue_id):
         self.origin = self.page
@@ -363,7 +363,7 @@ class CampView(discord.ui.View):
         embed = discord.Embed(title=f"📖 Tes animaux · {len(rows)} exemplaires",
                               description="\n".join(copy_line(r, a) for r, a in shown) or empty, color=COLOR)
         self.search_button()
-        embed.set_footer(text=f"Page {self.index + 1}/{count} · Doublons : le plus fort en premier.")
+        embed.set_footer(text=f"Page {self.index + 1}/{count} · Du plus puissant au moins puissant.")
         team = await teams.team_of(session, self.scope, self.owner_id)
         size = await teams.team_size(session, self.scope, self.owner_id)
         held = await equipped_on(session, [r.id for r, _ in [*team, *shown]])

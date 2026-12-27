@@ -331,6 +331,13 @@ class CampTests(support.DatabaseFileTests):
         await self.join(vif)
         self.assertTrue((await self.menu())[feroce.id].description.startswith("Féroce · ✨ active Vif · "))
 
+    async def test_animals_strongest_first(self):
+        await self.add_species("vif", "precis", "feroce")
+        async with self.sessions() as session:
+            powers = [power(*row) for row in await self.view.owned(session)]
+        self.assertEqual(len(powers), 5)
+        self.assertEqual(powers, sorted(powers, reverse=True))
+
     async def test_twins_strongest_first(self):
         async with self.sessions() as session:
             for copy, attack in zip(self.copies, (1, 9)):
