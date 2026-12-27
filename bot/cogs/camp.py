@@ -37,11 +37,44 @@ def page_slice(rows, index, size=PAGE_SIZE):
 
 
 def copy_line(rescue, animal):
+    trait = TRAIT.get(animal.trait)
     return (
         f"{profile_of(animal).emoji} **{animal.name}** {format_appeal(rescue.appeal)}"
         f" · {RARITY_LABEL[animal.rarity]} · {power_emoji()} {power(rescue, animal)}"
+        + (f" · {trait.emoji} {trait.label}" if trait else "")
         + (f" · {ROW_LABEL[rescue.team]}" if rescue.team in ROW_LABEL else "")
     )
+
+
+def trait_gains(team, copy, held) -> dict[str, str]:
+    """What adding `copy` to `team` would do to its traits, by the fight's own
+    rules (species, engraved bones, mythics): trait → "✨ active Vif"."""
+    def levels(members):
+        working = working_items([tuple(i.kind for i in held.get(r.id, [])) for r, _ in members])
+        effective = {r.id: [i for i in held.get(r.id, []) if i.kind in kinds]
+                     for (r, _), kinds in zip(members, working)}
+        return team_traits(_members(members, effective))
+
+    before, after = levels(team), levels([*team, copy])
+    gains = {}
+    for key, level in after.items():
+        old = before.get(key, 0)
+        if level > old:
+            verb = "✨ active" if not old else "⏫ double" if level == 2 * old else "⏫ renforce"
+            gains[key] = f"{verb} {TRAIT[key].label}"
+    return gains
+
+
+def copy_option(rescue, animal, gains=None):
+    """A copy in a select menu: its trait as the icon and first below the
+    name (phones cut the end), with what it would bring to the team."""
+    gains = dict(gains or {})
+    trait = TRAIT.get(animal.trait)
+    profile = profile_of(animal)
+    first = gains.pop(trait.key, trait.label) if trait else None
+    details = [first, *gains.values(), profile.label, RARITY_LABEL[animal.rarity], f"Puissance {power(rescue, animal)}"]
+    return discord.SelectOption(label=f"{animal.name} {format_appeal(rescue.appeal)}"[:100], value=str(rescue.id),
+                                emoji=(trait or profile).emoji, description=" · ".join(filter(None, details))[:100])
 
 
 def animal_card(rescue, animal, held, expanded=False):
@@ -72,7 +105,7 @@ def animal_card(rescue, animal, held, expanded=False):
 
 
 class SearchModal(discord.ui.Modal, title="Filtrer la liste"):
-    query = discord.ui.TextInput(label="Nom ou mot-clé", required=False, max_length=100)
+    query = discord.ui.TextInput(label="Nom ou mot-clé", placeholder="Nom, trait, rareté…", required=False, max_length=100)
 
     def __init__(self, view):
         super().__init__(timeout=180)
@@ -323,28 +356,29 @@ class CampView(discord.ui.View):
             embed.add_field(name="Attention", value="Certains animaux ne tiennent pas dans l'équipe de combat.", inline=False)
         embed.set_footer(text=f"Page {self.index + 1}/{count} · Sélectionne un animal pour voir ses détails.")
         self.button("Ajouter un animal", lambda: self.go("collection"), emoji="➕")
-        self.choose([self.copy_option(r, a) for r, a in shown], self.open_animal, "Choisir un combattant")
+        self.choose([copy_option(r, a) for r, a in shown], self.open_animal, "Choisir un combattant")
         self.pagination(count)
         return embed
-
-    @staticmethod
-    def copy_option(rescue, animal):
-        return discord.SelectOption(label=f"{animal.name} {format_appeal(rescue.appeal)}"[:100],
-                                    value=str(rescue.id), emoji=profile_of(animal).emoji,
-                                    description=f"#{rescue.id} · {RARITY_LABEL[animal.rarity]} · Puissance {power(rescue, animal)}"[:100])
 
     async def collection(self, session):
         rows = await self.owned(session)
         if self.query:
             needle = _fold(self.query)
-            rows = [(r, a) for r, a in rows if needle in _fold(f"{a.name} {a.scientific_name} {RARITY_LABEL[a.rarity]} #{r.id}")]
+            rows = [(r, a) for r, a in rows if needle in _fold(
+                f"{a.name} {a.scientific_name} {RARITY_LABEL[a.rarity]} "
+                f"{TRAIT[a.trait].label if a.trait in TRAIT else ''} #{r.id}")]
         shown, self.index, count = page_slice(rows, self.index)
         empty = "Aucun animal trouvé." if self.query else "Sauve un animal avec un roll pour commencer."
         embed = discord.Embed(title=f"📖 Tes animaux · {len(rows)} exemplaires",
                               description="\n".join(copy_line(r, a) for r, a in shown) or empty, color=COLOR)
         self.search_button()
         embed.set_footer(text=f"Page {self.index + 1}/{count} · Les doublons sont affichés séparément.")
-        self.choose([self.copy_option(r, a) for r, a in shown], self.open_animal, "Inspecter un animal")
+        team = await teams.team_of(session, self.scope, self.owner_id)
+        size = await teams.team_size(session, self.scope, self.owner_id)
+        held = await equipped_on(session, [r.id for r, _ in [*team, *shown]])
+        kept = teams.fitting(team, held, size)
+        self.choose([copy_option(r, a, None if r.team else trait_gains(kept, (r, a), held)) for r, a in shown],
+                    self.open_animal, "Inspecter un animal")
         self.pagination(count)
         return embed
 
@@ -486,7 +520,7 @@ class CampView(discord.ui.View):
         embed = discord.Embed(title=f"Équiper : {item_name(item)}",
                               description="\n".join(copy_line(r, a) for r, a in shown) or "Ton équipe est vide.", color=COLOR)
         embed.set_footer(text=f"Page {self.index + 1}/{count}")
-        self.choose([self.copy_option(r, a) for r, a in shown], self.equip_item, "Choisir un combattant")
+        self.choose([copy_option(r, a) for r, a in shown], self.equip_item, "Choisir un combattant")
         self.button("Retour", self.back_to_item)
         self.pagination(count)
         return embed

@@ -4,13 +4,13 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import support
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from bot import emojis, zones
 from bot.cogs.camp import Camp, CampView, animal_card, page_slice
 from bot.cogs.fights import show_fight
 from bot.cogs.detail_view import DetailView
-from bot.combat import FRONT, simulate
+from bot.combat import FRONT, TRAIT, simulate
 from bot.models import Animal, Item, PlayerState, PlayerWorld, Rescue, WorldScope
 from bot.stats import STATS, give_stats
 import discord
@@ -271,6 +271,73 @@ class CampTests(support.DatabaseFileTests):
             await self.view.go("items")
             self.view.query = "abcdef"
             self.assertIn("Aucun objet", (await self.view.render()).description)
+
+    async def add_species(self, *traits):
+        """One copy of a new species per trait: their (copy, animal) pairs."""
+        async with self.sessions() as session:
+            pairs = []
+            for trait in traits:
+                n = await session.scalar(select(func.count(Animal.id)))
+                animal = Animal(name=f"Espèce {n}", scientific_name=f"E{n}", rarity="rare", world=2, trait=trait)
+                session.add(animal)
+                await session.flush()
+                copy = Rescue(guild_id=-1, user_id=1, animal_id=animal.id, appeal=3)
+                give_stats(copy, animal)
+                session.add(copy)
+                await session.flush()
+                pairs.append((copy, animal))
+            await session.commit()
+            return pairs
+
+    async def menu(self, page="collection"):
+        """Value → option of the page's select menu."""
+        await self.view.go(page)
+        await self.view.render()
+        return {int(o.value): o for c in self.view.children if isinstance(c, discord.ui.Select) for o in c.options}
+
+    async def join(self, copy):
+        self.view.selected = copy.id
+        await self.view.change_team(FRONT)
+
+    async def test_menus_tell_the_traits(self):
+        (vif, animal), (other, _), (third, _), (feroce, _) = await self.add_species("vif", "vif", "vif", "feroce")
+        async with self.sessions() as session:
+            twin = Rescue(guild_id=-1, user_id=1, animal_id=animal.id, appeal=3)
+            give_stats(twin, animal)
+            session.add(twin)
+            session.add(PlayerState(guild_id=-1, user_id=1, reserve_slots=4))
+            await session.commit()
+        options = await self.menu()
+        self.assertEqual(str(options[vif.id].emoji), TRAIT["vif"].emoji)
+        self.assertRegex(options[vif.id].description, "^Vif · Équilibré · rare · Puissance ")
+        self.assertIn("🏃 Vif", (await self.view.render()).description)
+        await self.join(vif)
+        options = await self.menu()
+        self.assertTrue(options[other.id].description.startswith("✨ active Vif · "))
+        for copy in (vif, twin, feroce):  # in the team, same species, alone with its trait
+            self.assertNotRegex(options[copy.id].description, "✨|⏫")
+        await self.join(other)
+        self.assertTrue((await self.menu())[third.id].description.startswith("⏫ double Vif · "))
+        await self.join(third)
+        self.assertNotRegex((await self.menu())[twin.id].description, "✨|⏫")
+        self.assertTrue((await self.menu("team"))[vif.id].description.startswith("Vif · "))
+
+    async def test_gains_count_an_engraved_bone(self):
+        (vif, _), (feroce, _) = await self.add_species("vif", "feroce")
+        async with self.sessions() as session:
+            session.add(Item(guild_id=-1, user_id=1, kind="os_grave", rarity="rare", trait="vif", rescue_id=feroce.id))
+            await session.commit()
+        await self.join(vif)
+        self.assertTrue((await self.menu())[feroce.id].description.startswith("Féroce · ✨ active Vif · "))
+
+    async def test_search_by_trait(self):
+        (precis, _), (vif, _) = await self.add_species("precis", "vif")
+        await self.view.go("collection")
+        for query in ("précis", "PRECIS"):
+            self.view.query = query
+            embed = await self.view.render()
+            self.assertIn("1 exemplaires", embed.title)
+            self.assertIn("Précis", embed.description)
 
     async def test_items_screens(self):
         self.view.selected = self.copies[0].id
