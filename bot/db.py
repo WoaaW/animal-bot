@@ -29,6 +29,15 @@ def _add_missing_columns(conn) -> None:
             conn.exec_driver_sql(ddl)
 
 
+def _update_indexes(conn) -> None:
+    # Like columns, create_all doesn't add a new index to an existing table.
+    for table in Base.metadata.sorted_tables:
+        for index in table.indexes:
+            index.create(conn, checkfirst=True)
+    # Replaced by ix_rolls_player, which starts with the same column.
+    conn.exec_driver_sql("DROP INDEX IF EXISTS ix_rolls_guild_id")
+
+
 def _drop_removed_unique_constraints(conn) -> None:
     # SQLite can't ALTER a constraint away, so a table still carrying a unique
     # constraint the model dropped (e.g. rescues' old one-rescuer-per-animal
@@ -120,6 +129,7 @@ async def init_db() -> None:
         await conn.run_sync(Base.metadata.create_all)
         await conn.run_sync(_drop_removed_unique_constraints)
         await conn.run_sync(_add_missing_columns)
+        await conn.run_sync(_update_indexes)
         await conn.run_sync(_roll_missing_appeal)
         await conn.run_sync(_refund_multi_roll)
         await conn.run_sync(_refund_appeal_over_cap)

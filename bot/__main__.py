@@ -4,6 +4,7 @@ import logging
 import discord
 from discord.ext import commands
 
+from . import backup
 from .config import DEV_GUILD_ID, DISCORD_TOKEN, PREFIX
 from .db import init_db
 
@@ -47,6 +48,11 @@ async def on_interaction(interaction: discord.Interaction):
 
 
 @bot.event
+async def setup_hook():
+    bot.backups = asyncio.create_task(backup.daily())
+
+
+@bot.event
 async def on_ready():
     print(f"Connecté en tant que {bot.user}")
     try:
@@ -65,6 +71,8 @@ async def on_ready():
 
 async def main():
     logging.basicConfig(level=logging.INFO)
+    # Before init_db, so an update's schema changes come after a copy.
+    await backup.backup_if_due()
     await init_db()
     async with bot:
         await bot.load_extension("bot.cogs.rolls")

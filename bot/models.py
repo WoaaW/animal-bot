@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, String, Text, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -57,9 +57,12 @@ class Roll(Base):
     player's upgrades and the pool's rarities change afterwards."""
 
     __tablename__ = "rolls"
+    # The dinosaur pity reads one player's rolls on every roll command, and
+    # this table only ever grows.
+    __table_args__ = (Index("ix_rolls_player", "guild_id", "user_id"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    guild_id: Mapped[int] = mapped_column(BigInteger, index=True)
+    guild_id: Mapped[int] = mapped_column(BigInteger)
     user_id: Mapped[int] = mapped_column(BigInteger)
     animal_id: Mapped[int] = mapped_column(ForeignKey("animals.id"))
     rarity: Mapped[str] = mapped_column(String(20))
