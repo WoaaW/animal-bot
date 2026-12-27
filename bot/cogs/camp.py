@@ -20,7 +20,7 @@ from ..emojis import plain
 from ..items import ITEM, ITEM_RARITIES, equip, equipped_on, item_name, item_option, items_of, unequip
 from ..item_synergies import active_affinities, families_of, suggestions
 from ..models import Animal, Item, Rescue
-from ..stats import STATS, format_value, has_stats, power, profile_of
+from ..stats import STATS, format_value, has_stats, power, power_emoji, profile_of
 from .fights import _members, _traits_line, result_lines, show_fight, zone_embed
 from .world_guide import guide_embed
 from .rolls import RARITY_COLOR, RARITY_LABEL, _fold, format_appeal, format_number
@@ -39,7 +39,7 @@ def page_slice(rows, index, size=PAGE_SIZE):
 def copy_line(rescue, animal):
     return (
         f"{profile_of(animal).emoji} **{animal.name}** {format_appeal(rescue.appeal)}"
-        f" · {RARITY_LABEL[animal.rarity]} · 💪 {power(rescue, animal)}"
+        f" · {RARITY_LABEL[animal.rarity]} · {power_emoji()} {power(rescue, animal)}"
         + (f" · {ROW_LABEL[rescue.team]}" if rescue.team in ROW_LABEL else "")
     )
 
@@ -51,7 +51,7 @@ def animal_card(rescue, animal, held, expanded=False):
     embed = discord.Embed(
         title=animal.name,
         description=f"{RARITY_LABEL[animal.rarity]} · {format_appeal(rescue.appeal)}\n"
-                    f"{profile.emoji} {profile.label} · 💪 {power(rescue, animal)}",
+                    f"{profile.emoji} {profile.label} · {power_emoji()} {power(rescue, animal)}",
         color=RARITY_COLOR[animal.rarity],
     )
     if animal.image_url:

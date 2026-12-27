@@ -42,7 +42,7 @@ from ..economy import (
 from ..models import Animal, CollectionWish, Rescue, Roll, Wish
 from ..settings import get_settings, settings_of
 from ..combat import TRAIT
-from ..stats import STATS, format_stats, format_value, give_stats, has_stats, power, profile_of, stat_bounds
+from ..stats import STATS, format_stats, format_value, give_stats, has_stats, power, power_emoji, profile_of, stat_bounds
 from .detail_view import DetailView
 from .portal import announce_rescue
 
@@ -332,7 +332,9 @@ def add_stats_field(embed: discord.Embed, animal: Animal, rescues: list[Rescue])
         f"{format_value(s, stat_bounds(animal, highest, s)[1])}"
         for s in STATS
     )
-    legend = " · ".join(f"{s.emoji} {s.label}" for s in STATS)
+    # The power's icon only here: a custom emoji on every copy's line would
+    # overflow the field.
+    legend = " · ".join([f"{power_emoji()} **Puissance**", *(f"{s.emoji} {s.label}" for s in STATS)])
     lines = [f"Profil : {profile.emoji} **{profile.label}**"]
     trait = TRAIT.get(animal.trait)
     if trait:
@@ -341,12 +343,15 @@ def add_stats_field(embed: discord.Embed, animal: Animal, rescues: list[Rescue])
         lines.append(f"{ARENA_BADGE} Boss d'une zone : ne se roll pas.")
     lines += [legend, f"Possibles : {ranges}"]
     ranked = sorted((r for r in rescues if r.hp), key=lambda r: power(r, animal), reverse=True)
-    for rescue in ranked[:MAX_STAT_COPIES]:
-        lines.append(f"{format_appeal(rescue.appeal)} · 💪 {power(rescue, animal)} · {format_stats(rescue)}")
-    if len(ranked) > MAX_STAT_COPIES:
-        lines.append(f"… et {len(ranked) - MAX_STAT_COPIES} autres")
-    text = "\n".join(lines)
-    embed.add_field(name="Stats de combat", value=text if len(text) <= 1024 else text[:1021] + "…", inline=False)
+    copies = [f"{format_appeal(r.appeal)} · **{power(r, animal)}** · {format_stats(r)}" for r in ranked]
+    shown = copies[:MAX_STAT_COPIES]
+    while True:  # whole lines only, never an emoji cut in half
+        more = [f"… et {len(copies) - len(shown)} autres"] if len(shown) < len(copies) else []
+        text = "\n".join(lines + shown + more)
+        if len(text) <= 1024 or not shown:
+            break
+        shown.pop()
+    embed.add_field(name="Stats de combat", value=text, inline=False)
 
 
 async def _collection_wishers(session, guild_id: int, animal: Animal) -> dict[int, list[str]]:
@@ -1765,7 +1770,7 @@ class Rolls(commands.Cog):
             ranked = sorted((r for r in stat_copies if r.hp), key=lambda r: power(r, found), reverse=True)
             lines.append(f"{len(copies)} exemplaire(s) dans ta réserve")
             if ranked:
-                lines.append(f"Meilleur : {format_appeal(ranked[0].appeal)} · 💪 {power(ranked[0], found)}")
+                lines.append(f"Meilleur : {format_appeal(ranked[0].appeal)} · {power_emoji()} {power(ranked[0], found)}")
             if found.boss:
                 lines.append("Boss d'une zone : ne se roll pas.")
             summary.add_field(name="Combat", value="\n".join(lines), inline=False)

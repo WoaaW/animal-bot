@@ -88,6 +88,29 @@ class EmojiTests(unittest.TestCase):
         self.assertEqual(len(MARKUP.findall(name)), 2)
         self.assertEqual(emojis.plain(name), f"{ITEM['os_grave'].standard_emoji} Os gravé (🏃 Vif)")
 
+    def test_power_in_info(self):
+        """The longest /info stats field: every emoji custom, many copies."""
+        import discord
+        from bot.cogs.camp import copy_line
+        from bot.cogs.rolls import add_stats_field
+
+        self.everything_custom()
+        for trait in TRAIT:
+            animal = Animal(name="A", scientific_name="A", rarity="mythic", world=2, trait=trait, taxa="|Biota|")
+            copies = [Rescue(appeal=6) for _ in range(15)]
+            for copy in copies:
+                give_stats(copy, animal)
+            embed = discord.Embed()
+            add_stats_field(embed, animal, copies)
+            text = embed.fields[0].value
+            self.assertLessEqual(len(text), 1024)
+            self.assertIn("<:stat_puissance_patte_", text)
+            shown = text.count("**1")  # powers, 160 to 179
+            self.assertGreaterEqual(shown, 5)
+            self.assertTrue(text.endswith(f"… et {15 - shown} autres"))
+            self.assertNotRegex(MARKUP.sub("", text), r"<a?:|:\d{5,}")
+        self.assertIn("<:stat_puissance_patte_", copy_line(copies[0], animal))
+
     def test_names(self):
         readme = (emojis.FOLDER / "README.md").read_text()
         for key in emojis.known_keys():

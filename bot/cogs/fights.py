@@ -18,7 +18,7 @@ from ..db import SessionLocal
 from ..economy import CURRENCY_NAME
 from ..items import ITEM, ITEM_RARITIES, ITEMS_PER_ANIMAL, equip, equipped_on, format_item, item_name, items_of, unequip
 from ..models import Animal, Item, Rescue
-from ..stats import format_stats, has_stats, power, profile_of
+from ..stats import format_stats, has_stats, power, power_emoji, profile_of
 from .fight_display import Scene, round_pages, summary_embed
 from .detail_view import DetailView
 from .rolls import (
@@ -287,7 +287,7 @@ class Fights(commands.Cog):
             for r, a in members:
                 trait = TRAIT.get(a.trait)
                 lines.append(
-                    f"{profile_of(a).emoji} **{a.name}** {format_appeal(r.appeal)} · 💪 {power(r, a)}"
+                    f"{profile_of(a).emoji} **{a.name}** {format_appeal(r.appeal)} · {power_emoji()} {power(r, a)}"
                     + (f" · {trait.emoji} {trait.label}" if trait else "")
                     + (f"\n  {format_stats(r)}" if detailed else "")
                     + ("".join(f"\n  {format_item(i, RARITY_LABEL)}" for i in held.get(r.id, [])) if detailed else "")

@@ -206,6 +206,10 @@ def power(rescue, animal) -> int:
     return math.floor(100 * sum(fractions) / len(fractions))  # exact: Fractions
 
 
+def power_emoji() -> str:
+    return emojis.get("stat_puissance_patte", "💪")
+
+
 def format_value(stat: Stat, value: int) -> str:
     if stat.divisor == 1:
         return str(value)

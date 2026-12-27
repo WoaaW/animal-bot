@@ -85,3 +85,9 @@ normal. Sans image, l'emoji normal reste : tout peut se faire petit à petit.
 | `item_chaine_alimentaire` | 🍖 | Chaîne alimentaire |
 | `item_cambrien` | 💥 | Explosion cambrienne |
 | `item_dernier_geant` | 🦕 | Dernier des géants |
+
+## Autres
+
+| Nom du fichier | Emoji actuel | Pour |
+|---|---|---|
+| `stat_puissance_patte` | 💪 | Puissance d'un animal |

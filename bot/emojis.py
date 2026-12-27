@@ -47,7 +47,7 @@ def known_keys() -> list[str]:
     from .stats import PROFILE
 
     return ([f"trait_{t.key}" for t in TRAITS] + [f"profile_{p.key}" for p in PROFILE.values()]
-            + [f"item_{i.key}" for i in ITEMS])
+            + [f"item_{i.key}" for i in ITEMS] + ["stat_puissance_patte"])
 
 
 async def sync(client: discord.Client, folder: Path = FOLDER) -> None:
