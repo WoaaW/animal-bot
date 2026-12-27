@@ -326,7 +326,7 @@ La première de chaque animal est souvent celle d'avant le changement.
 **Lystrosaurus**
 
 - https://upload.wikimedia.org/wikipedia/commons/4/45/Lystrosaurus_embryo.png
-- https://upload.wikimedia.org/wikipedia/commons/3/3d/Lystrosaurus.jpg
+- https://upload.wikimedia.org/wikipedia/commons/5/50/202012_Lystrosaurus.png
 - https://upload.wikimedia.org/wikipedia/commons/c/c9/Lystrosaurus_murrayi_and_Proterosuchus_fergusi.jpg
 - https://upload.wikimedia.org/wikipedia/commons/3/3f/Lystr_murr1DB.jpg
 
@@ -374,3 +374,55 @@ La première de chaque animal est souvent celle d'avant le changement.
 
 - https://upload.wikimedia.org/wikipedia/commons/6/62/Pakicetus_inachus.jpg
 - https://upload.wikimedia.org/wikipedia/commons/5/57/Pakicetas_sp.png
+
+**Pikaia**
+
+- https://upload.wikimedia.org/wikipedia/commons/c/cd/202010_Pikaia_gracilens_%28flipped%29.png
+- https://upload.wikimedia.org/wikipedia/commons/5/54/Pikaia_BW.jpg
+- https://upload.wikimedia.org/wikipedia/commons/e/e8/Pikaia_gracilens_B.jpg
+- https://upload.wikimedia.org/wikipedia/commons/0/0e/Pikaia.png
+
+**Platybelodon**
+
+- https://upload.wikimedia.org/wikipedia/commons/b/b9/Platybelodon_NT_small.jpg
+- https://upload.wikimedia.org/wikipedia/commons/7/7c/Platybelodon.png
+- https://upload.wikimedia.org/wikipedia/commons/5/57/Platybelodon_environment.jpg
+
+**Plesiadapis**
+
+- https://upload.wikimedia.org/wikipedia/commons/6/6f/Plesiadapis3_NT.jpg
+
+**Plesiosaurus**
+
+- https://upload.wikimedia.org/wikipedia/commons/0/07/Plesiosaurus_dolichodeirus.png
+- https://upload.wikimedia.org/wikipedia/commons/a/ac/Reptiles_That_Invaded_The_Seas_by_Knight.jpg
+- https://upload.wikimedia.org/wikipedia/commons/0/0c/In_the_Days_of_the_Sea_Monsters_Plesiosaurus_and_Ichthyosaurus_b1072272_018_tif_9s161666b.tif
+- https://upload.wikimedia.org/wikipedia/commons/8/87/Extinct_monsters_and_creatures_of_other_days_%286288293639%29.jpg
+
+**Proconsul**
+
+- https://upload.wikimedia.org/wikipedia/commons/2/23/Proconsul_africanus.jpg
+
+**Rhamphorhynchus**
+
+- https://upload.wikimedia.org/wikipedia/commons/4/4e/Rhamphorhynchus_DB.jpg
+- https://upload.wikimedia.org/wikipedia/commons/1/17/Rhamphorhynchus_eating_Plesioteuthis.jpg
+- https://upload.wikimedia.org/wikipedia/commons/0/0f/Rhamphorhynchus_life_restoration.png
+
+**Shonisaurus**
+
+- https://upload.wikimedia.org/wikipedia/commons/5/56/Shonisaurus_popularisDB.jpg
+- https://upload.wikimedia.org/wikipedia/commons/4/48/Shastasauridae.jpg
+- https://upload.wikimedia.org/wikipedia/commons/2/29/Shonisaurus.png
+- https://upload.wikimedia.org/wikipedia/commons/9/95/Shonisaurus_BW_2.jpg
+
+**Sivatherium**
+
+- https://upload.wikimedia.org/wikipedia/commons/0/05/MEPAN_Sivatherium.jpg
+- https://upload.wikimedia.org/wikipedia/commons/a/ac/Extinct_monsters_BHL20699753.jpg
+- https://upload.wikimedia.org/wikipedia/commons/a/a5/Tierwanderungen_in_der_Urwelt_-_Fig._17_Sivatherium.jpg
+- https://upload.wikimedia.org/wikipedia/commons/8/8d/Benjamin_Waterhouse_Hawkins_Pleistocene_Fauna_of_Asia.jpg
+
+**Spriggina**
+
+- https://upload.wikimedia.org/wikipedia/commons/c/c4/Spriggina.jpg
