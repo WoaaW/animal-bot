@@ -205,3 +205,57 @@ La première de chaque animal est souvent celle d'avant le changement.
 - https://upload.wikimedia.org/wikipedia/commons/8/87/Elasmosaurus_platyurus_paleobiology.jpg
 - https://upload.wikimedia.org/wikipedia/commons/9/9c/Elasmosaurus.jpg
 - https://upload.wikimedia.org/wikipedia/commons/1/13/Extinct_monsters_BHL23904414.jpg
+
+**Elasmotherium**
+
+- https://upload.wikimedia.org/wikipedia/commons/9/90/Elasmotherium_cauc1DB.jpg
+- https://upload.wikimedia.org/wikipedia/commons/4/47/Elasm062.jpg
+- https://upload.wikimedia.org/wikipedia/commons/0/0c/1907_500_elasmotherium.jpg
+- https://upload.wikimedia.org/wikipedia/commons/9/9d/Siberian_unicorn.jpg
+
+**Eudimorphodon**
+
+- https://upload.wikimedia.org/wikipedia/commons/0/0d/Eudimorphodon_NT_small.jpg
+- https://upload.wikimedia.org/wikipedia/commons/c/c3/Eopterosaurs.jpg
+
+**Eusthenopteron**
+
+- https://upload.wikimedia.org/wikipedia/commons/e/e5/Eusthenopteron_foordi_Guide_to_the_Gallery_of_Fishes.jpg
+- https://upload.wikimedia.org/wikipedia/commons/b/b2/Eusthenopteron_foordi.png
+
+**Gastornis**
+
+- https://upload.wikimedia.org/wikipedia/commons/d/db/Gastornis_giganteus_restoration.jpeg
+- https://upload.wikimedia.org/wikipedia/commons/1/1a/Gastornis_geiselensis24DB.jpg
+- https://upload.wikimedia.org/wikipedia/commons/f/f2/Gastornis_EF.jpg
+
+**Gomphotherium**
+
+- https://upload.wikimedia.org/wikipedia/commons/d/dd/Gomphotherium_NT_small.jpg
+- https://upload.wikimedia.org/wikipedia/commons/1/14/Gomphotherium_Horsfall.jpg
+- https://upload.wikimedia.org/wikipedia/commons/c/cf/Pliocene_Rhinoceros%2C_Mastodonts%2C_Oreodonts_by_Knight.jpg
+
+**Hatzegopteryx**
+
+- https://upload.wikimedia.org/wikipedia/commons/6/6a/Hatzegopteryx_thambema.png
+- https://upload.wikimedia.org/wikipedia/commons/c/c0/Hatzegopteryx_Male.png
+
+**Helicoprion**
+
+- https://upload.wikimedia.org/wikipedia/commons/b/b5/Helicoprion_reccon.png
+- https://upload.wikimedia.org/wikipedia/en/2/2a/F._John_Tiere_der_Urwelt_Helicoprion_and_Xenacanthus_1910.jpg
+- https://upload.wikimedia.org/wikipedia/commons/2/25/Helicoprion_as_chimeroid.jpg
+
+**Hipparion**
+
+- https://upload.wikimedia.org/wikipedia/commons/5/55/Hipparion_cornelianum.jpg
+- https://upload.wikimedia.org/wikipedia/commons/a/a8/Hipparion_forcei_NT.jpg
+- https://upload.wikimedia.org/wikipedia/commons/c/ce/Hipparion_reconstruction%2C_from_Abel%2C_O._%281919%29._Die_St%C3%A4mme_der_Wirbeltiere.jpg
+- https://upload.wikimedia.org/wikipedia/commons/9/94/Vallesian_Cerro_de_los_Batallones_environment_and_fauna.jpg
+
+**Homotherium**
+
+- https://upload.wikimedia.org/wikipedia/commons/6/69/Homotherium_killing.png
+- https://upload.wikimedia.org/wikipedia/commons/3/3b/Homotherium_life_reconstruction.png
+- https://upload.wikimedia.org/wikipedia/commons/c/c4/Busto_de_Homotherium.png
+- https://upload.wikimedia.org/wikipedia/commons/8/8e/Africa_-_the_evolution_of_a_continent_and_its_large_mammal_fauna_%282006%29_fig._16.png
