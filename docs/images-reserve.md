@@ -216,7 +216,7 @@ La première de chaque animal est souvent celle d'avant le changement.
 **Eudimorphodon**
 
 - https://upload.wikimedia.org/wikipedia/commons/0/0d/Eudimorphodon_NT_small.jpg
-- https://upload.wikimedia.org/wikipedia/commons/c/c3/Eopterosaurs.jpg
+- https://upload.wikimedia.org/wikipedia/commons/d/da/Eudimorphodon_BW.jpg
 
 **Eusthenopteron**
 
@@ -259,3 +259,59 @@ La première de chaque animal est souvent celle d'avant le changement.
 - https://upload.wikimedia.org/wikipedia/commons/3/3b/Homotherium_life_reconstruction.png
 - https://upload.wikimedia.org/wikipedia/commons/c/c4/Busto_de_Homotherium.png
 - https://upload.wikimedia.org/wikipedia/commons/8/8e/Africa_-_the_evolution_of_a_continent_and_its_large_mammal_fauna_%282006%29_fig._16.png
+
+**Hyaenodon**
+
+- https://upload.wikimedia.org/wikipedia/commons/a/a3/Hyaenodon_mustelinusDB.jpg
+- https://upload.wikimedia.org/wikipedia/commons/a/a7/Hyaenodon_macrocephalus.jpg
+- https://upload.wikimedia.org/wikipedia/commons/a/a2/Hyaenodon_and_Leptomeryx.jpg
+
+**Hylonomus**
+
+- https://upload.wikimedia.org/wikipedia/commons/5/5c/Dawson_1863_air_breathers.png
+
+**Hyène des cavernes**
+
+- https://upload.wikimedia.org/wikipedia/commons/5/5d/Crocutacrocutaspelaea.png
+- https://upload.wikimedia.org/wikipedia/commons/e/e3/Prehistorische_dierenresten_uit_Noord-Brabant_%281998%29_fig._18.png
+- https://upload.wikimedia.org/wikipedia/commons/4/45/SAUQU%C3%89_ET_AL._%282017%29_CROCUTA_SPELAEA_IN_IBERIA_fig._18.png
+
+**Ichthyornis**
+
+- https://upload.wikimedia.org/wikipedia/commons/6/6d/Ichthyornis_%26_Clidastes.png
+- https://upload.wikimedia.org/wikipedia/commons/8/89/Ichthyornis.jpg
+- https://upload.wikimedia.org/wikipedia/commons/f/f2/Ichthyornis_BW.jpg
+
+**Ichthyosaurus**
+
+- https://upload.wikimedia.org/wikipedia/commons/3/3f/Ichthyosaurus_BW.jpg
+- https://upload.wikimedia.org/wikipedia/commons/8/89/Ichthyosaurus.png
+- https://upload.wikimedia.org/wikipedia/commons/d/dd/SS2876364.jpg
+- https://upload.wikimedia.org/wikipedia/commons/2/22/Mosasaurus_ichthyosaurus.jpg
+
+**Ichthyostega**
+
+- https://upload.wikimedia.org/wikipedia/commons/a/a2/Ichthyostega_stensioei.png
+- https://upload.wikimedia.org/wikipedia/commons/7/7f/Ichthyostega_BW.jpg
+
+**Inostrancevia**
+
+- https://upload.wikimedia.org/wikipedia/commons/3/37/Inostrancevia_DB.jpg
+- https://upload.wikimedia.org/wikipedia/commons/3/32/Inostrancevia_africana.jpg
+- https://upload.wikimedia.org/wikipedia/commons/a/ac/Inostrancevia_reconstruction.jpg
+
+**Jaguar européen**
+
+- https://upload.wikimedia.org/wikipedia/commons/5/53/Panthera_gombaszoegensis.jpg
+
+**Kronosaurus**
+
+- https://upload.wikimedia.org/wikipedia/commons/9/97/Kronosaurus2_NT.jpg
+- https://upload.wikimedia.org/wikipedia/commons/4/40/Kronosaurus_hunt1DB.jpg
+- https://upload.wikimedia.org/wikipedia/commons/e/e7/Kronosaurus.jpg
+
+**Leptictidium**
+
+- https://upload.wikimedia.org/wikipedia/commons/7/7a/Leptictidium.jpg
+- https://upload.wikimedia.org/wikipedia/commons/a/ac/Leptictidium.png
+- https://upload.wikimedia.org/wikipedia/commons/4/44/Leptictidium_Artist%27s_Impression.png
