@@ -142,3 +142,66 @@ La première de chaque animal est souvent celle d'avant le changement.
 **Chalicotherium**
 
 - https://upload.wikimedia.org/wikipedia/commons/0/02/Chalicotherium_brevirostris_DB24.jpg
+
+**Cynognathus**
+
+- https://upload.wikimedia.org/wikipedia/commons/f/fd/Cynognathus_BW.jpg
+- https://upload.wikimedia.org/wikipedia/commons/f/ff/Mammal_like_reptiles_by_Knight.jpg
+- https://upload.wikimedia.org/wikipedia/commons/1/18/Cynognathus_crateronotus.png
+- https://upload.wikimedia.org/wikipedia/commons/8/8f/Cynognathus_crateronotus.jpg
+
+**Deinosuchus**
+
+- https://upload.wikimedia.org/wikipedia/commons/d/d0/Deinosuchus_illustration_Andrey_Atuchin.jpg
+- https://upload.wikimedia.org/wikipedia/commons/b/b1/Deinosuchus_hatcheri.png
+- https://upload.wikimedia.org/wikipedia/commons/e/e6/Deinosuchus_riograndensis.png
+
+**Deinotherium**
+
+- https://upload.wikimedia.org/wikipedia/commons/0/06/Deinotherium_bozasi_JG.png
+- https://upload.wikimedia.org/wikipedia/commons/1/1a/Tierwanderungen_in_der_Urwelt_-_Fig._16_Dinotherium.jpg
+- https://upload.wikimedia.org/wikipedia/commons/8/8b/Deinotherium12.jpg
+- https://upload.wikimedia.org/wikipedia/commons/2/26/Deinotherium.png
+
+**Dickinsonia**
+
+- https://upload.wikimedia.org/wikipedia/commons/6/62/Dickinsonia_costata_Ontogeny.jpg
+- https://upload.wikimedia.org/wikipedia/commons/b/ba/Dickinsonia_costata_A.jpg
+- https://upload.wikimedia.org/wikipedia/commons/b/b7/Dickinsonia_menneri_restoration.jpg
+
+**Dimorphodon**
+
+- https://upload.wikimedia.org/wikipedia/commons/6/68/Dimorphodon-macronyx_jconway.jpg
+- https://upload.wikimedia.org/wikipedia/commons/3/36/Dimorphodon2DB.jpg
+- https://upload.wikimedia.org/wikipedia/commons/e/e1/Dorygnathus_banthensis_%26_Dimorphodon_macronyx.jpg
+
+**Diprotodon**
+
+- https://upload.wikimedia.org/wikipedia/commons/9/9e/Diprotodon_optatum_%282%29.jpg
+- https://upload.wikimedia.org/wikipedia/commons/4/42/Dirpotodon_optatum.jpg
+- https://upload.wikimedia.org/wikipedia/commons/2/25/Evolution_in_the_past_%28Plate_55%29_BHL21155651.jpg
+- https://upload.wikimedia.org/wikipedia/commons/7/76/Thylacoleo_vs_Diprotodon_2.jpg
+
+**Dorudon**
+
+- https://upload.wikimedia.org/wikipedia/commons/9/97/Dorudon_serratus.png
+- https://upload.wikimedia.org/wikipedia/commons/1/1b/Dorudon_cropped.png
+
+**Dsungaripterus**
+
+- https://upload.wikimedia.org/wikipedia/commons/b/b9/Dsungaripterus_weii.png
+- https://upload.wikimedia.org/wikipedia/commons/e/ee/Dsungaripterus_weii.jpg
+
+**Edaphosaurus**
+
+- https://upload.wikimedia.org/wikipedia/commons/3/38/Edaphosaurus-cruciger_jconway.jpg
+- https://upload.wikimedia.org/wikipedia/commons/b/b6/EdaphosaurusDB.jpg
+- https://upload.wikimedia.org/wikipedia/commons/6/6a/Ed_novomexicanus1DB.jpg
+- https://upload.wikimedia.org/wikipedia/commons/2/2f/The_dinosaur_book_-_the_ruling_reptiles_and_their_relatives_%281951%29_%2820374153986%29.jpg
+
+**Elasmosaurus**
+
+- https://upload.wikimedia.org/wikipedia/commons/1/12/Elasmosaurus_NT.jpg
+- https://upload.wikimedia.org/wikipedia/commons/8/87/Elasmosaurus_platyurus_paleobiology.jpg
+- https://upload.wikimedia.org/wikipedia/commons/9/9c/Elasmosaurus.jpg
+- https://upload.wikimedia.org/wikipedia/commons/1/13/Extinct_monsters_BHL23904414.jpg
