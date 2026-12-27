@@ -1,0 +1,144 @@
+# Images de réserve
+
+D'autres images (Wikimedia Commons) pour les animaux de la Préhistoire, si celle en place ne plaît pas.
+Pour en changer : mettre le lien dans `image_url` de l'animal (`bot/data/animals.json`), puis `python -m bot.seed`.
+La première de chaque animal est souvent celle d'avant le changement.
+
+## Mythiques
+
+**Archaeopteryx**
+
+- https://upload.wikimedia.org/wikipedia/commons/f/f9/Archaeopteryx_NT.jpg
+- https://upload.wikimedia.org/wikipedia/commons/c/ce/Heinrich_Harder_-_Archeopteryx_1906.jpg
+- https://upload.wikimedia.org/wikipedia/commons/3/33/Archaeopteryx_lithographica_by_durbed.jpg
+
+**Dimetrodon**
+
+- https://upload.wikimedia.org/wikipedia/commons/a/a2/Dimetrodon8DB.jpg
+- https://upload.wikimedia.org/wikipedia/commons/5/50/Dimetrodon_Knight.jpg
+- https://upload.wikimedia.org/wikipedia/commons/f/fc/Dimetrodon_BW.jpg
+
+**Homme de Néandertal**
+
+- https://upload.wikimedia.org/wikipedia/commons/d/dc/Homo_sapiens_neanderthalensis-J%C3%A4ger.jpg
+- https://upload.wikimedia.org/wikipedia/commons/e/e0/Le_Moustier.jpg
+- https://upload.wikimedia.org/wikipedia/commons/5/50/Neanderthal_Flintworkers_%28Knight%2C_1920%29.jpg
+
+**Loup sinistre**
+
+- https://upload.wikimedia.org/wikipedia/commons/9/92/Canis_dirus_Sergiodlarosa.jpg
+- https://upload.wikimedia.org/wikipedia/commons/7/7b/Reconstruction_of_Canis_dirus_%28dire_wolf%29_%28Pleistocene%2C_North_America%29_1_%2832194351811%29.jpg
+- https://upload.wikimedia.org/wikipedia/commons/3/38/Smilodon_and_Canis_dirus.jpg
+
+**Mammouth**
+
+- https://upload.wikimedia.org/wikipedia/commons/7/79/Mammuthus_trogontherii122DB.jpg
+- https://upload.wikimedia.org/wikipedia/commons/4/43/Columbian_mammoth.jpg
+- https://upload.wikimedia.org/wikipedia/commons/c/c6/Imperial_mammoth_by_Knight.jpg
+
+**Mammut**
+
+- https://upload.wikimedia.org/wikipedia/commons/0/04/Mammut_americanum_Sergiodlarosa.jpg
+- https://upload.wikimedia.org/wikipedia/commons/6/69/Mastodon_color.jpg
+- https://upload.wikimedia.org/wikipedia/commons/3/38/Warren_mastodon.jpg
+
+**Megaloceros**
+
+- https://upload.wikimedia.org/wikipedia/commons/e/e5/Megaloceros.jpg
+- https://upload.wikimedia.org/wikipedia/commons/d/da/Knight_Megaloceros.jpg
+
+**Ours des cavernes**
+
+- https://upload.wikimedia.org/wikipedia/commons/d/d3/Ursus_spelaeus_Sergiodlarosa.jpg
+- https://upload.wikimedia.org/wikipedia/commons/a/a6/Heinrich_Harder_-_Ursus_1906.jpg
+
+**Ptéranodon**
+
+- https://upload.wikimedia.org/wikipedia/commons/1/1f/Pteranodon_longiceps_mmartyniuk_wiki.png
+- https://upload.wikimedia.org/wikipedia/commons/d/dd/Pteranodon_hharder.jpg
+
+**Rhinocéros laineux**
+
+- https://upload.wikimedia.org/wikipedia/commons/e/ea/Wooly_Rhino15.jpg
+- https://upload.wikimedia.org/wikipedia/commons/d/d3/Wooly_rhinoceros.jpg
+- https://upload.wikimedia.org/wikipedia/commons/2/2a/Extinct_monsters_BHL23904516.jpg
+
+**Quetzalcoatlus**
+
+- https://upload.wikimedia.org/wikipedia/commons/4/42/Quetzalcoatlus07.jpg
+- https://upload.wikimedia.org/wikipedia/commons/3/3b/Quetzalcoatlus_spNV.jpg
+- https://upload.wikimedia.org/wikipedia/commons/1/13/Quetzalcoatlus.jpg
+
+**Mégalodon**
+
+- https://upload.wikimedia.org/wikipedia/commons/f/f4/Megalodon_restoration.png
+- https://upload.wikimedia.org/wikipedia/commons/9/9e/VMNH_megalodon.jpg
+- https://upload.wikimedia.org/wikipedia/commons/a/ad/Carcharocles_%28or_Otodus%29_megalodon.jpg
+
+**Ptérodactyle**
+
+- https://upload.wikimedia.org/wikipedia/commons/f/f3/Hermann_pterodactylus_restoration1.png
+
+**Lion américain**
+
+- https://upload.wikimedia.org/wikipedia/commons/0/0f/American_Lion_Grand_Canyon.jpg
+- https://upload.wikimedia.org/wikipedia/commons/0/0b/PantheraLeoAtrox1.jpg
+
+**Paraceratherium**
+
+- https://upload.wikimedia.org/wikipedia/commons/b/ba/Paraceratherium_C_Knight.jpg
+- https://upload.wikimedia.org/wikipedia/commons/9/90/Paraceratherium_herd.jpg
+
+## Légendaires
+
+**Acanthostega**
+
+- https://upload.wikimedia.org/wikipedia/commons/8/82/Acanthostega_gunnari.png
+- https://upload.wikimedia.org/wikipedia/commons/7/75/Acanthostega.jpg
+- https://upload.wikimedia.org/wikipedia/commons/a/a6/Acanthostega_BW.jpg
+
+**Ambulocetus**
+
+- https://upload.wikimedia.org/wikipedia/commons/e/e6/Ambulocetus_BW.jpg
+- https://upload.wikimedia.org/wikipedia/commons/b/b1/Ambulocetus_new_NT_small.jpg
+
+**Andrewsarchus**
+
+- https://upload.wikimedia.org/wikipedia/commons/4/45/Portrait_of_Andrewsarchus.png
+- https://upload.wikimedia.org/wikipedia/commons/0/0b/Andrewsarchus_Stanton_Fink_cropped.jpg
+- https://upload.wikimedia.org/wikipedia/commons/4/44/Andrewsarchus_mongoliensis.jpeg
+
+**Anomalocaris**
+
+- https://upload.wikimedia.org/wikipedia/commons/5/5c/20191203_Anomalocaris_canadensis.png
+- https://upload.wikimedia.org/wikipedia/commons/8/87/Anomalocaris_canadensis_in_its_Natural_Habitat.jpg
+- https://upload.wikimedia.org/wikipedia/commons/c/c3/Anomalocaris_BW.jpg
+
+**Archelon**
+
+- https://upload.wikimedia.org/wikipedia/commons/8/8b/Archelon.png
+- https://upload.wikimedia.org/wikipedia/commons/7/70/Archelon1DB.jpg
+- https://upload.wikimedia.org/wikipedia/commons/a/a0/Archelon%2C_from_Osborn%2C_H._F._%281917%29._The_origin_and_evolution_of_life%2C_on_the_theory_of_action%2C_reaction_and_interaction_of_energy.jpg
+
+**Arctodus**
+
+- https://upload.wikimedia.org/wikipedia/commons/2/2f/Arctodus_simus_Sergiodlarosa.jpg
+
+**Arsinoitherium**
+
+- https://upload.wikimedia.org/wikipedia/commons/8/8c/Arsinoitherium122DB.jpg
+- https://upload.wikimedia.org/wikipedia/commons/d/de/Arsinoitherium_attacked_by_two_Pterodon.jpg
+- https://upload.wikimedia.org/wikipedia/commons/d/de/Extinct_monsters_and_creatures_of_other_days_%286288820396%29.jpg
+
+**Basilosaurus**
+
+- https://upload.wikimedia.org/wikipedia/commons/a/ab/Basilosaurus_by_Knight.jpg
+- https://upload.wikimedia.org/wikipedia/commons/f/f7/Basilosaurus_by_Linda_Krattiger.jpg
+
+**Bison des steppes**
+
+- https://upload.wikimedia.org/wikipedia/commons/6/65/Lascaux_01.jpg
+
+**Chalicotherium**
+
+- https://upload.wikimedia.org/wikipedia/commons/0/02/Chalicotherium_brevirostris_DB24.jpg
