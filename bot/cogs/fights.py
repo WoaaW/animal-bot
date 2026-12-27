@@ -4,8 +4,6 @@ past the first: !team, !zones, !fight, !items.
 Prefix-only and silent in the first world, like !world: a slash command
 would show up in everyone's list, even those with no second world."""
 
-import asyncio
-from contextlib import contextmanager
 
 import discord
 from discord.ext import commands
@@ -15,13 +13,13 @@ from .. import teams, worlds, zones
 from ..combat import (
     BACK, FRONT, MAX_BACK, MAX_ROUNDS, ROW_LABEL, TRAIT, team_slots, team_traits, working_items,
 )
-from ..config import PREFIX, FIGHT_ANIMATION
+from ..config import PREFIX
 from ..db import SessionLocal
 from ..economy import CURRENCY_NAME
 from ..items import ITEM, ITEM_RARITIES, ITEMS_PER_ANIMAL, equip, equipped_on, format_item, item_name, items_of, unequip
 from ..models import Animal, Item, Rescue
 from ..stats import format_stats, has_stats, power, profile_of
-from .fight_display import STYLES, Scene, find_style, tactical_replay_pages
+from .fight_display import Scene, round_pages, summary_embed
 from .detail_view import DetailView
 from .rolls import (
     RARITY_LABEL, _fold, format_appeal, format_number, paginate_sections, send_pages,
@@ -111,198 +109,72 @@ def item_pages(owned: list[Item], holders: dict[int, str], member: discord.abc.U
     return pages
 
 
-class SkipView(discord.ui.View):
-    """The ⏩ button jumping to the end of the animation (the fight's owner only)."""
+class FightView(discord.ui.View):
+    """A fight's rounds, one page each, and a button for its summary."""
 
-    def __init__(self, owner_id: int):
-        super().__init__(timeout=180)
-        self.owner_id = owner_id
-        self.skipped = asyncio.Event()
-
-    @discord.ui.button(label="Passer", emoji="⏩", style=discord.ButtonStyle.secondary)
-    async def skip(self, interaction: discord.Interaction, button: discord.ui.Button):
-        if interaction.user.id != self.owner_id:
-            await interaction.response.send_message("Ce n'est pas ton combat.", ephemeral=True)
-            return
-        await interaction.response.defer()
-        self.skipped.set()
-
-
-def equipment_report(result, color) -> discord.Embed:
-    """Measured item effects, grouped by kind; no counterfactual simulation."""
-    embed = discord.Embed(
-        title="🎒 Contribution des équipements",
-        description="Effets effectivement mesurés pendant ce combat. Les bonus passifs de statistiques ne sont pas isolés ; les dégâts bonus peuvent être inclus dans d'autres dégâts affichés.",
-        color=color,
-    )
-    lines = []
-    for key, metrics in result.item_stats.items():
-        kind = ITEM.get(key)
-        name = f"{kind.emoji} **{kind.label}**" if kind else key
-        values = " · ".join(f"{format_number(value)} {label}" for label, value in metrics.items())
-        lines.append(f"{name} : {values}")
-    if not lines:
-        embed.add_field(name="Bilan", value="Aucun effet mesurable déclenché. Les bonus passifs restent appliqués.", inline=False)
-    else:
-        chunk = []
-        for line in lines:
-            if chunk and len("\n".join(chunk + [line])) > 950:
-                embed.add_field(name="Effets mesurés", value="\n".join(chunk), inline=False)
-                chunk = []
-            chunk.append(line)
-        if chunk:
-            embed.add_field(name="Effets mesurés", value="\n".join(chunk), inline=False)
-    return embed
-
-
-class TacticalReplayView(discord.ui.View):
-    """Review the same fight, without a new simulation or a new channel message."""
-
-    def __init__(self, owner_id, result, scene, final):
-        super().__init__(timeout=180)
-        self.owner_id = owner_id
-        self.result = result
-        self.scene = scene
-        self.final = final
-        self.pages = None
-        self.index = -1
+    def __init__(self, owner_id: int, pages: list[discord.Embed], summary: discord.Embed):
+        super().__init__(timeout=900)
+        self.owner_id, self.pages, self.summary = owner_id, pages, summary
+        self.index = 0
+        self.whole = not pages  # showing the summary
         self.message = None
-        self.lock = asyncio.Lock()
         self._sync()
 
-    def _sync(self):
-        self.replay.disabled = self.index >= 0
-        self.previous.disabled = self.index <= 0
-        self.next.disabled = self.index < 0 or self.index >= len(self.pages or []) - 1
-        self.finish.disabled = self.index == -1
-        self.equipment.disabled = self.index == -2
+    @property
+    def embed(self) -> discord.Embed:
+        return self.summary if self.whole else self.pages[self.index]
 
-    async def interaction_check(self, interaction):
+    def _sync(self):
+        self.previous.disabled = self.next.disabled = self.whole or len(self.pages) < 2
+        self.toggle.label, self.toggle.emoji = ("Tour par tour", "📜") if self.whole else ("Récap global", "📊")
+        self.toggle.disabled = not self.pages
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id != self.owner_id:
             await interaction.response.send_message("Ce n'est pas ton combat.", ephemeral=True)
             return False
         return True
 
-    async def _show(self, interaction, action):
-        await interaction.response.defer()
-        async with self.lock:
-            if self.is_finished():
-                return
-            if action == "replay":
-                if self.pages is None:
-                    self.pages = tactical_replay_pages(self.result, self.scene)
-                self.index = 0 if self.pages else -1
-            elif action == "result":
-                self.index = -1
-            elif action == "equipment":
-                self.index = -2
-            elif self.index >= 0 and self.pages:
-                self.index = max(0, min(len(self.pages) - 1, self.index + action))
-            self._sync()
-            if self.index >= 0:
-                embed = self.pages[self.index].copy()
-                embed.set_footer(text=f"Relecture {self.index + 1}/{len(self.pages)}")
-            elif self.index == -2:
-                embed = equipment_report(self.result, self.scene.color)
-            else:
-                embed = self.final
-            await interaction.edit_original_response(embed=embed, view=self,
-                                                     allowed_mentions=discord.AllowedMentions.none())
-
-    @discord.ui.button(label="Revoir le combat", emoji="🔎", style=discord.ButtonStyle.primary)
-    async def replay(self, interaction, button):
-        await self._show(interaction, "replay")
+    async def _show(self, interaction: discord.Interaction):
+        self._sync()
+        await interaction.response.edit_message(embed=self.embed, view=self)
 
     @discord.ui.button(emoji="◀️", style=discord.ButtonStyle.secondary)
-    async def previous(self, interaction, button):
-        await self._show(interaction, -1)
+    async def previous(self, interaction: discord.Interaction, button: discord.ui.Button):
+        self.index = (self.index - 1) % len(self.pages)
+        await self._show(interaction)
 
     @discord.ui.button(emoji="▶️", style=discord.ButtonStyle.secondary)
-    async def next(self, interaction, button):
-        await self._show(interaction, 1)
+    async def next(self, interaction: discord.Interaction, button: discord.ui.Button):
+        self.index = (self.index + 1) % len(self.pages)
+        await self._show(interaction)
 
-    @discord.ui.button(label="Résultat", style=discord.ButtonStyle.secondary)
-    async def finish(self, interaction, button):
-        await self._show(interaction, "result")
-
-    @discord.ui.button(label="Équipements", emoji="🎒", style=discord.ButtonStyle.secondary)
-    async def equipment(self, interaction, button):
-        await self._show(interaction, "equipment")
+    @discord.ui.button(label="Récap global", emoji="📊", style=discord.ButtonStyle.primary)
+    async def toggle(self, interaction: discord.Interaction, button: discord.ui.Button):
+        self.whole = not self.whole
+        await self._show(interaction)
 
     async def on_timeout(self):
-        async with self.lock:
-            if self.message is not None:
-                try:
-                    await self.message.edit(embed=self.final, view=None)
-                except discord.HTTPException:
-                    pass
-            self.pages = None
-            self.result = None
-            self.scene = None
+        if self.message is not None:
+            try:
+                await self.message.edit(embed=self.summary, view=None)  # what's worth keeping
+            except discord.HTTPException:
+                pass
 
 
-# (guild, player) whose fight is being fought or shown: tries are unlimited,
-# but one animation at a time each.
-_fighting: set[tuple[int, int]] = set()
-
-
-@contextmanager
-def one_fight(ctx):
-    """Yields whether the player may fight now, and holds their place meanwhile."""
-    key = (ctx.guild.id, ctx.author.id)
-    if key in _fighting:
-        yield False
-        return
-    _fighting.add(key)
-    try:
-        yield True
-    finally:
-        _fighting.discard(key)
-
-
-async def play_fight(ctx: commands.Context, outcome: zones.FightOutcome, style=None) -> None:
-    """Animate a fight in the channel, then show its result and loot (for
-    !fight and !camp). `style`: FIGHT_ANIMATION's by default."""
-    style = style or find_style(FIGHT_ANIMATION) or STYLES["a"]
+async def show_fight(ctx: commands.Context, outcome: zones.FightOutcome) -> None:
+    """Post a fight already played (for !fight and !camp), on its first round."""
     result, level = outcome.result, outcome.level
-    zone = zones.zone_of(level)
-    color = ZONE_COLOR
+    lines = result_lines(outcome)
     scene = Scene(
-        title=f"{zone.emoji} {ctx.author.display_name} · Combat {zones.code(level)}",
-        color=color,
+        title=f"{zones.zone_of(level).emoji} {ctx.author.display_name} · Combat {zones.code(level)}",
+        color=discord.Color.gold() if result.won else discord.Color.dark_grey(),
         traits=_traits_line(result.traits),
-        team_hp=result.initial_team_hp or [f.max_hp for f in result.team],
-        enemy_hp=[e.max_hp for e in result.enemies],
-        note="Le combat commence !",
+        result=lines,
+        headline=2 if outcome.items else 1,  # with the loot
     )
-    frames = style.frames(result, scene)
-    view = SkipView(ctx.author.id)
-    message = await ctx.send(embed=frames[0], view=view)
-    for embed in frames[1:]:
-        try:
-            await asyncio.wait_for(view.skipped.wait(), timeout=style.seconds)
-            break
-        except asyncio.TimeoutError:
-            pass
-        try:
-            await message.edit(embed=embed)
-        except discord.HTTPException:
-            break
-    view.stop()
-    last = result.rounds[-1] if result.rounds else None
-    team_hp = last.team_hp if last else scene.team_hp
-    enemy_hp = last.enemy_hp if last else scene.enemy_hp
-    final = style.final(result, scene, team_hp, enemy_hp, result_lines(outcome),
-                        discord.Color.gold() if result.won else discord.Color.dark_grey())
-    replay = TacticalReplayView(ctx.author.id, result, scene, final) if style.key == "t" and result.rounds else None
-    try:
-        await message.edit(embed=final, view=replay)
-        if replay is not None:
-            replay.message = message
-    except discord.HTTPException:
-        replacement = await ctx.send(embed=final, view=replay)
-        if replay is not None:
-            replay.message = replacement
+    view = FightView(ctx.author.id, round_pages(result, scene), summary_embed(result, scene))
+    view.message = await ctx.send(embed=view.embed, view=view)
 
 
 def result_lines(outcome: zones.FightOutcome) -> list[str]:
@@ -534,36 +406,16 @@ class Fights(commands.Cog):
         embed.set_footer(text=f"{PREFIX}fight : le prochain combat · {PREFIX}fight 1-3 : en rejouer un · {PREFIX}zones <numéro>")
         await ctx.send(embed=embed)
 
-    # A level (the next one by default) and an animation (bot/cogs/fight_display.py), in any order.
     @commands.command(name="fight", aliases=["combat"], hidden=True)
-    async def fight(self, ctx: commands.Context, *words: str):
-        level = style = None
-        for word in words:
-            if any(c.isdigit() for c in word):
-                level = zones.parse_level(word)
-                valid = level is not None
-            else:
-                style = find_style(word)
-                valid = style is not None
-            if not valid:
-                async with SessionLocal() as session:
-                    if await self._scope(session, ctx) is None:
-                        return
-                await ctx.send(
-                    f"Combats : de `{PREFIX}fight 1-1` à `{PREFIX}fight {zones.code(zones.LAST_LEVEL)}`. "
-                    "Animations : " + ", ".join(f"`{s.key}` ({s.label})" for s in STYLES.values()) + "."
-                )
-                return
-        with one_fight(ctx) as free:
-            await self._fight(ctx, level, style, free)
-
-    async def _fight(self, ctx: commands.Context, level: int | None, style, free: bool):
+    async def fight(self, ctx: commands.Context, *, target: str = ""):
+        """`target`: a level like 3-7, the next one by default."""
         async with SessionLocal() as session:
             gid = await self._scope(session, ctx)
             if gid is None:
                 return
-            if not free:
-                await ctx.send("Ton combat précédent n'est pas fini (⏩ pour le passer).")
+            level = zones.parse_level(target)
+            if target and level is None:
+                await ctx.send(f"Combats : de `{PREFIX}fight 1-1` à `{PREFIX}fight {zones.code(zones.LAST_LEVEL)}`.")
                 return
             team = await teams.fighting_team(session, gid, ctx.author.id)
             if not team:
@@ -577,7 +429,7 @@ class Fights(commands.Cog):
         if outcome is None:
             await ctx.send(f"Le combat {zones.code(level)} est encore verrouillé : gagne d'abord les précédents (`{PREFIX}zones`).")
             return
-        await play_fight(ctx, outcome, style)
+        await show_fight(ctx, outcome)
 
     # ------------------------------------------------------------ !items
 

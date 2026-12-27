@@ -1,7 +1,7 @@
 """The private-to-its-owner controls of the prehistoric camp (prefix !camp).
 
 Navigation edits one message. Only rolls (their usual public rescue cards) and
-fights (their animation) post in the channel.
+fights (their account) post in the channel.
 Every write delegates to the existing game services, not to the UI's snapshots.
 """
 import asyncio
@@ -21,7 +21,7 @@ from ..items import ITEM, ITEM_RARITIES, equip, equipped_on, item_name, item_opt
 from ..item_synergies import active_affinities, families_of, suggestions
 from ..models import Animal, Item, Rescue
 from ..stats import STATS, format_value, has_stats, power, profile_of
-from .fights import _members, _traits_line, one_fight, play_fight, result_lines, zone_embed
+from .fights import _members, _traits_line, result_lines, show_fight, zone_embed
 from .world_guide import guide_embed
 from .rolls import RARITY_COLOR, RARITY_LABEL, _fold, format_appeal, format_number
 
@@ -579,13 +579,6 @@ class CampView(discord.ui.View):
         return embed
 
     async def fight(self):
-        with one_fight(self.ctx) as free:
-            if free:
-                await self._fight()
-            else:
-                self.notice = "Ton combat précédent n'est pas fini (⏩ pour le passer)."
-
-    async def _fight(self):
         async with SessionLocal() as session:
             team = await teams.fighting_team(session, self.scope, self.owner_id)
             if not team:
@@ -596,10 +589,8 @@ class CampView(discord.ui.View):
         if outcome is None:
             self.notice = "Ce combat est encore verrouillé."
             return
-        # The write lock is released. The menu waits for the end of the fight,
-        # so it doesn't give the result away.
         try:
-            await play_fight(self.ctx, outcome)
+            await show_fight(self.ctx, outcome)
         except discord.HTTPException:
             pass  # the fight counts: its result is in the menu anyway
         self.notice = "\n".join(result_lines(outcome))

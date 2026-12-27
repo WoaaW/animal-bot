@@ -1,5 +1,4 @@
 """Camp UI regressions: render Discord views without a live connection."""
-import dataclasses
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -9,8 +8,7 @@ from sqlalchemy import select
 
 from bot import emojis, zones
 from bot.cogs.camp import Camp, CampView, animal_card, page_slice
-from bot.cogs.fight_display import STYLES
-from bot.cogs.fights import play_fight
+from bot.cogs.fights import show_fight
 from bot.cogs.detail_view import DetailView
 from bot.combat import FRONT, simulate
 from bot.models import Animal, Item, PlayerState, PlayerWorld, Rescue, WorldScope
@@ -219,7 +217,7 @@ class CampTests(support.DatabaseFileTests):
         self.assertIn("Combattre", self.labels(disabled=True))  # no team
         await self.make_team()
         await self.view.open_fight(1)
-        with patch("bot.cogs.camp.play_fight", AsyncMock()) as fight:
+        with patch("bot.cogs.camp.show_fight", AsyncMock()) as fight:
             await self.view.render()
             self.assertIn("Combattre", self.labels())
             with patch.object(zones, "simulate", won_fight):
@@ -240,22 +238,22 @@ class CampTests(support.DatabaseFileTests):
         await self.make_team()
         await self.view.open_fight(1)
         refused = discord.Forbidden(MagicMock(status=403), "no")
-        with patch("bot.cogs.camp.play_fight", AsyncMock(side_effect=refused)), patch.object(zones, "simulate", won_fight):
+        with patch("bot.cogs.camp.show_fight", AsyncMock(side_effect=refused)), patch.object(zones, "simulate", won_fight):
             await self.view.fight()
         self.assertIn("🎁", self.view.notice)
 
-    async def test_play_fight_ends_on_the_result(self):
+    async def test_a_fight_is_posted_at_once(self):
         await self.add_enemies(won=6)
         self.copies[0].team = FRONT
         async with self.sessions() as session:
             outcome = await zones.fight(session, -1, 1, [(self.copies[0], self.animal, [])], 7)
-        message = SimpleNamespace(edit=AsyncMock())
-        ctx = SimpleNamespace(author=self.ctx.author, send=AsyncMock(return_value=message))
-        await play_fight(ctx, outcome, dataclasses.replace(STYLES["a"], seconds=0))
+        ctx = SimpleNamespace(author=self.ctx.author, send=AsyncMock())
+        await show_fight(ctx, outcome)
         ctx.send.assert_awaited_once()
-        final = message.edit.await_args.kwargs
-        self.assertIsNone(final["view"])
-        self.assertIn("Victoire" if outcome.result.won else "Défaite", str(final["embed"].to_dict()))
+        sent = ctx.send.await_args.kwargs
+        self.addCleanup(sent["view"].stop)
+        self.assertIn("Victoire" if outcome.result.won else "Défaite", sent["embed"].description)
+        self.assertIn("Tour 1", sent["embed"].description)
 
     async def test_menus_show_custom_emojis_as_icons(self):
         custom = {"item_silex": "<:item_silex_abcdef:1234567890123456789>", "profile_colossus": "<:profile_colossus_abcdef:1234567890123456780>"}

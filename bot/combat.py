@@ -14,7 +14,7 @@ per whole point there (0.25: once every four rounds; 2: twice a round), and
 a crit chance. Items (bot/items.py) hook into the fight below.
 
 `simulate` plays a whole fight at once and returns its rounds, for the
-animation (bot/cogs/fight_display.py).
+account (bot/cogs/fight_display.py).
 """
 
 import random
@@ -186,7 +186,7 @@ class Fighter:
     softened: float = 0.0
     stunned: bool = False
     venom: dict[int, tuple[int, float]] = field(default_factory=dict)
-    image: str | None = None  # the animal's picture, for the animations
+    image: str | None = None  # the animal's picture
 
     def __post_init__(self):
         self.hp = self.hp or self.max_hp
@@ -228,8 +228,8 @@ def enemy_fighter(animal, hp_mult: float = 1.0, damage_mult: float = 1.0, *, nam
 # ---------------------------------------------------------------- the fight
 
 
-# What happened, for the animations (bot/cogs/fight_display.py), which each
-# show it their own way. Kinds: "attack" / "crit" (the team hits an enemy),
+# What happened, for the display (bot/cogs/fight_display.py), which
+# tells it. Kinds: "attack" / "crit" (the team hits an enemy),
 # "hurt" (an enemy hits a team member), "dodge", "block" (a hit cancelled:
 # shell, immunity, flight), "ko", "revive", "heal", "item" (an item or trait
 # doing something special), "effect" (damage ignoring defense: poison,

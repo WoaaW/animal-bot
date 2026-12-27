@@ -11,7 +11,7 @@ import support  # noqa: F401  first: it sets the environment
 
 from bot import emojis
 from bot.cogs import fights
-from bot.cogs.fight_display import STYLES, Scene
+from bot.cogs.fight_display import Scene, round_pages, summary_embed
 from bot.combat import BACK, FRONT, TRAIT, enemy_fighter, simulate, team_fighter
 from bot.items import ITEM, ITEMS, item_name
 from bot.models import Animal, Item, Rescue
@@ -116,23 +116,16 @@ class EmojiTests(unittest.TestCase):
                 held = [(k.key, "vif") for k in rng.sample(ITEMS, 2)]
                 team.append(team_fighter(copy, who, FRONT if n < 3 else BACK, held))
             result = simulate(team, [enemy_fighter(animal(9 + n), 3, 3, boss=n == 0) for n in range(rng.randint(1, 4))], rng)
-            for style in STYLES.values():
-                scene = Scene("Combat", fights.ZONE_COLOR, fights._traits_line(dict.fromkeys(TRAIT, 2)),
-                              result.initial_team_hp, [e.max_hp for e in result.enemies], "Début")
-                last = result.rounds[-1]
-                for frame in [*style.frames(result, scene),
-                              style.final(result, scene, last.team_hp, last.enemy_hp, ["Fin"], fights.ZONE_COLOR)]:
-                    with self.subTest(seed=seed, style=style.key):
-                        self.assertLessEqual(len(frame), 6000)
-                        self.assertIn("Traits : <:", frame.description)
-                        self.assertTrue(all(len(f.value) <= 1024 and len(f.name) <= 256 for f in frame.fields))
-                        texts = [frame.title, frame.description, *(t for f in frame.fields for t in (f.name, f.value))]
-                        for text in texts:  # none cut in half
-                            self.assertNotRegex(MARKUP.sub("", text), r"<a?:|:\d{5,}")
-                        self.assertNotRegex(f"{frame.footer.text} {frame.author.name}", MARKUP)
-                        if "```" in frame.description:
-                            _, block, _ = frame.description.split("```")
-                            self.assertNotRegex(block, MARKUP)
+            scene = Scene("Combat", fights.ZONE_COLOR, fights._traits_line(dict.fromkeys(TRAIT, 2)), ["Fin"])
+            for page in [*round_pages(result, scene), summary_embed(result, scene)]:
+                with self.subTest(seed=seed, page=page.title):
+                    self.assertLessEqual(len(page), 6000)
+                    self.assertLessEqual(len(page.description), 4096)
+                    self.assertIn("Traits : <:", page.description)
+                    self.assertTrue(all(len(f.value) <= 1024 and len(f.name) <= 256 for f in page.fields))
+                    for text in [page.title, page.description, *(t for f in page.fields for t in (f.name, f.value))]:
+                        self.assertNotRegex(MARKUP.sub("", text), r"<a?:|:\d{5,}")  # none cut in half
+                    self.assertNotRegex(page.footer.text, MARKUP)
 
 
 if __name__ == "__main__":

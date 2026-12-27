@@ -15,7 +15,7 @@ from sqlalchemy import func, select
 import bot
 from bot import teams, worlds, zones
 from bot.cogs import fights as fights_cog
-from bot.cogs.fight_display import STYLES, Scene
+from bot.cogs.fight_display import Scene, round_pages, summary_embed
 from bot.combat import FRONT, simulate, team_fighter
 from bot.economy import get_status
 from bot.models import Animal, Item, Rescue
@@ -186,38 +186,27 @@ class ProgressTests(DatabaseFileTests):
         async def send(content=None, embed=None, **kwargs):
             sent.append(embed or content)
 
-        async def play(ctx, outcome, style=None):
-            played.append((outcome, style))
+        async def play(ctx, outcome):
+            played.append(outcome)
 
         async with self.sessions() as session:
             await worlds.move_to(session, GUILD, 1, world)
         cog = fights_cog.Fights(None)
         ctx = SimpleNamespace(guild=SimpleNamespace(id=GUILD), send=send, author=SimpleNamespace(id=1, display_name="P"))
-        with patch.object(fights_cog, "SessionLocal", self.sessions), patch.object(fights_cog, "play_fight", play):
-            await getattr(cog, name).callback(cog, ctx, *arguments)
+        with patch.object(fights_cog, "SessionLocal", self.sessions), patch.object(fights_cog, "show_fight", play):
+            await getattr(cog, name).callback(cog, ctx, **({"target": arguments[0]} if name == "fight" and arguments else {"number": arguments[0]} if arguments else {}))
         return sent, played
 
     async def test_fight_command(self):
         await self.place(9)
         with settled(True):
-            _, [(outcome, style)] = await self.command("fight")
-            self.assertEqual((outcome.level, style), (10, None))
-            _, [(outcome, style)] = await self.command("fight", "b", "1-3")
-            self.assertEqual((outcome.level, style), (3, STYLES["b"]))
-        for words, answer in ((("5-1",), "verrouillé"), (("9-9",), "Combats : de"), (("zzz",), "Animations")):
-            [text], played = await self.command("fight", *words)
+            for words, level in (((), 10), (("1-3",), 3), (("2 1",), 8)):
+                _, [outcome] = await self.command("fight", *words)
+                self.assertEqual(outcome.level, level)
+        for word, answer in (("5-1", "verrouillé"), ("9-9", "Combats : de"), ("zzz", "Combats : de")):
+            [text], played = await self.command("fight", word)
             self.assertIn(answer, text)
             self.assertEqual(played, [])
-
-    async def test_one_fight_at_a_time(self):
-        ctx = SimpleNamespace(guild=SimpleNamespace(id=GUILD), author=SimpleNamespace(id=1))
-        with fights_cog.one_fight(ctx) as free:
-            self.assertTrue(free)
-            [text], played = await self.command("fight")
-            self.assertIn("pas fini", text)
-            self.assertEqual(played, [])
-        _, played = await self.command("fight")
-        self.assertEqual(len(played), 1)
 
     async def test_zones_command(self):
         await self.place(9)
@@ -235,7 +224,7 @@ class ProgressTests(DatabaseFileTests):
 
 
 class DisplayTests(unittest.TestCase):
-    """Every animation of every fight stays within Discord's limits."""
+    """The account of every fight stays within Discord's limits."""
 
     def test_limits(self):
         animals = {n: Animal(name=a["name"], scientific_name=n, rarity="legendary", world=2, taxa="|Biota|")
@@ -247,19 +236,14 @@ class DisplayTests(unittest.TestCase):
                 give_stats(copy, animals[name])
                 team.append(team_fighter(copy, animals[name], FRONT))
             result = simulate(team, zones.enemies_of(level, animals))
-            for style in STYLES.values():
-                scene = Scene("Combat", fights_cog.ZONE_COLOR, "Aucun", result.initial_team_hp,
-                              [e.max_hp for e in result.enemies], "Début")
-                last = result.rounds[-1]
-                lines = fights_cog.result_lines(zones.FightOutcome(level, result, first=True))
-                frames = [*style.frames(result, scene),
-                          style.final(result, scene, last.team_hp, last.enemy_hp, lines, fights_cog.ZONE_COLOR)]
-                for frame in frames:
-                    with self.subTest(level=level, style=style.key):
-                        self.assertLessEqual(len(frame), 6000)
-                        self.assertLessEqual(len(frame.description or ""), 4096)
-                        self.assertLessEqual(len(frame.fields), 25)
-                        self.assertTrue(all(0 < len(f.value) <= 1024 for f in frame.fields))
+            scene = Scene("Combat", fights_cog.ZONE_COLOR, "Aucun",
+                          fights_cog.result_lines(zones.FightOutcome(level, result, first=True)))
+            for page in [*round_pages(result, scene), summary_embed(result, scene)]:
+                with self.subTest(level=level, page=page.title):
+                    self.assertLessEqual(len(page), 6000)
+                    self.assertLessEqual(len(page.description), 4096)
+                    self.assertLessEqual(len(page.fields), 25)
+                    self.assertTrue(all(0 < len(f.value) <= 1024 for f in page.fields))
 
 
 if __name__ == "__main__":
