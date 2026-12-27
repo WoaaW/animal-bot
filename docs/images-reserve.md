@@ -285,7 +285,7 @@ La première de chaque animal est souvent celle d'avant le changement.
 **Ichthyosaurus**
 
 - https://upload.wikimedia.org/wikipedia/commons/3/3f/Ichthyosaurus_BW.jpg
-- https://upload.wikimedia.org/wikipedia/commons/8/89/Ichthyosaurus.png
+- https://upload.wikimedia.org/wikipedia/commons/a/a7/Ichthyosaurus_h_harder.jpg
 - https://upload.wikimedia.org/wikipedia/commons/d/dd/SS2876364.jpg
 - https://upload.wikimedia.org/wikipedia/commons/2/22/Mosasaurus_ichthyosaurus.jpg
 
@@ -315,3 +315,62 @@ La première de chaque animal est souvent celle d'avant le changement.
 - https://upload.wikimedia.org/wikipedia/commons/7/7a/Leptictidium.jpg
 - https://upload.wikimedia.org/wikipedia/commons/a/ac/Leptictidium.png
 - https://upload.wikimedia.org/wikipedia/commons/4/44/Leptictidium_Artist%27s_Impression.png
+
+**Lion des cavernes eurasiatique**
+
+- https://upload.wikimedia.org/wikipedia/commons/9/96/Panthera_leo_atrox_Sergiodlarosa_1.jpg
+- https://upload.wikimedia.org/wikipedia/commons/5/5a/European_cave_lion_%28Panthera_leo_spelaea%29_-_Mauricio_Ant%C3%B3n.jpg
+- https://upload.wikimedia.org/wikipedia/commons/4/43/Panthera_leo_vereshchagini_by_felipe_elias-d1vrsmp%281%29.jpg
+- https://upload.wikimedia.org/wikipedia/commons/e/ee/Palaeopopulations_of_Late_Pleistocene_Top_Predators_in_Europe_%282014%29_figure_8D.png
+
+**Lystrosaurus**
+
+- https://upload.wikimedia.org/wikipedia/commons/4/45/Lystrosaurus_embryo.png
+- https://upload.wikimedia.org/wikipedia/commons/3/3d/Lystrosaurus.jpg
+- https://upload.wikimedia.org/wikipedia/commons/c/c9/Lystrosaurus_murrayi_and_Proterosuchus_fergusi.jpg
+- https://upload.wikimedia.org/wikipedia/commons/3/3f/Lystr_murr1DB.jpg
+
+**Macrauchenia**
+
+- https://upload.wikimedia.org/wikipedia/commons/a/ad/Macrauchenia_patachonica_Life_Reconstruction.png
+- https://upload.wikimedia.org/wikipedia/commons/5/53/Macrauchenia.jpg
+- https://upload.wikimedia.org/wikipedia/commons/d/d5/Macrauchenia2.jpg
+- https://upload.wikimedia.org/wikipedia/commons/5/50/Macrauchenia_patachonica_drawing.jpg
+
+**Megalania**
+
+- https://upload.wikimedia.org/wikipedia/commons/2/20/Varanus_priscus.png
+- https://upload.wikimedia.org/wikipedia/commons/9/99/Megalania_par_gelweo.jpg
+- https://upload.wikimedia.org/wikipedia/commons/f/f2/Varanus_priscus_komodoensis.jpg
+
+**Megazostrodon**
+
+- https://upload.wikimedia.org/wikipedia/commons/2/2a/E_-_Megazostrodon_-_4.jpg
+- https://upload.wikimedia.org/wikipedia/commons/3/39/Artificial_Megazostrodon.jpg
+
+**Mesohippus**
+
+- https://upload.wikimedia.org/wikipedia/commons/b/bd/Mesohippus_by_Knight.jpg
+- https://upload.wikimedia.org/wikipedia/commons/9/91/Mesohippus_bairdi_Horsfall.jpg
+- https://upload.wikimedia.org/wikipedia/commons/1/1b/Mesohippus_bairdi_restoration.jpg
+
+**Moeritherium**
+
+- https://upload.wikimedia.org/wikipedia/commons/d/dc/MoeritheriumRestoration.jpg
+- https://upload.wikimedia.org/wikipedia/commons/4/44/Moeritherium_NT_crop.jpg
+
+**Opabinia**
+
+- https://upload.wikimedia.org/wikipedia/commons/2/21/20191108_Opabinia_regalis.png
+- https://upload.wikimedia.org/wikipedia/commons/8/84/Opabinia_regalis_life_restoration.jpg
+- https://upload.wikimedia.org/wikipedia/commons/a/a2/Opabinia_BW2.jpg
+- https://upload.wikimedia.org/wikipedia/commons/4/4b/Opabinia_regalis2.jpg
+
+**Ornithocheirus**
+
+- https://upload.wikimedia.org/wikipedia/commons/1/12/Ornithocheirus_BW_flipped.jpg
+
+**Pakicetus**
+
+- https://upload.wikimedia.org/wikipedia/commons/6/62/Pakicetus_inachus.jpg
+- https://upload.wikimedia.org/wikipedia/commons/5/57/Pakicetas_sp.png
