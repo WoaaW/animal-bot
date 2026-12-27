@@ -258,7 +258,7 @@ class CampTests(support.DatabaseFileTests):
         self.assertIn("Victoire" if outcome.result.won else "Défaite", str(final["embed"].to_dict()))
 
     async def test_menus_show_custom_emojis_as_icons(self):
-        custom = {"item_silex": "<:item_silex_abcdef:1234567890123456789>", "profile_balanced": "<:profile_balanced_abcdef:1234567890123456780>"}
+        custom = {"item_silex": "<:item_silex_abcdef:1234567890123456789>", "profile_colossus": "<:profile_colossus_abcdef:1234567890123456780>"}
         await self.make_team()
         with patch.dict(emojis._custom, custom, clear=True):
             for page, label, icon in (("items", "Silex taillé", 1234567890123456789), ("team", "Iguanodon", 1234567890123456780),
