@@ -18,7 +18,6 @@ from ..db import SessionLocal
 from ..economy import CURRENCY_NAME, collect_reserve, get_reserve_status, get_status
 from ..emojis import plain
 from ..items import ITEM, ITEM_RARITIES, equip, equipped_on, item_name, item_option, items_of, unequip
-from ..item_synergies import families_of, suggestions
 from ..models import Animal, Item, Rescue
 from ..stats import STATS, format_value, has_stats, power, power_emoji, profile_of
 from .fights import _members, _traits_line, result_lines, show_fight, zone_embed
@@ -39,7 +38,7 @@ def page_slice(rows, index, size=PAGE_SIZE):
 def copy_line(rescue, animal):
     trait = TRAIT.get(animal.trait)
     return (
-        f"{profile_of(animal).emoji} **{animal.name}** {format_appeal(rescue.appeal)}"
+        f"{profile_of(animal).emoji} **{animal.name}** · {power_emoji()} {power(rescue, animal)}"
         f" · {RARITY_LABEL[animal.rarity]}"
         + (f" · {trait.emoji} {trait.label}" if trait else "")
         + (f" · {ROW_LABEL[rescue.team]}" if rescue.team in ROW_LABEL else "")
@@ -73,7 +72,7 @@ def copy_option(rescue, animal, gains=None):
     profile = profile_of(animal)
     first = gains.pop(trait.key, trait.label) if trait else None
     details = [first, *gains.values(), profile.label, RARITY_LABEL[animal.rarity]]
-    return discord.SelectOption(label=f"{animal.name} {format_appeal(rescue.appeal)}"[:100], value=str(rescue.id),
+    return discord.SelectOption(label=f"{animal.name} · {plain(power_emoji())} {power(rescue, animal)}"[:100], value=str(rescue.id),
                                 emoji=profile.emoji, description=" · ".join(filter(None, details))[:100])
 
 
@@ -100,7 +99,7 @@ def animal_card(rescue, animal, held, expanded=False):
         effects = [f"**{item_name(i)}** : {ITEM[i.kind].description}" for i in held if i.kind in ITEM]
         if effects:
             embed.add_field(name="Effets des équipements", value="\n".join(effects)[:1024], inline=False)
-    embed.set_footer(text=f"Exemplaire #{rescue.id} · La puissance est relative à la rareté.")
+    embed.set_footer(text=f"Exemplaire #{rescue.id}")
     return embed
 
 
@@ -254,13 +253,11 @@ class CampView(discord.ui.View):
             select(Rescue, Animal).join(Animal, Animal.id == Rescue.animal_id)
             .where(Rescue.guild_id == self.scope, Rescue.user_id == self.owner_id,
                    Animal.world == self.world)
-            .order_by(Animal.name, Rescue.appeal.desc(), Rescue.id)
         )
         if rescue_id is not None:
             stmt = stmt.where(Rescue.id == rescue_id)
         rows = [(r, a) for r, a in (await session.execute(stmt)).all()]
-        # Copies of the same aura look alike in the lists: the strongest first.
-        return sorted(rows, key=lambda ra: (ra[1].name, -ra[0].appeal, -power(*ra), ra[0].id))
+        return sorted(rows, key=lambda ra: (ra[1].name, -power(*ra), ra[0].id))
 
     async def open_animal(self, rescue_id):
         self.origin = self.page
@@ -393,23 +390,7 @@ class CampView(discord.ui.View):
                         lambda: self.change_team(BACK if r.team == FRONT else FRONT), row=1)
             self.button("Retirer", self.remove_animal, row=1, style=discord.ButtonStyle.danger)
         embed = animal_card(r, a, held, self.expanded)
-        if self.expanded and held:
-            loadouts, names = await self.equipment_context(session)
-            active = next((kinds for copy_id, kinds in loadouts if copy_id == r.id), ())
-            matches = list(dict.fromkeys(line for kind in active for line in suggestions(kind, loadouts, names)))
-            if matches:
-                embed.add_field(name="Combinaisons à explorer", value="\n".join(matches[:4])[:1024], inline=False)
         return embed
-
-    async def equipment_context(self, session):
-        """Actual fighting team and its working equipment, not benched copies."""
-        team = await teams.team_of(session, self.scope, self.owner_id)
-        size = await teams.team_size(session, self.scope, self.owner_id)
-        held = await equipped_on(session, [r.id for r, _ in team])
-        kept = teams.fitting(team, held, size)
-        active = working_items([tuple(i.kind for i in held.get(r.id, [])) for r, _ in kept])
-        return ([(r.id, kinds) for (r, _), kinds in zip(kept, active)],
-                {r.id: a.name for r, a in kept})
 
     async def change_team(self, row):
         async with SessionLocal() as session:
@@ -480,18 +461,6 @@ class CampView(discord.ui.View):
         embed = discord.Embed(title=item_name(item), description=f"**{RARITY_LABEL[item.rarity]}**\n"
                               + (kind.description if kind else "Effet inconnu."), color=RARITY_COLOR[item.rarity])
         embed.add_field(name="Équipé sur", value=holder[0][1].name if holder else "Personne", inline=False)
-        families = families_of(item.kind)
-        if families:
-            embed.add_field(name="Orientations", value=" · ".join(families), inline=False)
-        loadouts, names = await self.equipment_context(session)
-        matches = suggestions(item.kind, loadouts, names)
-        if matches:
-            embed.add_field(name="À combiner avec ton équipe",
-                            value="\n".join(matches[:3])[:1024], inline=False)
-            if self.expanded and len(matches) > 3:
-                embed.add_field(name="Autres pistes", value="\n".join(matches[3:])[:1024], inline=False)
-            if len(matches) > 3:
-                self.button("Vue simple" if self.expanded else "Plus de synergies", self.toggle_details)
         self.button("Retour", self.back_to_items)
         self.button("Équiper sur un combattant", self.pick_holder, style=discord.ButtonStyle.primary)
         if item.rescue_id is not None:

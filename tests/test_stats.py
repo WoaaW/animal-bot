@@ -86,7 +86,17 @@ class PowerTests(unittest.TestCase):
             who = animal(profile, rarity)
             for end in (0, 1):
                 value = power(copy(who, aura, end), who)
-                self.assertTrue(40 + 20 * aura <= value < 60 + 20 * aura, (profile, rarity, aura, end, value))
+                scale = STAT_BASE[rarity] / STAT_BASE["common"]
+                self.assertTrue((40 + 20 * aura) * scale - 1 < value < (60 + 20 * aura) * scale,
+                                (profile, rarity, aura, end, value))
+
+    def test_power_counts_the_rarity(self):
+        """The same aura is worth more on a rarer animal, whatever the profiles."""
+        for aura in AURAS:
+            for low, high in itertools.pairwise(STAT_BASE):
+                averages = [sum(power(copy(who, aura, end), who) for end in (0, 1)) / 2
+                            for who in (animal("balanced", low), animal("balanced", high))]
+                self.assertLess(*averages)
 
 
 class ProfileTests(unittest.TestCase):

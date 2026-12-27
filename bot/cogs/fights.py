@@ -287,8 +287,8 @@ class Fights(commands.Cog):
             for r, a in members:
                 trait = TRAIT.get(a.trait)
                 lines.append(
-                    f"{profile_of(a).emoji} **{a.name}** {format_appeal(r.appeal)}"
-                    + (f" · {power_emoji()} {power(r, a)}" if detailed else "")
+                    f"{profile_of(a).emoji} **{a.name}** · {power_emoji()} {power(r, a)}"
+                    + (f" · {format_appeal(r.appeal)}" if detailed else "")
                     + (f" · {trait.emoji} {trait.label}" if trait else "")
                     + (f"\n  {format_stats(r)}" if detailed else "")
                     + ("".join(f"\n  {format_item(i, RARITY_LABEL)}" for i in held.get(r.id, [])) if detailed else "")

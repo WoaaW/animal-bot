@@ -105,7 +105,7 @@ class EmojiTests(unittest.TestCase):
             text = embed.fields[0].value
             self.assertLessEqual(len(text), 1024)
             self.assertIn("<:stat_puissance_patte_", text)
-            shown = text.count("**1")  # powers, 160 to 179
+            shown = len(re.findall(r"· \*\*\d{3}\*\* ·", text))
             self.assertGreaterEqual(shown, 5)
             self.assertTrue(text.endswith(f"… et {15 - shown} autres"))
             self.assertNotRegex(MARKUP.sub("", text), r"<a?:|:\d{5,}")

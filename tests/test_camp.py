@@ -310,6 +310,7 @@ class CampTests(support.DatabaseFileTests):
         options = await self.menu()
         self.assertEqual(str(options[vif.id].emoji), profile_of(animal).emoji)
         self.assertRegex(options[vif.id].description, "^Vif · Équilibré · rare$")
+        self.assertEqual(options[vif.id].label, f"{animal.name} · 💪 {power(vif, animal)}")
         self.assertIn("🏃 Vif", (await self.view.render()).description)
         await self.join(vif)
         options = await self.menu()
