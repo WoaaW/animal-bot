@@ -18,12 +18,6 @@ La première de chaque animal est souvent celle d'avant le changement.
 - https://upload.wikimedia.org/wikipedia/commons/5/50/Dimetrodon_Knight.jpg
 - https://upload.wikimedia.org/wikipedia/commons/f/fc/Dimetrodon_BW.jpg
 
-**Homme de Néandertal**
-
-- https://upload.wikimedia.org/wikipedia/commons/d/dc/Homo_sapiens_neanderthalensis-J%C3%A4ger.jpg
-- https://upload.wikimedia.org/wikipedia/commons/e/e0/Le_Moustier.jpg
-- https://upload.wikimedia.org/wikipedia/commons/5/50/Neanderthal_Flintworkers_%28Knight%2C_1920%29.jpg
-
 **Loup sinistre**
 
 - https://upload.wikimedia.org/wikipedia/commons/9/92/Canis_dirus_Sergiodlarosa.jpg
