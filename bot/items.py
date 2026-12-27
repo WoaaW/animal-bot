@@ -282,6 +282,17 @@ def item_name(item: Item) -> str:
     return f"{name} ({trait.emoji} {trait.label})" if trait else name
 
 
+def item_option(item: Item) -> tuple[str, str | None]:
+    """The label and icon of an item in a select menu, whose labels can't
+    show custom emojis: ("Os gravé (Féroce)", its emoji)."""
+    from .combat import TRAIT
+
+    kind = ITEM.get(item.kind)
+    trait = TRAIT.get(item.trait)
+    label = (kind.label if kind else item.kind) + (f" ({trait.label})" if trait else "")
+    return label[:100], kind.emoji if kind else None
+
+
 def format_item(item: Item, rarity_label: dict[str, str], *, effect: bool = False) -> str:
     kind = ITEM.get(item.kind)
     line = f"`#{item.id}` {item_name(item)} · {rarity_label.get(item.rarity, item.rarity)}"

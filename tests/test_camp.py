@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import support
 from sqlalchemy import select
 
-from bot import zones
+from bot import emojis, zones
 from bot.cogs.camp import Camp, CampView, animal_card, page_slice
 from bot.cogs.fight_display import STYLES
 from bot.cogs.fights import play_fight
@@ -256,6 +256,23 @@ class CampTests(support.DatabaseFileTests):
         final = message.edit.await_args.kwargs
         self.assertIsNone(final["view"])
         self.assertIn("Victoire" if outcome.result.won else "Défaite", str(final["embed"].to_dict()))
+
+    async def test_menus_show_custom_emojis_as_icons(self):
+        custom = {"item_silex": "<:item_silex_abcdef:1234567890123456789>", "profile_balanced": "<:profile_balanced_abcdef:1234567890123456780>"}
+        await self.make_team()
+        with patch.dict(emojis._custom, custom, clear=True):
+            for page, label, icon in (("items", "Silex taillé", 1234567890123456789), ("team", "Iguanodon", 1234567890123456780),
+                                      ("collection", "Iguanodon", 1234567890123456780)):
+                await self.view.go(page)
+                await self.view.render()
+                option = next(o for c in self.view.children if isinstance(c, discord.ui.Select) for o in c.options)
+                self.assertTrue(option.label.startswith(label))
+                self.assertNotIn("<:", option.label)
+                self.assertEqual(option.emoji.id, icon)
+            # The search reads the names, not the emojis' code.
+            await self.view.go("items")
+            self.view.query = "abcdef"
+            self.assertIn("Aucun objet", (await self.view.render()).description)
 
     async def test_items_screens(self):
         self.view.selected = self.copies[0].id

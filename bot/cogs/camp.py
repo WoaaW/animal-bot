@@ -17,7 +17,7 @@ from ..config import PREFIX
 from ..db import SessionLocal
 from ..economy import CURRENCY_NAME, collect_reserve, get_reserve_status, get_status
 from ..emojis import plain
-from ..items import ITEM, ITEM_RARITIES, equip, equipped_on, item_name, items_of, unequip
+from ..items import ITEM, ITEM_RARITIES, equip, equipped_on, item_name, item_option, items_of, unequip
 from ..item_synergies import active_affinities, families_of, suggestions
 from ..models import Animal, Item, Rescue
 from ..stats import STATS, format_value, has_stats, power, profile_of
@@ -330,7 +330,7 @@ class CampView(discord.ui.View):
     @staticmethod
     def copy_option(rescue, animal):
         return discord.SelectOption(label=f"{animal.name} {format_appeal(rescue.appeal)}"[:100],
-                                    value=str(rescue.id),
+                                    value=str(rescue.id), emoji=profile_of(animal).emoji,
                                     description=f"#{rescue.id} · {RARITY_LABEL[animal.rarity]} · Puissance {power(rescue, animal)}"[:100])
 
     async def collection(self, session):
@@ -416,7 +416,7 @@ class CampView(discord.ui.View):
         owned.sort(key=lambda i: (i.rescue_id is None, -rank.get(i.rarity, 0), i.id))
         if self.query:
             needle = _fold(self.query)
-            owned = [i for i in owned if needle in _fold(f"{item_name(i)} {RARITY_LABEL[i.rarity]} #{i.id}")]
+            owned = [i for i in owned if needle in _fold(f"{plain(item_name(i))} {RARITY_LABEL[i.rarity]} #{i.id}")]
         shown, self.index, count = page_slice(owned, self.index)
         self.search_button()
         worn = sum(i.rescue_id is not None for i in owned)
@@ -427,9 +427,13 @@ class CampView(discord.ui.View):
                               ) or ("Aucun objet trouvé." if self.query else "Gagne des combats pour trouver des équipements."), color=COLOR)
         embed.add_field(name="Équipés / dans le sac", value=f"{worn} / {len(owned) - worn}")
         embed.set_footer(text=f"Page {self.index + 1}/{count} · Sélectionne un objet pour voir son effet.")
-        self.choose([discord.SelectOption(label=plain(item_name(i))[:100], value=str(i.id),
-                                         description=f"#{i.id} · {RARITY_LABEL[i.rarity]}" + (" · Équipé" if i.rescue_id else ""))
-                     for i in shown], self.open_item, "Inspecter un équipement")
+        options = []
+        for i in shown:
+            label, icon = item_option(i)
+            options.append(discord.SelectOption(
+                label=label, emoji=icon, value=str(i.id),
+                description=f"#{i.id} · {RARITY_LABEL[i.rarity]}" + (" · Équipé" if i.rescue_id else "")))
+        self.choose(options, self.open_item, "Inspecter un équipement")
         self.pagination(count)
         return embed
 
