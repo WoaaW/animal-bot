@@ -426,3 +426,57 @@ La première de chaque animal est souvent celle d'avant le changement.
 **Spriggina**
 
 - https://upload.wikimedia.org/wikipedia/commons/c/c4/Spriggina.jpg
+
+**Stégodon**
+
+- https://upload.wikimedia.org/wikipedia/commons/e/e3/Stegodon_elephantoides.jpg
+
+**Tanystropheus**
+
+- https://upload.wikimedia.org/wikipedia/commons/a/af/Tanystropheus_BW.jpg
+- https://upload.wikimedia.org/wikipedia/commons/d/d9/Ricostruzione_dell%27antico_mare_di_Besano.jpg
+
+**Tapejara**
+
+- https://upload.wikimedia.org/wikipedia/commons/6/69/Tapejarines_mmartyniuk.png
+- https://upload.wikimedia.org/wikipedia/commons/a/a3/Tapejarids.jpg
+
+**Thylacoleo carnifex**
+
+- https://upload.wikimedia.org/wikipedia/commons/9/96/Thylacoleo_carnifex.jpg
+- https://upload.wikimedia.org/wikipedia/commons/3/33/Thylacoleo_BW.jpg
+
+**Thylacosmilus**
+
+- https://upload.wikimedia.org/wikipedia/commons/2/2b/Thylacosmilus_3D_model.jpg
+- https://upload.wikimedia.org/wikipedia/commons/b/b5/Tylacosmilus_DB.jpg
+- https://upload.wikimedia.org/wikipedia/commons/2/27/Thylacosmilus_atrox.jpg
+
+**Tiktaalik**
+
+- https://upload.wikimedia.org/wikipedia/commons/6/6e/Tiktaalik_restoration_by_ObsidianSoul_01.png
+- https://upload.wikimedia.org/wikipedia/commons/c/ca/Tiktaalik_roseae_%26_Qikiqtania_wakei.jpg
+- https://upload.wikimedia.org/wikipedia/commons/8/86/Tiktaalik_swimming.JPG
+- https://upload.wikimedia.org/wikipedia/commons/2/22/Tiktaalik_BW_flopped.jpg
+
+**Titanis**
+
+- https://upload.wikimedia.org/wikipedia/commons/9/93/Reconstruction_drawing_of_Titanis_walleri.png
+
+**Tylosaurus**
+
+- https://upload.wikimedia.org/wikipedia/commons/e/e4/Tylosaurus_pembinensis_1DB.jpg
+- https://upload.wikimedia.org/wikipedia/commons/5/59/Bunker_tylosaur22.jpg
+- https://upload.wikimedia.org/wikipedia/commons/b/bf/Tylosaurus_proriger_hunting_a_plesiosaur_%28Andrey_Atuchin%29.png
+- https://upload.wikimedia.org/wikipedia/commons/1/1c/Mosasaurus_PD.jpg
+
+**Uintatherium**
+
+- https://upload.wikimedia.org/wikipedia/commons/0/0f/Uintatherium_DB.jpg
+- https://upload.wikimedia.org/wikipedia/commons/b/be/Uintatherium_pair.jpg
+- https://upload.wikimedia.org/wikipedia/commons/2/22/Uintatherium_and_Orohippus_by_Knight.jpg
+- https://upload.wikimedia.org/wikipedia/commons/2/2d/Eobasileus_Uintatherium.jpg
+
+**Æpyornis**
+
+- https://upload.wikimedia.org/wikipedia/commons/e/e0/D%C3%A9couverte_de_la_Terre_022.jpg
