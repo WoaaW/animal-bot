@@ -91,7 +91,7 @@ class EmojiTests(unittest.TestCase):
     def test_power_in_info(self):
         """The longest /info stats field: every emoji custom, many copies."""
         import discord
-        from bot.cogs.camp import copy_line
+        from bot.cogs.camp import animal_card
         from bot.cogs.rolls import add_stats_field
 
         self.everything_custom()
@@ -109,7 +109,7 @@ class EmojiTests(unittest.TestCase):
             self.assertGreaterEqual(shown, 5)
             self.assertTrue(text.endswith(f"… et {15 - shown} autres"))
             self.assertNotRegex(MARKUP.sub("", text), r"<a?:|:\d{5,}")
-        self.assertIn("<:stat_puissance_patte_", copy_line(copies[0], animal))
+        self.assertIn("<:stat_puissance_patte_", animal_card(copies[0], animal, []).description)
 
     def test_names(self):
         readme = (emojis.FOLDER / "README.md").read_text()

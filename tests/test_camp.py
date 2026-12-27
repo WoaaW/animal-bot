@@ -10,9 +10,9 @@ from bot import emojis, zones
 from bot.cogs.camp import Camp, CampView, animal_card, page_slice
 from bot.cogs.fights import show_fight
 from bot.cogs.detail_view import DetailView
-from bot.combat import FRONT, TRAIT, simulate
+from bot.combat import FRONT, simulate
 from bot.models import Animal, Item, PlayerState, PlayerWorld, Rescue, WorldScope
-from bot.stats import STATS, give_stats
+from bot.stats import STATS, give_stats, power, profile_of
 import discord
 
 
@@ -308,8 +308,8 @@ class CampTests(support.DatabaseFileTests):
             session.add(PlayerState(guild_id=-1, user_id=1, reserve_slots=4))
             await session.commit()
         options = await self.menu()
-        self.assertEqual(str(options[vif.id].emoji), TRAIT["vif"].emoji)
-        self.assertRegex(options[vif.id].description, "^Vif · Équilibré · rare · Puissance ")
+        self.assertEqual(str(options[vif.id].emoji), profile_of(animal).emoji)
+        self.assertRegex(options[vif.id].description, "^Vif · Équilibré · rare$")
         self.assertIn("🏃 Vif", (await self.view.render()).description)
         await self.join(vif)
         options = await self.menu()
@@ -329,6 +329,15 @@ class CampTests(support.DatabaseFileTests):
             await session.commit()
         await self.join(vif)
         self.assertTrue((await self.menu())[feroce.id].description.startswith("Féroce · ✨ active Vif · "))
+
+    async def test_twins_strongest_first(self):
+        async with self.sessions() as session:
+            for copy, attack in zip(self.copies, (1, 9)):
+                (await session.get(Rescue, copy.id)).attack = attack
+            await session.commit()
+            rows = await self.view.owned(session)
+        self.assertEqual([r.attack for r, _ in rows], [9, 1])
+        self.assertGreater(power(*rows[0]), power(*rows[1]))
 
     async def test_search_by_trait(self):
         (precis, _), (vif, _) = await self.add_species("precis", "vif")

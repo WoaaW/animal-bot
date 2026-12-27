@@ -18,7 +18,7 @@ from ..db import SessionLocal
 from ..economy import CURRENCY_NAME, collect_reserve, get_reserve_status, get_status
 from ..emojis import plain
 from ..items import ITEM, ITEM_RARITIES, equip, equipped_on, item_name, item_option, items_of, unequip
-from ..item_synergies import active_affinities, families_of, suggestions
+from ..item_synergies import families_of, suggestions
 from ..models import Animal, Item, Rescue
 from ..stats import STATS, format_value, has_stats, power, power_emoji, profile_of
 from .fights import _members, _traits_line, result_lines, show_fight, zone_embed
@@ -40,7 +40,7 @@ def copy_line(rescue, animal):
     trait = TRAIT.get(animal.trait)
     return (
         f"{profile_of(animal).emoji} **{animal.name}** {format_appeal(rescue.appeal)}"
-        f" · {RARITY_LABEL[animal.rarity]} · {power_emoji()} {power(rescue, animal)}"
+        f" · {RARITY_LABEL[animal.rarity]}"
         + (f" · {trait.emoji} {trait.label}" if trait else "")
         + (f" · {ROW_LABEL[rescue.team]}" if rescue.team in ROW_LABEL else "")
     )
@@ -66,15 +66,15 @@ def trait_gains(team, copy, held) -> dict[str, str]:
 
 
 def copy_option(rescue, animal, gains=None):
-    """A copy in a select menu: its trait as the icon and first below the
-    name (phones cut the end), with what it would bring to the team."""
+    """A copy in a select menu: its profile as the icon, its trait first below
+    the name (phones cut the end), with what it would bring to the team."""
     gains = dict(gains or {})
     trait = TRAIT.get(animal.trait)
     profile = profile_of(animal)
     first = gains.pop(trait.key, trait.label) if trait else None
-    details = [first, *gains.values(), profile.label, RARITY_LABEL[animal.rarity], f"Puissance {power(rescue, animal)}"]
+    details = [first, *gains.values(), profile.label, RARITY_LABEL[animal.rarity]]
     return discord.SelectOption(label=f"{animal.name} {format_appeal(rescue.appeal)}"[:100], value=str(rescue.id),
-                                emoji=(trait or profile).emoji, description=" · ".join(filter(None, details))[:100])
+                                emoji=profile.emoji, description=" · ".join(filter(None, details))[:100])
 
 
 def animal_card(rescue, animal, held, expanded=False):
@@ -258,7 +258,9 @@ class CampView(discord.ui.View):
         )
         if rescue_id is not None:
             stmt = stmt.where(Rescue.id == rescue_id)
-        return [(r, a) for r, a in (await session.execute(stmt)).all()]
+        rows = [(r, a) for r, a in (await session.execute(stmt)).all()]
+        # Copies of the same aura look alike in the lists: the strongest first.
+        return sorted(rows, key=lambda ra: (ra[1].name, -ra[0].appeal, -power(*ra), ra[0].id))
 
     async def open_animal(self, rescue_id):
         self.origin = self.page
@@ -344,14 +346,6 @@ class CampView(discord.ui.View):
         effective = {r.id: [i for i in held.get(r.id, []) if i.kind in kinds]
                      for (r, _), kinds in zip(kept, active)}
         embed.add_field(name="Synergies actives", value=_traits_line(team_traits(_members(kept, effective)))[:1024], inline=False)
-        affinities = active_affinities([(r.id, kinds) for (r, _), kinds in zip(kept, active)])
-        if affinities:
-            counts = {}
-            for rule in affinities:
-                counts[rule.family] = counts.get(rule.family, 0) + 1
-            embed.add_field(name="Combinaisons d'équipements possibles",
-                            value="\n".join(f"{family} · {count} combinaison(s)" for family, count in counts.items()),
-                            inline=False)
         if len(kept) != len(team):
             embed.add_field(name="Attention", value="Certains animaux ne tiennent pas dans l'équipe de combat.", inline=False)
         embed.set_footer(text=f"Page {self.index + 1}/{count} · Sélectionne un animal pour voir ses détails.")
@@ -372,7 +366,7 @@ class CampView(discord.ui.View):
         embed = discord.Embed(title=f"📖 Tes animaux · {len(rows)} exemplaires",
                               description="\n".join(copy_line(r, a) for r, a in shown) or empty, color=COLOR)
         self.search_button()
-        embed.set_footer(text=f"Page {self.index + 1}/{count} · Les doublons sont affichés séparément.")
+        embed.set_footer(text=f"Page {self.index + 1}/{count} · Doublons : le plus fort en premier.")
         team = await teams.team_of(session, self.scope, self.owner_id)
         size = await teams.team_size(session, self.scope, self.owner_id)
         held = await equipped_on(session, [r.id for r, _ in [*team, *shown]])
