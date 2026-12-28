@@ -631,10 +631,6 @@ La première de chaque animal est souvent celle d'avant le changement.
 - https://upload.wikimedia.org/wikipedia/commons/2/23/Cephalaspis_species.jpg
 - https://upload.wikimedia.org/wikipedia/commons/6/68/Ostracoderm_digital_recreation..jpg
 
-**Eremotherium**
-
-- https://upload.wikimedia.org/wikipedia/commons/1/18/A-Pleistocene-meso-megamammals-from-Sergipe-Brazil.jpg
-
 **Guiyu**
 
 - https://upload.wikimedia.org/wikipedia/commons/a/ab/Life_restoration_of_Guiyu_oneiros.png
