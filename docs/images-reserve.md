@@ -887,3 +887,45 @@ La première de chaque animal est souvent celle d'avant le changement.
 - https://upload.wikimedia.org/wikipedia/commons/b/b0/Utahraptor.tif
 - https://upload.wikimedia.org/wikipedia/commons/4/42/Brontomerus_utahraptor2.jpeg
 - https://upload.wikimedia.org/wikipedia/commons/0/0e/Brontomerus.jpg
+
+## Boss (et anciens boss)
+
+**Arthropleura**
+
+- https://upload.wikimedia.org/wikipedia/commons/e/e4/20211224_Arthropleura_armata_anterior.png
+- https://upload.wikimedia.org/wikipedia/commons/e/ed/ArthropleuraSide.jpg
+- https://upload.wikimedia.org/wikipedia/commons/c/ca/Arthropleura_NT_small.jpg
+
+**Dunkleosteus**
+
+- https://upload.wikimedia.org/wikipedia/commons/4/41/Dunkleosteus_spp.jpg
+- https://upload.wikimedia.org/wikipedia/commons/9/95/Dunkleosteus_BW.jpg
+- https://upload.wikimedia.org/wikipedia/commons/4/45/Dunkleosteus_marsaisi_life_restorations.jpg
+
+**Glyptodon**
+
+- https://upload.wikimedia.org/wikipedia/commons/a/a1/Glyptodon_old_drawing.jpg
+- https://upload.wikimedia.org/wikipedia/commons/d/d9/1907_500_glyptodont.jpg
+- https://upload.wikimedia.org/wikipedia/commons/d/d0/Glyptodonts.jpg
+
+**Megatherium**
+
+- https://upload.wikimedia.org/wikipedia/commons/6/67/La_terre_avant_le_d%C3%A9luge%2C_1863_%22M%C3%A9gath%C3%A9rium_restaur%C3%A9%22._%284513818527%29.jpg
+- https://upload.wikimedia.org/wikipedia/commons/9/98/Megatherium_americanum_Marcus_Burkhardt.jpg
+- https://upload.wikimedia.org/wikipedia/commons/8/86/Megatherum_DB.jpg
+
+**Mosasaurus**
+
+- https://upload.wikimedia.org/wikipedia/commons/0/03/Mosasaurus_21copy.jpg
+- https://upload.wikimedia.org/wikipedia/commons/c/c1/Mosasaurus_missouriensis_paleoart.jpg
+- https://upload.wikimedia.org/wikipedia/commons/5/5b/Carcass_of_Kamuysaurus.jpg
+
+**Diplocaulus**
+
+- https://upload.wikimedia.org/wikipedia/commons/d/d1/Mimetic_Diplocaulus_with_dorsal_skin-drawing_Nihil_scimus.jpg
+- https://upload.wikimedia.org/wikipedia/commons/e/e5/Diplocaulus_vale21DB.jpg
+
+**Phorusrhacos**
+
+- https://upload.wikimedia.org/wikipedia/commons/4/41/Phorusrhacos_longissimusDB24.jpg
+- https://upload.wikimedia.org/wikipedia/commons/e/e4/Astrapotherium_magnum_e.jpg

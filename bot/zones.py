@@ -65,14 +65,14 @@ ZONES = (
         Fight(("Pulmonoscorpius", "Hibbertopterus"), 0.18, 1.94),
         Fight(("Arthropleura",), 0.561, 4.6),
     )),
-    Zone("Marais du Permien", "🐸", "Diplocaulus", 500, {"common": 35, "uncommon": 45, "rare": 15, "epic": 5}, (
+    Zone("Marais du Permien", "🐸", "Dimetrodon", 500, {"common": 35, "uncommon": 45, "rare": 15, "epic": 5}, (
         Fight(("Casea",), 0.258, 4.99),
         Fight(("Eothyris", "Oedaleops"), 0.196, 2.86),
         Fight(("Varanops",), 0.392, 4.14),
         Fight(("Diictodon", "Diictodon"), 0.0698, 1.52),
         Fight(("Cotylorhynchus",), 0.221, 2.64),
-        Fight(("Seymouria", "Edaphosaurus"), 0.109, 1.28),
-        Fight(("Varanosaurus", "Diplocaulus", "Seymouria"), 0.136, 1.34),
+        Fight(("Seymouria", "Edaphosaurus"), 0.0934, 1.05),
+        Fight(("Varanosaurus", "Dimetrodon", "Seymouria"), 0.0591, 0.538),
     )),
     Zone("Mers du Dévonien", "🌊", "Dunkleosteus", 1000,
          {"common": 10, "uncommon": 35, "rare": 40, "epic": 13, "legendary": 2}, (
@@ -99,7 +99,7 @@ ZONES = (
         Fight(("Elasmosaurus",), 1.13, 9.93),
         Fight(("Pteranodon", "Pteranodon"), 0.565, 7.09),
         Fight(("Xiphactinus", "Prognathodon", "Archelon"), 0.431, 9.93),
-        Fight(("Tylosaurus", "Kronosaurus"), 1.05, 6.06),
+        Fight(("Tylosaurus", "Sarcosuchus"), 1.26, 6.49),
         Fight(("Xiphactinus", "Mosasaurus", "Elasmosaurus"), 0.623, 4.6),
     )),
     Zone("Steppe glaciaire", "❄️", "Smilodon", 8000, {"rare": 15, "epic": 45, "legendary": 35, "mythic": 5}, (
