@@ -607,3 +607,69 @@ La première de chaque animal est souvent celle d'avant le changement.
 
 - https://upload.wikimedia.org/wikipedia/commons/8/8f/Toxodon_NT_small.jpg
 - https://upload.wikimedia.org/wikipedia/commons/f/f8/Toxodon.jpg
+
+**Anteosaurus**
+
+- https://upload.wikimedia.org/wikipedia/commons/0/00/Anteosaurus_magnificus_BW_lateral.png
+- https://upload.wikimedia.org/wikipedia/commons/6/6d/Anteosaurus_magnificus.jpg
+
+## Rares
+
+**Aysheaia**
+
+- https://upload.wikimedia.org/wikipedia/commons/7/7c/Aysheaia_pedunculata2021.jpg
+- https://upload.wikimedia.org/wikipedia/commons/8/87/Burgess_Shale_reconstruction.jpg
+
+**Brontoscorpio**
+
+- https://upload.wikimedia.org/wikipedia/commons/8/82/20260620_Praearcturus_gigas_Brontoscorpio_Bennettarthra.png
+- https://upload.wikimedia.org/wikipedia/commons/c/c1/Brontoscorpio.png
+
+**Cephalaspis**
+
+- https://upload.wikimedia.org/wikipedia/commons/5/54/Cephalaspis_Wiki1.png
+- https://upload.wikimedia.org/wikipedia/commons/2/23/Cephalaspis_species.jpg
+- https://upload.wikimedia.org/wikipedia/commons/6/68/Ostracoderm_digital_recreation..jpg
+
+**Eremotherium**
+
+- https://upload.wikimedia.org/wikipedia/commons/1/18/A-Pleistocene-meso-megamammals-from-Sergipe-Brazil.jpg
+
+**Guiyu**
+
+- https://upload.wikimedia.org/wikipedia/commons/a/ab/Life_restoration_of_Guiyu_oneiros.png
+
+**Materpiscis**
+
+- https://upload.wikimedia.org/wikipedia/commons/7/71/Materpiscis02.JPG
+- https://upload.wikimedia.org/wikipedia/commons/7/78/Materpiscis.jpg
+
+**Moropus**
+
+- https://upload.wikimedia.org/wikipedia/commons/5/5e/Moropus_elatus_life_restoration.jpg
+- https://upload.wikimedia.org/wikipedia/commons/e/e7/Moropus_oregonensis.jpg
+
+**Myllokunmingia**
+
+- https://upload.wikimedia.org/wikipedia/commons/1/11/Myllokunmingia.png
+
+**Stenopterygius**
+
+- https://upload.wikimedia.org/wikipedia/commons/c/ce/Stenopterygius_Horn_Final.jpg
+- https://upload.wikimedia.org/wikipedia/commons/f/f3/Stenopterygius_BW.jpg
+- https://upload.wikimedia.org/wikipedia/commons/4/4c/The_dinosaur_book_-_the_ruling_reptiles_and_their_relatives_%281951%29_%2819777856284%29.jpg
+
+**Thalassocnus**
+
+- https://upload.wikimedia.org/wikipedia/commons/d/d8/Thalassocnus_carolomartini_Restoration.png
+
+**Tupandactylus**
+
+- https://upload.wikimedia.org/wikipedia/commons/0/06/Filaments_of_Tupandactylus.jpg
+- https://upload.wikimedia.org/wikipedia/commons/3/30/Crato_Formation_pterosaur_diversity.jpg
+
+**Varanosaurus**
+
+- https://upload.wikimedia.org/wikipedia/commons/a/a7/Varanosaurus_NT_small.jpg
+- https://upload.wikimedia.org/wikipedia/commons/f/f9/Varanosaurus_acutirostris.jpg
+- https://upload.wikimedia.org/wikipedia/commons/b/b5/The_Osteology_of_the_Reptiles-249_vghj_ert_ert5y_dert.png
