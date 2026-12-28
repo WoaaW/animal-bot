@@ -83,6 +83,23 @@ La première de chaque animal est souvent celle d'avant le changement.
 - https://upload.wikimedia.org/wikipedia/commons/b/ba/Paraceratherium_C_Knight.jpg
 - https://upload.wikimedia.org/wikipedia/commons/9/90/Paraceratherium_herd.jpg
 
+**Plesiosaurus**
+
+- https://upload.wikimedia.org/wikipedia/commons/0/07/Plesiosaurus_dolichodeirus.png
+- https://upload.wikimedia.org/wikipedia/commons/a/ac/Reptiles_That_Invaded_The_Seas_by_Knight.jpg
+- https://upload.wikimedia.org/wikipedia/commons/0/0c/In_the_Days_of_the_Sea_Monsters_Plesiosaurus_and_Ichthyosaurus_b1072272_018_tif_9s161666b.tif
+- https://upload.wikimedia.org/wikipedia/commons/8/87/Extinct_monsters_and_creatures_of_other_days_%286288293639%29.jpg
+
+**Pakicetus**
+
+- https://upload.wikimedia.org/wikipedia/commons/6/62/Pakicetus_inachus.jpg
+- https://upload.wikimedia.org/wikipedia/commons/5/57/Pakicetas_sp.png
+
+**Basilosaurus**
+
+- https://upload.wikimedia.org/wikipedia/commons/a/ab/Basilosaurus_by_Knight.jpg
+- https://upload.wikimedia.org/wikipedia/commons/f/f7/Basilosaurus_by_Linda_Krattiger.jpg
+
 ## Légendaires
 
 **Acanthostega**
@@ -123,11 +140,6 @@ La première de chaque animal est souvent celle d'avant le changement.
 - https://upload.wikimedia.org/wikipedia/commons/8/8c/Arsinoitherium122DB.jpg
 - https://upload.wikimedia.org/wikipedia/commons/d/de/Arsinoitherium_attacked_by_two_Pterodon.jpg
 - https://upload.wikimedia.org/wikipedia/commons/d/de/Extinct_monsters_and_creatures_of_other_days_%286288820396%29.jpg
-
-**Basilosaurus**
-
-- https://upload.wikimedia.org/wikipedia/commons/a/ab/Basilosaurus_by_Knight.jpg
-- https://upload.wikimedia.org/wikipedia/commons/f/f7/Basilosaurus_by_Linda_Krattiger.jpg
 
 **Bison des steppes**
 
@@ -364,11 +376,6 @@ La première de chaque animal est souvent celle d'avant le changement.
 
 - https://upload.wikimedia.org/wikipedia/commons/1/12/Ornithocheirus_BW_flipped.jpg
 
-**Pakicetus**
-
-- https://upload.wikimedia.org/wikipedia/commons/6/62/Pakicetus_inachus.jpg
-- https://upload.wikimedia.org/wikipedia/commons/5/57/Pakicetas_sp.png
-
 **Pikaia**
 
 - https://upload.wikimedia.org/wikipedia/commons/c/cd/202010_Pikaia_gracilens_%28flipped%29.png
@@ -385,13 +392,6 @@ La première de chaque animal est souvent celle d'avant le changement.
 **Plesiadapis**
 
 - https://upload.wikimedia.org/wikipedia/commons/6/6f/Plesiadapis3_NT.jpg
-
-**Plesiosaurus**
-
-- https://upload.wikimedia.org/wikipedia/commons/0/07/Plesiosaurus_dolichodeirus.png
-- https://upload.wikimedia.org/wikipedia/commons/a/ac/Reptiles_That_Invaded_The_Seas_by_Knight.jpg
-- https://upload.wikimedia.org/wikipedia/commons/0/0c/In_the_Days_of_the_Sea_Monsters_Plesiosaurus_and_Ichthyosaurus_b1072272_018_tif_9s161666b.tif
-- https://upload.wikimedia.org/wikipedia/commons/8/87/Extinct_monsters_and_creatures_of_other_days_%286288293639%29.jpg
 
 **Proconsul**
 
@@ -474,3 +474,15 @@ La première de chaque animal est souvent celle d'avant le changement.
 **Æpyornis**
 
 - https://upload.wikimedia.org/wikipedia/commons/e/e0/D%C3%A9couverte_de_la_Terre_022.jpg
+
+**Hallucigenia**
+
+- https://upload.wikimedia.org/wikipedia/commons/7/7c/Hallucigenia_sparsa_2025.jpg
+- https://upload.wikimedia.org/wikipedia/commons/b/bf/Hallucigenia_Artist%27s_Rendering.jpg
+- https://upload.wikimedia.org/wikipedia/commons/5/52/Hallucigenia_hongmeia.png
+
+**Machairodus**
+
+- https://upload.wikimedia.org/wikipedia/commons/9/97/Machairodus_aphanistus_reconstructed.jpg
+- https://upload.wikimedia.org/wikipedia/commons/0/05/Machairodus._Fauna_of_Batallones.png
+- https://upload.wikimedia.org/wikipedia/commons/9/92/Machairodus.png
