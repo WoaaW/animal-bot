@@ -669,3 +669,71 @@ La première de chaque animal est souvent celle d'avant le changement.
 - https://upload.wikimedia.org/wikipedia/commons/a/a7/Varanosaurus_NT_small.jpg
 - https://upload.wikimedia.org/wikipedia/commons/f/f9/Varanosaurus_acutirostris.jpg
 - https://upload.wikimedia.org/wikipedia/commons/b/b5/The_Osteology_of_the_Reptiles-249_vghj_ert_ert5y_dert.png
+
+## Peu communs
+
+**Alphadon**
+
+- https://upload.wikimedia.org/wikipedia/commons/3/37/Alphadon_sp._-_MUSE.jpg
+
+**Anancus**
+
+- https://upload.wikimedia.org/wikipedia/commons/c/c1/Anancus_NT_small.jpg
+- https://upload.wikimedia.org/wikipedia/commons/2/26/Anancus_lehmanni_DB26.jpg
+- https://upload.wikimedia.org/wikipedia/commons/6/63/Anancus.jpg
+
+**Archaeolemur**
+
+- https://upload.wikimedia.org/wikipedia/commons/c/ca/Archaeolemur_edwardsi.jpg
+
+**Bothriolepis**
+
+- https://upload.wikimedia.org/wikipedia/commons/1/13/Bothriolepis_canadensis_%282024%29.png
+- https://upload.wikimedia.org/wikipedia/commons/9/9a/Bothriolepis_NT_small.jpg
+- https://upload.wikimedia.org/wikipedia/commons/b/ba/Bothriolepis_zadonica_reconstruction.png
+
+**Cearadactylus**
+
+- https://upload.wikimedia.org/wikipedia/commons/7/79/Cearadactylus_model.jpg
+
+**Dallasaurus**
+
+- https://upload.wikimedia.org/wikipedia/commons/5/54/Dallasaurus_CGI.jpg
+- https://upload.wikimedia.org/wikipedia/commons/9/93/Dallasaurus_paleoart.jpg
+- https://upload.wikimedia.org/wikipedia/commons/f/ff/Dallasaurus.jpg
+
+**Desmostylus**
+
+- https://upload.wikimedia.org/wikipedia/commons/5/56/Desmostylus_3_NT.jpg
+- https://upload.wikimedia.org/wikipedia/commons/a/af/Desmostylus2DB.jpg
+- https://upload.wikimedia.org/wikipedia/commons/c/cd/Desmostylia.jpg
+
+**Janjucetus**
+
+- https://upload.wikimedia.org/wikipedia/commons/b/bc/Janjucetus_NT_small.jpg
+
+**Limnoscelis**
+
+- https://upload.wikimedia.org/wikipedia/commons/d/d5/Limnoscelis_BW2.jpg
+- https://upload.wikimedia.org/wikipedia/commons/a/ae/Limnoscelis_BW.jpg
+
+**Megalograptus**
+
+- https://upload.wikimedia.org/wikipedia/commons/4/4d/Megalograptus_ohioensis.png
+- https://upload.wikimedia.org/wikipedia/commons/9/92/Megalograptus.jpg
+
+**Miohippus**
+
+- https://upload.wikimedia.org/wikipedia/commons/0/00/Turtle_Cove_mural_-_Roger_Witter.jpg
+
+**Myotragus balearicus**
+
+- https://upload.wikimedia.org/wikipedia/commons/0/06/Myotragus_balearicus.JPG
+
+**Potamotherium**
+
+- https://upload.wikimedia.org/wikipedia/commons/5/57/Potamotherium.jpg
+
+**Protemnodon**
+
+- https://upload.wikimedia.org/wikipedia/commons/d/d1/Protemnodon_anak.jpg
