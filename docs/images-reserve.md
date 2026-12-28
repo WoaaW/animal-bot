@@ -823,7 +823,7 @@ La première de chaque animal est souvent celle d'avant le changement.
 
 - https://upload.wikimedia.org/wikipedia/commons/a/ac/Albertosaurus_sarcophagus.png
 - https://upload.wikimedia.org/wikipedia/commons/e/ec/1-%22The_Airbender%22.jpg
-- https://upload.wikimedia.org/wikipedia/commons/b/ba/Sketch_albertosaurus.jpg
+- https://upload.wikimedia.org/wikipedia/commons/1/1b/Edmontosaurus_pounding_Albertosaurus_by_durbed.jpg
 - https://upload.wikimedia.org/wikipedia/commons/9/94/Albertosaurus_NT_small.jpg
 
 **Apatosaurus**
