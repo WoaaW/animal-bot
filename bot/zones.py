@@ -57,13 +57,13 @@ class Zone:
 
 ZONES = (
     Zone("Forêt du Carbonifère", "🌿", "Arthropleura", 300, {"common": 75, "uncommon": 20, "rare": 5}, (
-        Fight(("Pneumodesmus newmani",), 0.109, 3.18),
-        Fight(("Palaeophonus",), 0.15, 2.81),
-        Fight(("Meganeuropsis",), 0.256, 3.37),
-        Fight(("Pneumodesmus newmani", "Pneumodesmus newmani"), 0.0954, 1.47),
-        Fight(("Megarachne",), 0.28, 2.41),
-        Fight(("Pulmonoscorpius", "Hibbertopterus"), 0.182, 1.93),
-        Fight(("Arthropleura",), 0.554, 4.73),
+        Fight(("Dendrerpeton",), 0.107, 3.14),
+        Fight(("Palaeophonus",), 0.148, 2.84),
+        Fight(("Meganeuropsis",), 0.253, 3.49),
+        Fight(("Dendrerpeton", "Dendrerpeton"), 0.0887, 1.47),
+        Fight(("Megarachne",), 0.278, 2.42),
+        Fight(("Pulmonoscorpius", "Hibbertopterus"), 0.18, 1.94),
+        Fight(("Arthropleura",), 0.561, 4.6),
     )),
     Zone("Marais du Permien", "🐸", "Diplocaulus", 500, {"common": 35, "uncommon": 45, "rare": 15, "epic": 5}, (
         Fight(("Casea",), 0.258, 4.99),

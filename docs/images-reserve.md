@@ -756,10 +756,6 @@ La première de chaque animal est souvent celle d'avant le changement.
 
 - https://upload.wikimedia.org/wikipedia/commons/5/5c/Anisodon_grande_models.jpg
 
-**Brasileodactylus**
-
-- https://upload.wikimedia.org/wikipedia/commons/7/79/Cearadactylus_model.jpg
-
 **Cyclotosaurus**
 
 - https://upload.wikimedia.org/wikipedia/commons/2/21/MEPAN_kapitozaur_%28Cyclotosaurus%29.jpg
