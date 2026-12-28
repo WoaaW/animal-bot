@@ -816,3 +816,74 @@ La première de chaque animal est souvent celle d'avant le changement.
 **Yorgia**
 
 - https://upload.wikimedia.org/wikipedia/commons/5/55/Yorgia_sketch.png
+
+## Dinosaures
+
+**Albertosaurus**
+
+- https://upload.wikimedia.org/wikipedia/commons/a/ac/Albertosaurus_sarcophagus.png
+- https://upload.wikimedia.org/wikipedia/commons/e/ec/1-%22The_Airbender%22.jpg
+- https://upload.wikimedia.org/wikipedia/commons/b/ba/Sketch_albertosaurus.jpg
+- https://upload.wikimedia.org/wikipedia/commons/9/94/Albertosaurus_NT_small.jpg
+
+**Apatosaurus**
+
+- https://upload.wikimedia.org/wikipedia/commons/d/dd/Apatosaurus_louisae.png
+- https://upload.wikimedia.org/wikipedia/commons/0/06/A_section_of_the_Morrison_Mural%2C_which_illustrates_the_Late_Jurassic_period._%289cd7c875-1dd8-b71b-0be1-e5b85a800692%29.jpg
+- https://upload.wikimedia.org/wikipedia/commons/4/44/Apatosaurus_louisae_by_durbed.jpg
+- https://upload.wikimedia.org/wikipedia/commons/8/82/Apatosaurus33.jpg
+
+**Carnotaurus**
+
+- https://upload.wikimedia.org/wikipedia/commons/8/81/Carnotaurus_Reconstruction_%282022%29.png
+- https://upload.wikimedia.org/wikipedia/commons/8/84/Carnotaurus.png
+- https://upload.wikimedia.org/wikipedia/commons/5/58/Carnotaurus_sastrei_life_reconstruction.png
+- https://upload.wikimedia.org/wikipedia/commons/d/d7/Carnotaurus_head.jpg
+
+**Ceratosaurus**
+
+- https://upload.wikimedia.org/wikipedia/commons/2/23/Ceratosaurus_nasicornis_DB.jpg
+- https://upload.wikimedia.org/wikipedia/commons/f/f1/Ceratosaurus_NT.jpg
+- https://upload.wikimedia.org/wikipedia/commons/a/a2/Ceratosaurus_juvenile_face.JPG
+- https://upload.wikimedia.org/wikipedia/commons/5/5e/Cerato2.JPG
+
+**Giganotosaurus**
+
+- https://upload.wikimedia.org/wikipedia/commons/7/74/Giganotosaurus_carolinii_by_durbed.jpg
+- https://upload.wikimedia.org/wikipedia/commons/0/0c/Hunting_season_in_Argentina.jpg
+- https://upload.wikimedia.org/wikipedia/commons/f/ff/Jakapil_kaniukura.jpg
+- https://upload.wikimedia.org/wikipedia/commons/7/75/Gigonotosaurus.jpg
+
+**Iguanodon**
+
+- https://upload.wikimedia.org/wikipedia/commons/1/1b/%22Paulodon%22_%28Iguanodon%29_galvensis.png
+- https://upload.wikimedia.org/wikipedia/commons/8/88/Iguanodonte.jpg
+- https://upload.wikimedia.org/wikipedia/commons/4/4e/Iguanodon_galvensis.png
+- https://upload.wikimedia.org/wikipedia/commons/f/f7/Iguanodon_feeding.jpg
+
+**Pachycephalosaurus**
+
+- https://upload.wikimedia.org/wikipedia/commons/5/54/Pachycephalosaurus.png
+- https://upload.wikimedia.org/wikipedia/commons/9/94/Pachycephalosaurus_head_butting.png
+- https://upload.wikimedia.org/wikipedia/commons/4/41/Dakotaraptor%2C_Edmontosaurus%2C_Pachycephalosaurus_and_Tyrannosaurus.jpg
+- https://upload.wikimedia.org/wikipedia/commons/e/ed/202004_Pachycephalosaurus_wyomingensis.png
+
+**Parasaurolophus**
+
+- https://upload.wikimedia.org/wikipedia/commons/0/04/Parasaurolophuspic_steveoc.jpg
+- https://upload.wikimedia.org/wikipedia/commons/2/2a/GorgosaurusDB.jpg
+- https://upload.wikimedia.org/wikipedia/commons/8/86/Parasaurolophus_walkeri_Dinosaur_Park.png
+- https://upload.wikimedia.org/wikipedia/commons/d/d2/Teratophoneus_chasing_Parasaurolophus.jpg
+
+**Therizinosaurus**
+
+- https://upload.wikimedia.org/wikipedia/commons/9/9c/Therizinosaurus_Restoration.png
+- https://upload.wikimedia.org/wikipedia/commons/d/da/Therizinosaurus_by_johnson_mortimer-da8hjr5.jpg
+- https://upload.wikimedia.org/wikipedia/commons/3/31/Therizinosaurus_6_by_johnson_mortimer-da8hjx0.jpg
+
+**Utahraptor**
+
+- https://upload.wikimedia.org/wikipedia/commons/d/d6/Utahraptor_Restoration.png
+- https://upload.wikimedia.org/wikipedia/commons/b/b0/Utahraptor.tif
+- https://upload.wikimedia.org/wikipedia/commons/4/42/Brontomerus_utahraptor2.jpeg
+- https://upload.wikimedia.org/wikipedia/commons/0/0e/Brontomerus.jpg
