@@ -737,3 +737,86 @@ La première de chaque animal est souvent celle d'avant le changement.
 **Protemnodon**
 
 - https://upload.wikimedia.org/wikipedia/commons/d/d1/Protemnodon_anak.jpg
+
+## Communs
+
+**Aelurosaurus**
+
+- https://upload.wikimedia.org/wikipedia/commons/4/4d/Aelurosaurus_BW.jpg
+
+**Aloposaurus**
+
+- https://upload.wikimedia.org/wikipedia/commons/4/42/Aloposaurus_BW.jpg
+
+**Amphimachairodus**
+
+- https://upload.wikimedia.org/wikipedia/commons/3/3d/Amphimachairodus_giganteus_reconstructions.jpg
+
+**Anisodon**
+
+- https://upload.wikimedia.org/wikipedia/commons/5/5c/Anisodon_grande_models.jpg
+
+**Brasileodactylus**
+
+- https://upload.wikimedia.org/wikipedia/commons/7/79/Cearadactylus_model.jpg
+
+**Cyclotosaurus**
+
+- https://upload.wikimedia.org/wikipedia/commons/2/21/MEPAN_kapitozaur_%28Cyclotosaurus%29.jpg
+- https://upload.wikimedia.org/wikipedia/commons/9/9c/Restoration_of_Cyclotosaurus_by_Szymon_G%C3%B3rnicki.jpg
+
+**Diania**
+
+- https://upload.wikimedia.org/wikipedia/commons/c/c0/20210429_Diania_cactiformis_anterior.png
+- https://upload.wikimedia.org/wikipedia/commons/d/d8/Diania_NT.jpg
+
+**Entelognathus**
+
+- https://upload.wikimedia.org/wikipedia/commons/4/45/Reconstruction_of_Entelognathus_primordialis_in_lateral_view.png
+- https://upload.wikimedia.org/wikipedia/commons/c/c4/Entelognathus.png
+
+**Euryzygoma**
+
+- https://upload.wikimedia.org/wikipedia/commons/a/a2/Euryzygoma_BW.jpg
+
+**Hallopus**
+
+- https://upload.wikimedia.org/wikipedia/commons/a/af/Hallopus_victor.png
+
+**Notiomastodon**
+
+- https://upload.wikimedia.org/wikipedia/commons/c/c4/Notiomastodon_butchering_-_Carillo-Briceno_et_al_2026.jpg
+- https://upload.wikimedia.org/wikipedia/commons/e/eb/Notiomastodon.jpg
+- https://upload.wikimedia.org/wikipedia/commons/4/4d/Pleistocene_mammals_of_Chile.jpg
+
+**Palaeophonus**
+
+- https://upload.wikimedia.org/wikipedia/commons/0/06/1911_Britannica-Arachnida-Palaeophonus_nuncius.png
+- https://upload.wikimedia.org/wikipedia/commons/b/b0/The_Eurypterida_of_New_York_figure_84.jpg
+
+**Parvancorina**
+
+- https://upload.wikimedia.org/wikipedia/commons/8/83/Parvancorina_minchami_-_MUSE.jpg
+
+**Razanandrongobe**
+
+- https://upload.wikimedia.org/wikipedia/commons/6/60/Razanandrongobe_sakalavae_life_recon.png
+
+**Sthenurus**
+
+- https://upload.wikimedia.org/wikipedia/commons/4/4d/Sthenurus_stirlingi.jpg
+
+**Thanatosdrakon**
+
+- https://upload.wikimedia.org/wikipedia/commons/0/0d/Thanatosdrakon.png
+- https://upload.wikimedia.org/wikipedia/commons/f/f1/ThanatosdrakonJF.png
+
+**Titanichthys**
+
+- https://upload.wikimedia.org/wikipedia/commons/b/be/Titanichthys_clarki_%282024%29.png
+- https://upload.wikimedia.org/wikipedia/commons/3/3d/Titanichthys_termieri.png
+- https://upload.wikimedia.org/wikipedia/commons/a/a6/Titanichthys_agassizi.jpg
+
+**Yorgia**
+
+- https://upload.wikimedia.org/wikipedia/commons/5/55/Yorgia_sketch.png
