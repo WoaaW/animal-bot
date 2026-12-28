@@ -514,15 +514,6 @@ La première de chaque animal est souvent celle d'avant le changement.
 - https://upload.wikimedia.org/wikipedia/commons/a/af/Cymbospondylus_petrinus_SW.png
 - https://upload.wikimedia.org/wikipedia/commons/6/6d/Cymbospondylus_and_Phalarodon.jpg
 
-**Daeodon**
-
-- https://upload.wikimedia.org/wikipedia/commons/1/1c/Daeodon_shoshonensis_.png
-- https://upload.wikimedia.org/wikipedia/commons/d/d1/Miocene_Plains_Mammals_by_Knight.jpg
-
-**Darwinopterus**
-
-- https://upload.wikimedia.org/wikipedia/commons/9/93/Darwinopterus_NT.jpg
-
 **Euparkeria**
 
 - https://upload.wikimedia.org/wikipedia/commons/0/0c/Euparkeria_NT_small.jpg

@@ -80,8 +80,8 @@ ZONES = (
         Fight(("Bothriolepis",), 0.423, 19.1),
         Fight(("Coccosteus", "Pterichthyodes"), 0.461, 13.2),
         Fight(("Pterygotus",), 0.55, 3.39),
-        Fight(("Cladoselache", "Cladoselache"), 0.305, 2.66),
-        Fight(("Materpiscis", "Titanichthys", "Cladoselache"), 0.274, 3.04),
+        Fight(("Stethacanthus", "Stethacanthus"), 0.297, 2.65),
+        Fight(("Materpiscis", "Titanichthys", "Stethacanthus"), 0.277, 3.02),
         Fight(("Dunkleosteus",), 1.49, 5.61),
     )),
     Zone("Pampa des géants", "🌾", "Megatherium", 2000, {"uncommon": 15, "rare": 40, "epic": 37, "legendary": 8}, (
