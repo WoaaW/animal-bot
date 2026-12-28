@@ -486,3 +486,133 @@ La première de chaque animal est souvent celle d'avant le changement.
 - https://upload.wikimedia.org/wikipedia/commons/9/97/Machairodus_aphanistus_reconstructed.jpg
 - https://upload.wikimedia.org/wikipedia/commons/0/05/Machairodus._Fauna_of_Batallones.png
 - https://upload.wikimedia.org/wikipedia/commons/9/92/Machairodus.png
+
+## Épiques
+
+**Amphicyon**
+
+- https://upload.wikimedia.org/wikipedia/commons/5/5e/Amphicyon-ingens_reconstruction.jpg
+- https://upload.wikimedia.org/wikipedia/commons/5/54/Africa_-_the_evolution_of_a_continent_and_its_large_mammal_fauna_%282006%29_fig._7.png
+
+**Barbourofelis**
+
+- https://upload.wikimedia.org/wikipedia/commons/a/af/Barbourofelis_reconstructed.jpg
+- https://upload.wikimedia.org/wikipedia/commons/2/25/Barbourofelis_loveorum_2.jpg
+
+**Camelops**
+
+- https://upload.wikimedia.org/wikipedia/commons/6/69/Camelops_hesternus_Sergiodlarosa.jpg
+- https://upload.wikimedia.org/wikipedia/commons/2/20/Panthera_atrox_and_Camelops_in_Rancho_La_Brea.jpg
+
+**Cotylorhynchus**
+
+- https://upload.wikimedia.org/wikipedia/commons/a/aa/Cotylorhynchus_NT_small.jpg
+- https://upload.wikimedia.org/wikipedia/commons/1/16/CotylorhynchusDB2.jpg
+
+**Cymbospondylus**
+
+- https://upload.wikimedia.org/wikipedia/commons/a/af/Cymbospondylus_petrinus_SW.png
+- https://upload.wikimedia.org/wikipedia/commons/6/6d/Cymbospondylus_and_Phalarodon.jpg
+
+**Daeodon**
+
+- https://upload.wikimedia.org/wikipedia/commons/1/1c/Daeodon_shoshonensis_.png
+- https://upload.wikimedia.org/wikipedia/commons/d/d1/Miocene_Plains_Mammals_by_Knight.jpg
+
+**Darwinopterus**
+
+- https://upload.wikimedia.org/wikipedia/commons/9/93/Darwinopterus_NT.jpg
+
+**Euparkeria**
+
+- https://upload.wikimedia.org/wikipedia/commons/0/0c/Euparkeria_NT_small.jpg
+- https://upload.wikimedia.org/wikipedia/commons/7/7b/Euparkeria_capensis.png
+
+**Guépard géant d'Eurasie**
+
+- https://upload.wikimedia.org/wikipedia/commons/c/c1/Head_appearance_of_Acinonyx_pardinensis_2.jpg
+- https://upload.wikimedia.org/wikipedia/commons/c/c6/Acinonyx_kurteni_BW.jpg
+
+**Hybodus**
+
+- https://upload.wikimedia.org/wikipedia/commons/7/75/Full_body_reconstruction_of_Hybodus_by_Victoria_Grabowski.png
+- https://upload.wikimedia.org/wikipedia/commons/2/2b/Hybodus_paleontological_reconstruction_by_Sebastian_Brandt_%28Reco-Brandt%29.jpg
+- https://upload.wikimedia.org/wikipedia/commons/2/23/Hybodus_NT.jpg
+
+**Kimberella**
+
+- https://upload.wikimedia.org/wikipedia/commons/1/12/Kimberella.jpg
+- https://upload.wikimedia.org/wikipedia/commons/f/fc/Kimberella-Etching.jpg
+
+**Koolasuchus**
+
+- https://upload.wikimedia.org/wikipedia/commons/9/92/Koolasuchus.png
+
+**Megaladapis**
+
+- https://upload.wikimedia.org/wikipedia/commons/4/4a/Megaladapis.jpg
+
+**Megantereon**
+
+- https://upload.wikimedia.org/wikipedia/commons/d/dd/Megantereon_model.jpg
+
+**Ophthalmosaurus**
+
+- https://upload.wikimedia.org/wikipedia/commons/f/f1/Ophthalmosaurus_icenicus_updated_reconstruction.png
+
+**Pachycrocuta**
+
+- https://upload.wikimedia.org/wikipedia/commons/1/13/Pachycrocuta_NT.jpg
+
+**Palaeoloxodon antiquus**
+
+- https://upload.wikimedia.org/wikipedia/commons/a/ae/Paleoloxodon_antiquus.jpg
+- https://upload.wikimedia.org/wikipedia/commons/b/ba/Straight_tusked_elephant_Eemian_landscape.jpg
+- https://upload.wikimedia.org/wikipedia/commons/c/c0/Elephas_antiquus_Straight_tusked_elephant.jpg
+
+**Palaeotherium**
+
+- https://upload.wikimedia.org/wikipedia/commons/2/2d/Charles_Laurillardi_Palaeotherium_Anoplotherium_Drawings_1822.png
+- https://upload.wikimedia.org/wikipedia/commons/2/24/Palaeotherium.jpg
+- https://upload.wikimedia.org/wikipedia/commons/7/7e/La_terre_avant_le_d%C3%A9luge%2C_1863_%22Le_grand_Palaeotherium%22._%284514454690%29.jpg
+
+**Peloneustes**
+
+- https://upload.wikimedia.org/wikipedia/commons/7/7b/Peloneustes_SW.png
+
+**Peteinosaurus**
+
+- https://upload.wikimedia.org/wikipedia/commons/4/46/Coelophysids_and_Peteinosaurus.jpg
+- https://upload.wikimedia.org/wikipedia/commons/e/e2/Peteinosaurus1.jpg
+
+**Pterygotus**
+
+- https://upload.wikimedia.org/wikipedia/commons/5/5b/20201227_Pterygotus_anglicus.png
+- https://upload.wikimedia.org/wikipedia/commons/2/27/The_Eurypterida_of_New_York_figure_np_1.jpg
+- https://upload.wikimedia.org/wikipedia/commons/1/17/Pterygotus_anglicus_reconstruction.jpg
+
+**Purussaurus**
+
+- https://upload.wikimedia.org/wikipedia/commons/8/8d/Purussaurus_life_reconstruction.png
+- https://upload.wikimedia.org/wikipedia/commons/8/80/Purrussaurus.jpg
+
+**Rhomaleosaurus**
+
+- https://upload.wikimedia.org/wikipedia/commons/d/d4/Rhomaleosaurus_NT.jpg
+- https://upload.wikimedia.org/wikipedia/commons/d/d7/Teleosaurus%2C_Rhomaleosaurus.jpg
+
+**Saltopus**
+
+- https://upload.wikimedia.org/wikipedia/commons/e/eb/Saltopus_NT_small.jpg
+- https://upload.wikimedia.org/wikipedia/commons/9/98/Saltopus_0547.JPG
+
+**Scutosaurus**
+
+- https://upload.wikimedia.org/wikipedia/commons/4/42/Scutosaurus_restoration.jpg
+- https://upload.wikimedia.org/wikipedia/commons/3/37/Inostrancevia_DB.jpg
+- https://upload.wikimedia.org/wikipedia/commons/2/2d/Scutosaurus_BW.jpg
+
+**Toxodon**
+
+- https://upload.wikimedia.org/wikipedia/commons/8/8f/Toxodon_NT_small.jpg
+- https://upload.wikimedia.org/wikipedia/commons/f/f8/Toxodon.jpg
