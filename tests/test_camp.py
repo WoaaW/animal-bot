@@ -341,7 +341,10 @@ class CampTests(support.DatabaseFileTests):
     async def test_twins_strongest_first(self):
         async with self.sessions() as session:
             for copy, attack in zip(self.copies, (1, 9)):
-                (await session.get(Rescue, copy.id)).attack = attack
+                rescue = await session.get(Rescue, copy.id)
+                for stat in STATS:  # the others equal: only the attack tells them apart
+                    setattr(rescue, stat.key, 10)
+                rescue.attack = attack
             await session.commit()
             rows = await self.view.owned(session)
         self.assertEqual([r.attack for r, _ in rows], [9, 1])
