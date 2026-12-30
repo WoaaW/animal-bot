@@ -58,7 +58,7 @@ class ItemPageTests(unittest.TestCase):
         shown = text(item_pages(owned, {9: "Smilodon"}, MEMBER))
         places = [shown.index(x) for x in ("Équipés", "`#5`", "Smilodon", "Sac · mythique", "`#2`", "Sac · commun", "`#1` `#3`")]
         self.assertEqual(places, sorted(places))
-        self.assertIn("Silex taillé ×2", shown)
+        self.assertIn("Pierre tranchante ×2", shown)
         self.assertNotIn("Duvet ×", shown)
 
     def test_engraved_bones_are_grouped_by_ability(self):

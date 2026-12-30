@@ -70,13 +70,17 @@ class Milestones(commands.Cog):
             total = sum(milestone.includes(a) for a in animals)
             mark = "✓" if total and count >= total else "·"
             lines.append(f"{mark} {milestone.badge} **{milestone.label}**\n{_bar(count, total)}")
+        whole, shown = (
+            ("espèces d'un groupe", "Les espèces d'un groupe : `/milestones <groupe>`") if world == 1 else
+            ("créatures d'une contrée", "Les créatures d'une contrée : `/milestones <contrée>`")
+        )
         return discord.Embed(
             title=f"Milestones de {member.display_name}",
             description=(
-                "Sauve toutes les espèces d'un groupe pour compléter son milestone : "
+                f"Sauve toutes les {whole} pour compléter son milestone : "
                 f"tu gagnes son badge et +{MILESTONE_POINTS_BONUS} % de {CURRENCY_NAME} "
                 "(rolls et totems) tant que tu gardes toutes ses espèces. "
-                "Les espèces d'un groupe : `/milestones <groupe>`.\n\n"
+                f"{shown}.\n\n"
                 + "\n".join(lines)
             ),
             color=MENU_COLOR,

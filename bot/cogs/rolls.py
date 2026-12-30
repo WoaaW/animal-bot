@@ -12,7 +12,7 @@ from discord.ext import commands
 from sqlalchemy import delete, func, select
 
 from .. import bestiary, dinosaurs, milestones, worlds
-from ..species_collections import COLLECTION_TARGET, Collection, collections_of, completed, progress, rescued_species
+from ..species_collections import Collection, collections_of, completed, progress, rescued_species
 from ..db import SessionLocal
 from ..economy import (
     APPEAL,
@@ -323,8 +323,8 @@ def add_collections_field(embed: discord.Embed, animal: Animal, species: list[An
             lines.append(collection.label)
             continue
         count = progress(species, collection)
-        done = " ✓" if count >= COLLECTION_TARGET else ""
-        lines.append(f"{collection.label} · {count}/{COLLECTION_TARGET}{done}")
+        done = " ✓" if count >= collection.target else ""
+        lines.append(f"{collection.label} · {count}/{collection.target}{done}")
     if lines:
         embed.add_field(name="Collections", value="\n".join(lines), inline=False)
 

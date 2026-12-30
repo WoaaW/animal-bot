@@ -7,8 +7,9 @@ from . import bestiary
 from .models import Animal, Rescue
 
 # Rescue this many different species of a group to complete its collection.
-# The same for every group: difficulty comes from the group's makeup (how many
-# common species it has), and the reward follows the difficulty.
+# The same for every group of world 1: difficulty comes from the group's makeup
+# (how many common species it has), and the reward follows the difficulty.
+# World 2 has far fewer creatures: each family has its own `target`.
 COLLECTION_TARGET = 5
 
 # Difficulty → (label, bonus in % on reserve income). The tiers follow the
@@ -34,6 +35,8 @@ class Collection:
     world: int = 1
     # Taxa left out even when one of `taxa` matches.
     exclude: tuple[str, ...] = ()
+    # Species needed.
+    target: int = COLLECTION_TARGET
 
     @property
     def bonus(self) -> int:
@@ -97,11 +100,18 @@ COLLECTIONS = [
 ]
 
 
-# World 2: one per family (bot/bestiary.py), which crosses the zones. The
-# difficulties come from the same expected hours as world 1's.
-BESTIARY_DIFFICULTY = {"golem": "hard", "mort": "extreme"}  # the others are easy
+# World 2: one per family (bot/bestiary.py), which crosses the zones. With five
+# species each, nearly all would take under 20 h: the families are big shares of
+# a small pool. So each has its own target, set to spread them over the
+# difficulties, which follow the same expected hours (tests/test_bestiary.py
+# measures them: a change of the creatures may move them).
+BESTIARY_TARGETS = {  # family: (species needed, difficulty)
+    "croc": (13, "hard"), "duvet": (6, "easy"), "aile": (9, "easy"), "insecte": (9, "medium"),
+    "reptile": (6, "medium"), "marin": (14, "medium"), "plante": (7, "easy"), "esprit": (9, "easy"),
+    "mort": (5, "extreme"), "golem": (5, "hard"), "corne": (7, "easy"),
+}
 BESTIARY_COLLECTIONS = [
-    Collection(label, (key,), BESTIARY_DIFFICULTY.get(key, "easy"), bestiary.WORLD)
+    Collection(label, (key,), BESTIARY_TARGETS[key][1], bestiary.WORLD, target=BESTIARY_TARGETS[key][0])
     for key, label in bestiary.FAMILIES.items()
 ]
 
@@ -121,7 +131,7 @@ def progress(species: list[Animal], collection: Collection) -> int:
 
 def completed(species: list[Animal]) -> list[Collection]:
     # Species are one world's: other worlds' collections include none of them.
-    return [a for a in ALL_COLLECTIONS if progress(species, a) >= COLLECTION_TARGET]
+    return [a for a in ALL_COLLECTIONS if progress(species, a) >= a.target]
 
 
 def total_bonus(species: list[Animal]) -> int:

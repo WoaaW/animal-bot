@@ -1,6 +1,9 @@
 """World 2's creatures (bot/bestiary.py, data/bestiary.json): complete, all
 different, and shown the way players expect."""
+import math
+import random
 import re
+import statistics
 import unittest
 from collections import Counter
 from types import SimpleNamespace
@@ -13,17 +16,18 @@ from bot.bestiary import ABILITIES, ENTRIES, FAMILIES, HABITATS, ZONES, ability_
 from bot.cogs import dinos as dinos_cog
 from bot.cogs.chat import Chat
 from bot.cogs.profile import Profile
+from bot.cogs.species_collections import Collections
 from bot.cogs.camp import animal_card, copy_line, copy_option
 from bot.cogs.economy import pity_line, shop_embed
 from bot.cogs.rolls import (
     RARITY_ODDS, RolledAnimal, Rolls, add_stats_field, animal_badge, animal_embed, label_of, new_dino_perks, rarity_initials,
-    roll_embed,
+    rarity_odds, roll_embed,
 )
-from bot.economy import get_status, hatch_fossils
+from bot.economy import BASE_ROLLS, get_status, hatch_fossils
 from bot.milestones import milestones_of
 from bot.models import Animal, PlayerState, PlayerWorld, Rescue, WorldScope
 from bot.stats import PROFILE, give_stats
-from bot.species_collections import COLLECTION_TARGET, collections_of
+from bot.species_collections import collections_of, completed
 
 
 def creatures():
@@ -67,8 +71,31 @@ class DataTests(unittest.TestCase):
         self.assertEqual({c.label for c in collections_of(2)}, set(FAMILIES.values()))
         # A shared name would always give the collection (find_group).
         self.assertFalse({m.label for m in milestones_of(2)} & {c.label for c in collections_of(2)})
+    def test_the_collections_difficulties(self):
+        """Each family's follows the hours it takes to find enough of it, like
+        world 1's (bot/species_collections.py): no luck level, 10 rolls an hour."""
+        bounds = (("easy", 25), ("medium", 50), ("hard", 75), ("very_hard", 100), ("extreme", math.inf))
+        rollable = [a for a in POOL.values() if not a.boss]
+        tiers = Counter(a.rarity for a in rollable)
+        odds = {r: o for r, o in rarity_odds(0).items() if o and r in tiers}
+        rng = random.Random(1)
         for collection in collections_of(2):
-            self.assertGreaterEqual(sum(collection.includes(a) for a in POOL.values()), COLLECTION_TARGET)
+            chances = [odds[a.rarity] / sum(odds.values()) / tiers[a.rarity]
+                       for a in rollable if collection.includes(a) and a.rarity in odds]
+            self.assertGreaterEqual(len(chances), collection.target, collection.label)
+            draws = [sorted(rng.expovariate(c) for c in chances)[collection.target - 1] for _ in range(1500)]
+            hours = statistics.mean(draws) / BASE_ROLLS
+            self.assertEqual(next(d for d, most in bounds if hours <= most), collection.difficulty,
+                             f"{collection.label}: {hours:.0f} h")
+
+    def test_a_family_needs_its_own_number(self):
+        family = next(c for c in collections_of(2) if c.label == "Plantes")
+        plants = [a for a in POOL.values() if family.includes(a)]
+        self.assertEqual(completed(plants[:family.target - 1]), [])
+        self.assertEqual(completed(plants[:family.target]), [family])
+        shown = Collections._overview(MEMBER, plants[:family.target], 2)
+        self.assertIn(f"✓ **Plantes** `|{'*' * family.target}|` {family.target}/{family.target}", str(shown.to_dict()))
+        self.assertNotIn("None", str(shown.description))
 
 
 class ShownTests(unittest.TestCase):
@@ -90,7 +117,7 @@ class ShownTests(unittest.TestCase):
         self.assertTrue(animal_embed(animal, full=False).description.startswith("*Forêt Murmurante · Crocs* — **mythique**"))
         self.assertEqual(animal_badge(animal), "🌿")
         roll = roll_embed(RolledAnimal(animal, 3, 1), [])
-        self.assertIn("Crocs · 0/5", [f.value for f in roll.fields])
+        self.assertIn("Crocs · 0/13", [f.value for f in roll.fields])
 
     def test_a_boss_shows_no_rarity(self):
         text = animal_embed(POOL["Jubokko"], full=False).description

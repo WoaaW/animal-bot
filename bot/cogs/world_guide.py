@@ -3,11 +3,13 @@ enters one for the first time (!world, bot/cogs/worlds.py), and again from
 !camp's Guide button. Numbers come from the game's constants."""
 import discord
 
-from ..bestiary import HABITATS
+from ..bestiary import FAMILIES, HABITATS
 from ..combat import BACK_DAMAGE, MAX_BACK
 from ..config import PREFIX
-from ..economy import BASE_RESERVE_SLOTS
+from ..economy import BASE_RESERVE_SLOTS, CURRENCY_NAME, MILESTONE_POINTS_BONUS
 from ..items import ITEMS_PER_ANIMAL
+from ..stats import PROFILE
+from ..teams import TANKS
 from ..worlds import WORLD
 from ..zones import FIGHTS_PER_ZONE, REPLAY_WINS, ZONES
 
@@ -17,6 +19,7 @@ def guide_embed(world: int) -> discord.Embed | None:
     if world != 2:
         return None
     places = f"{BASE_RESERVE_SLOTS} place{'s' if BASE_RESERVE_SLOTS > 1 else ''}"
+    tanks = " et tes ".join(f"{PROFILE[key].emoji} {PROFILE[key].label}s" for key in sorted(TANKS))
     embed = discord.Embed(
         title=f"{WORLD[2].emoji} Bienvenue dans {WORLD[2].name} !",
         description=(
@@ -29,35 +32,43 @@ def guide_embed(world: int) -> discord.Embed | None:
     )
     embed.add_field(
         name="🎲 1. Sauve des créatures",
-        value=f"Avec `{PREFIX}rc`, comme avant : {len(HABITATS)} contrées à compléter, et chaque créature a une capacité "
-              "unique. Chaque exemplaire a ses propres stats de combat : plus son aura est haute, plus il est fort.",
+        value=f"Avec `{PREFIX}rc`, comme avant. Chaque exemplaire a ses propres stats de combat : plus son aura est haute, "
+              "plus il est fort.",
         inline=False,
     )
     embed.add_field(
-        name="🐾 2. Forme ton équipe",
+        name="📖 2. Complète les contrées et les familles",
+        value=f"Les {len(HABITATS)} contrées (`{PREFIX}milestones`) : toutes leurs créatures sauvées, "
+              f"+{MILESTONE_POINTS_BONUS} % de {CURRENCY_NAME} chacune.\n"
+              f"Les {len(FAMILIES)} familles (`{PREFIX}collections`) : assez de créatures différentes, et tes totems "
+              "rapportent plus.",
+        inline=False,
+    )
+    embed.add_field(
+        name="🐾 3. Forme ton équipe",
         value=f"Autant de créatures que de places de totem ({places} au départ, plus dans `{PREFIX}shop`). "
-              f"L'avant encaisse ; l'arrière ({MAX_BACK} au plus) frappe {round((BACK_DAMAGE - 1) * 100)} % plus fort "
-              "tant que l'avant tient.",
+              f"L'avant encaisse : mets-y tes {tanks}. L'arrière ({MAX_BACK} au plus) frappe "
+              f"{round((BACK_DAMAGE - 1) * 100)} % plus fort tant que l'avant tient.",
         inline=False,
     )
     embed.add_field(
-        name="✨ Les capacités",
-        value="Une capacité agit tant que sa créature est debout, et une seule fois par équipe si tu as la créature en double. "
-              "Un ennemi **empoisonné** perd des PV à chaque tour jusqu'à la fin, un ennemi qui **brûle** pendant quelques "
-              "tours. **Étourdi** ou **gelé**, il perd son prochain tour, puis y résiste deux tours. "
-              "En face, seuls les **boss** utilisent la leur : lis-la avant de les affronter.",
+        name="✨ 4. Joue avec les capacités",
+        value="Chaque créature a la sienne, active tant qu'elle est debout. Deux exemplaires de la même créature ne "
+              "s'additionnent pas.\n"
+              "**Poison** : des PV perdus à chaque tour, jusqu'à la fin. **Brûlure** : pareil, quelques tours. "
+              "**Étourdi** ou **gelé** : l'ennemi perd son prochain tour, puis y résiste deux tours.",
         inline=False,
     )
     embed.add_field(
-        name="⚔️ 3. Traverse les zones",
-        value=f"{len(ZONES)} zones de {FIGHTS_PER_ZONE} combats, avec un boss au bout de chacune. Perdre ne coûte rien : "
-              "change ton équipe et réessaie. Chaque combat gagné rapporte des baies et un item, "
+        name="⚔️ 5. Traverse les zones",
+        value=f"{len(ZONES)} zones de {FIGHTS_PER_ZONE} combats, avec un boss au bout de chacune : lui aussi a une capacité, "
+              "lis-la avant de l'affronter. Perdre ne coûte rien. Chaque combat gagné rapporte des baies et un item, "
               f"et tu peux en rejouer {REPLAY_WINS} par jour pour en avoir encore.",
         inline=False,
     )
     embed.add_field(
-        name="🎒 4. Équipe tes items",
-        value=f"Jusqu'à {ITEMS_PER_ANIMAL} par créature, pour passer le combat qui te bloque.",
+        name="🎒 6. Équipe tes items",
+        value=f"Jusqu'à {ITEMS_PER_ANIMAL} par créature, et un seul item mythique actif par équipe.",
         inline=False,
     )
     embed.add_field(

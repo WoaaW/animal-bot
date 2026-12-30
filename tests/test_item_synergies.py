@@ -4,6 +4,7 @@ import unittest
 import support
 from bot import items as it
 from bot.combat import BACK, _Fight
+from bot.items import ITEM
 from bot.item_synergies import active_affinities, families_of, suggestions
 from test_combat import Dice, boss, events, hits_by
 from test_items import ally, other, fight, hit, member, HIT
@@ -60,9 +61,9 @@ class SynergyTests(unittest.TestCase):
         result = fight(other("Fast", speed=200), ally("empreinte", row=BACK))
         self.assertEqual(hits_by(result, "Holder"),
                          [hit(100 * (1 + it.EMPREINTE_ATK), mult=1.25 * (1 + it.EMPREINTE_RELAY))])
-        self.assertTrue(any("Empreinte :" in e.text for e in events(result, "item")))
+        self.assertTrue(any(f"{ITEM['empreinte'].label} :" in e.text for e in events(result, "item")))
         result = fight(other("Fast", speed=300, items=("ammonite",)), ally("empreinte", row=BACK))
-        self.assertEqual(sum("Empreinte :" in e.text for e in events(result, "item")), 1)
+        self.assertEqual(sum(f"{ITEM['empreinte'].label} :" in e.text for e in events(result, "item")), 1)
 
     def test_duvet_and_reflet_limited_in_same_round(self):
         f = ally("duvet", "reflet_glace")

@@ -2,7 +2,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from ..species_collections import COLLECTION_TARGET, DIFFICULTY, collections_of, progress, rescued_species, total_bonus
+from ..species_collections import COLLECTION_TARGET, DIFFICULTY, Collection, collections_of, progress, rescued_species, total_bonus
 from .. import worlds
 from ..db import SessionLocal
 from ..models import Animal
@@ -10,12 +10,12 @@ from ..milestones import Milestone
 from .rolls import MENU_COLOR, find_group, group_choices
 
 
-def _bar(count: int) -> str:
+def _bar(count: int, collection: Collection) -> str:
     # Same look as the shop's bars; in a code span so the stars stay stars.
     # The bar stops at the target, but the count goes past it (7/5): extra
     # species still matter, they keep the collection if one is traded away.
-    done = min(count, COLLECTION_TARGET)
-    return f"`|{'*' * done}{'-' * (COLLECTION_TARGET - done)}|` {count}/{COLLECTION_TARGET}"
+    done = min(count, collection.target)
+    return f"`|{'*' * done}{'-' * (collection.target - done)}|` {count}/{collection.target}"
 
 
 class Collections(commands.Cog):
@@ -53,7 +53,7 @@ class Collections(commands.Cog):
         # and the collection's reward above.
         difficulty, bonus = DIFFICULTY[collection.difficulty]
         content = (
-            f"**{collection.label}** {_bar(progress(species, collection))} · "
+            f"**{collection.label}** {_bar(progress(species, collection), collection)} · "
             f"{difficulty}, +{bonus} % de revenu des totems"
         )
         await self.bot.get_cog("Rolls").send_animal_list(ctx, None, collection, content=content)
@@ -65,6 +65,9 @@ class Collections(commands.Cog):
             description=(
                 f"Sauve {COLLECTION_TARGET} espèces différentes d'un groupe pour compléter sa collection. "
                 "Les espèces d'un groupe : `/collections <groupe>`."
+                if world == 1 else
+                "Chaque famille réunit des créatures de plusieurs contrées : sauves-en assez de différentes "
+                "pour compléter sa collection. Les créatures d'une famille : `/collections <famille>`."
             ),
             color=MENU_COLOR,
         )
@@ -76,8 +79,8 @@ class Collections(commands.Cog):
                 if collection.difficulty != key:
                     continue
                 count = progress(species, collection)
-                mark = "✓" if count >= COLLECTION_TARGET else "·"
-                lines.append(f"{mark} **{collection.label}** {_bar(count)}")
+                mark = "✓" if count >= collection.target else "·"
+                lines.append(f"{mark} **{collection.label}** {_bar(count, collection)}")
             if lines:
                 embed.add_field(name=f"{label} · +{bonus} % chacun", value="\n".join(lines), inline=False)
         return embed

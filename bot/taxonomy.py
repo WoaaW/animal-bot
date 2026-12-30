@@ -16,7 +16,7 @@ from . import bestiary
 from .dinosaurs import DINO_TIER, LAST_ONES, world_dinos
 from .milestones import milestones_of
 from .models import Animal
-from .species_collections import COLLECTION_TARGET, collections_of, progress
+from .species_collections import collections_of, progress
 from .stats import PROFILE
 from .worlds import WORLDS
 
@@ -80,9 +80,9 @@ def pool_problems(animals: list[Animal]) -> list[str]:
             if not any(milestone.includes(a) for a in pool):
                 problems.append(f"world {world}: no animal in the milestone {milestone.label}")
         for collection in collections_of(world):
-            if (count := progress(pool, collection)) < COLLECTION_TARGET:
+            if (count := progress(pool, collection)) < collection.target:
                 problems.append(
-                    f"world {world}: {count} species in the collection {collection.label}, {COLLECTION_TARGET} needed"
+                    f"world {world}: {count} species in the collection {collection.label}, {collection.target} needed"
                 )
         dinos = {a.scientific_name for a in pool if a.rarity == DINO_TIER and not a.boss}
         for name in (*world_dinos(world), LAST_ONES[world]):

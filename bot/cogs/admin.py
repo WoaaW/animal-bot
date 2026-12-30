@@ -157,7 +157,7 @@ class Admin(commands.Cog):
         # Discord caps autocomplete at 25 choices.
         return [app_commands.Choice(name=n, value=n) for n in names if needle in _fold(n)][:25]
 
-    # Same quoting as /admin animal on the prefix side: !admin item "Taxon Lazare" @membre
+    # Same quoting as /admin animal on the prefix side: !admin item "Os gravé" @membre
     @admin.command(name="item", description="Donne un item de combat à un joueur (debug).")
     @app_commands.describe(
         item="L'item à donner",

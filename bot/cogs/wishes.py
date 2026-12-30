@@ -9,7 +9,7 @@ from sqlalchemy.dialects.sqlite import insert
 from .. import worlds
 from ..db import SessionLocal
 from ..models import Animal, CollectionWish, Rescue, Wish
-from ..species_collections import COLLECTION_TARGET, Collection, collections_of, progress, rescued_species
+from ..species_collections import Collection, collections_of, progress, rescued_species
 from .rolls import MENU_COLOR, RARITY_ORDER, _fold, label_of, paginate, send_pages, species_of
 
 # Wishlist size per player and guild. A long list would ping on most rolls.
@@ -104,7 +104,7 @@ class Wishes(commands.Cog):
         content = None
         if collection is not None:
             count = progress(species, collection)
-            content = f"Collection souhaitée : **{collection.label}** ({count}/{COLLECTION_TARGET})"
+            content = f"Collection souhaitée : **{collection.label}** ({count}/{collection.target})"
         await send_pages(ctx, paginate(title, lines, MENU_COLOR), content=content)
 
     @wish.command(name="add", description="Ajoute un animal ou une collection à ta wishlist.")

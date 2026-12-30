@@ -12,7 +12,7 @@ from bot.abilities import POWERS
 from bot.combat import (
     BACK, BACK_DAMAGE, CRIT_MULT, FRONT, MUTATIONS, team_fighter, team_slots, working_items,
 )
-from bot.items import ITEMS
+from bot.items import ITEM, ITEMS
 from bot.models import Animal, Rescue
 from test_combat import ALWAYS, NEVER, Dice, boss, events, fighter, hits_by, simulate
 
@@ -201,7 +201,7 @@ class ItemTests(unittest.TestCase):
         # Only a living holder can grant a bonus.
         result = fight(ally("peinture", hp=1), other(items=("baies",)), rounds=3)
         self.assertEqual(hits_by(result, "Other"), [HIT] * 3)
-        self.assertTrue(all("Peinture rupestre" not in e.text for e in events(result, "item")))
+        self.assertTrue(all(ITEM["peinture"].label not in e.text for e in events(result, "item")))
 
     # ------------------------------------------------------------ epic
 

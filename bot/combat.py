@@ -27,7 +27,7 @@ from .items import ITEM
 from .stats import STATS, profile_of, stat_bounds
 
 CRIT_MULT = 1.5
-# What the Explosion cambrienne may give: every ability but the zodiac's and the bosses'.
+# What the Scarabée du chaos may give: every ability but the zodiac's and the bosses'.
 MUTATIONS = tuple(n for n, p in POWERS.items() if not p.sign and not p.boss and n != "Ophiuchus")
 
 
@@ -62,7 +62,7 @@ def working_items(kinds_by_member: list[tuple[str, ...]]) -> list[tuple[str, ...
 
 
 def team_slots(kinds_by_member: list[tuple[str, ...]]) -> int:
-    """Places the members take: two for a giant (Atmosphère du Carbonifère)."""
+    """Places the members take: two for a giant (Libellule des géants)."""
     return sum(2 if "carbonifere" in kinds else 1 for kinds in kinds_by_member)
 
 
@@ -120,15 +120,15 @@ class Fighter:
     # An enemy's damage multiplier (its fight's): it hits as its plain attack
     # would, times this, so the team's defense counts as in an even fight.
     damage_mult: float = 1.0
-    summoned: bool = False  # the Moustique's clone, a twin: no ability, no revival
-    boss: bool = False  # the main enemy: it leads the sweeps, and the Moustique clones it
+    summoned: bool = False  # the Familier d'ambre's clone, a twin: no ability, no revival
+    boss: bool = False  # the main enemy: it leads the sweeps, and the Familier d'ambre clones it
     # Fight state.
     gauge: float = 0.0
     shield: int = 0
     attacks: int = 0
     atk_bonus: float = 0.0  # Cri de ralliement
     flat_atk: float = 0.0  # Chaîne alimentaire
-    giant: bool = False  # Dernier des géants triggered
+    giant: bool = False  # Couronne du dernier dragon triggered
     immune_until: int = 0
     shell_used: bool = False
     root_used: bool = False
@@ -527,7 +527,7 @@ class _Fight:
             f.peinture_round = self.number
             if not f.peinture_pending:
                 f.peinture_pending = True
-                self.log("item", f"🎨 Peinture rupestre prépare le prochain coup de {f.name}.", target=f)
+                self.log("item", f"🎨 {ITEM['peinture'].label} prépare le prochain coup de {f.name}.", target=f)
 
     def check_root(self, f: Fighter) -> None:
         if f.alive and f.has("racine") and not f.root_used and f.hp < f.max_hp * it.RACINE_BELOW:
@@ -780,13 +780,13 @@ class _Fight:
             f.rebirth_pending = True
             f.hp = max(1, round(f.max_hp * it.OEUF_REVIVE))
             self.credit("oeuf_fossile", "résurrections", 1)
-            self.log("revive", f"🥚 {f.name} renaît de son œuf fossile !", f, f)
+            self.log("revive", f"🥚 {f.name} renaît de son œuf de phénix !", f, f)
             return
         if "lazare" in self.held and not f.lazarus_used and not f.summoned:
             f.lazarus_used = True
             f.hp = max(1, round(f.max_hp * it.LAZARE_REVIVE))
             self.credit("lazare", "résurrections", 1)
-            self.log("revive", f"🐟 Taxon Lazare : {f.name} revient d'entre les disparus !", f, f)
+            self.log("revive", f"🐟 {ITEM['lazare'].label} : {f.name} revient d'entre les morts !", f, f)
             return
         if f.summoned:
             return
@@ -807,7 +807,7 @@ class _Fight:
             last.giant = True
             last.immune_until = self.number + it.GEANT_ROUNDS - 1
             last.hp = last.max_hp
-            self.log("item", f"🦕 {last.name}, dernier des géants, se dresse seul !", last)
+            self.log("item", f"🐲 {ITEM['dernier_geant'].label} : {last.name} se dresse seul !", last)
 
     # ------------------------------------------------ turns
 
@@ -826,7 +826,7 @@ class _Fight:
                     g.empreinte_round = self.number
                     if not g.empreinte_pending:
                         g.empreinte_pending = True
-                        self.log("item", f"🐾 Empreinte : {f.name} prépare le prochain coup de {g.name}.", f, g)
+                        self.log("item", f"🐾 {ITEM['empreinte'].label} : {f.name} prépare le prochain coup de {g.name}.", f, g)
         for call in self.each("followup"):
             call(f, target)
         if f.has("ammonite") and f.attacks % it.AMMONITE_EVERY == 0 and f.alive and (target := self.target()):
@@ -916,7 +916,7 @@ class _Fight:
             members = [f for f in self.standing() if not f.summoned]
             if members:
                 f, name = self.rng.choice(members), self.rng.choice(MUTATIONS)
-                self.log("item", f"💥 Explosion cambrienne : {f.name} gagne « {POWERS[name].label} » !", f)
+                self.log("item", f"🪲 {ITEM['cambrien'].label} : {f.name} gagne « {POWERS[name].label} » !", f)
                 self.credit("cambrien", "capacités gagnées", 1)
                 self.grant(f, name)
         holder = next((f for f in self.standing() if f.has("fougere")), None)
@@ -925,7 +925,7 @@ class _Fight:
             healed = sum(amount for _, amount in restored)
             if healed:
                 self.credit("fougere", "PV restaurés", healed)
-                self.log("heal", f"🌿 La fougère géante soigne l'équipe : +{healed}", holder, None, healed)
+                self.log("heal", f"🌿 La fougère enchantée soigne l'équipe : +{healed}", holder, None, healed)
                 for g, amount in restored:
                     self.after_heal(g, amount)
         for call in self.each("round_start"):
@@ -955,7 +955,7 @@ class _Fight:
             return
         if "souffle_glaciaire" in self.held:
             base = min(enemy.hp, max(1, round(sum(d.stacks * d.value for d in doses))))
-            dealt = self.wear(enemy, doses, f"🦂 Le venin renforcé par Souffle glaciaire ronge {enemy.name}",
+            dealt = self.wear(enemy, doses, f"🦂 Le venin renforcé par le souffle glacial ronge {enemy.name}",
                               1 + it.GLACIAIRE_POISON, base)
             self.credit("souffle_glaciaire", "dégâts bonus (venin)", dealt - base)
         else:
@@ -1016,7 +1016,7 @@ class _Fight:
         if "meteorite" in self.held and self.enemies_up() and impact:
             for enemy in self.enemies_up():  # what the first can't take falls on the next
                 if impact > 0:
-                    impact -= self.direct(enemy, impact, f"☄️ La météorite s'abat sur {enemy.name}", source="meteorite")
+                    impact -= self.direct(enemy, impact, f"☄️ L'étoile s'abat sur {enemy.name}", source="meteorite")
             self.snapshot("**Impact !**")
         self.result.won = not any(hp > 0 for hp in self.enemies_left())
         self.result.damage = start_hp + self.arrived - sum(e.hp for e in self.enemies)
@@ -1030,7 +1030,7 @@ def simulate(team: list[Fighter], enemies: list[Fighter] | Fighter, rng: random.
     """Play a fight to the end: every enemy falls (won), the team falls or
     `max_rounds` pass. The team attacks the enemies one after the other, in
     their order. The fighters are changed in place (bonuses, hit points); the
-    result's team is in fight order, front row first, with the Moustique's
+    result's team is in fight order, front row first, with the Familier d'ambre's
     clone at the end. With `pool`, the only enemy starts with that many hit
     points but the attack goes on once they're gone: the result's damage
     counts it all, its rounds show the pool, and `won` says it's empty."""
