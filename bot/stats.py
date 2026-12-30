@@ -84,8 +84,6 @@ class Profile:
     # Multiplier of each stat (by key). They average to 1, so no profile is
     # stronger than another overall (see power).
     weights: dict[str, float]
-    # Taxa of the animals that have it (any of them in Animal.taxa).
-    taxa: tuple[str, ...] = ()
 
     @property
     def emoji(self) -> str:
@@ -96,54 +94,21 @@ PROFILES = (
     Profile(
         "predator", "Prédateur", "🦷",
         {"hp": 0.9, "attack": 1.3, "defense": 0.8, "dodge": 0.8, "crit": 1.3, "attack_speed": 0.9},
-        (
-            "Carnivora", "Creodonta", "Hyaenodonta", "Oxyaenidae", "Hyaenodontidae", "Nimravidae", "Barbourofelidae",
-            "Thylacoleonidae", "Mesonychia", "Basilosauridae", "Chondrichthyes", "Arthrodira", "Mosasauria",
-            "Pliosauridae", "Pliosauroidea", "Crocodylomorpha", "Squamata", "Erythrosuchidae", "Rauisuchidae",
-            "Poposauroidea", "Gorgonopsia", "Therocephalia", "Sphenacodontidae", "Phorusrhacidae", "Eurypterida",
-            "Dinocaridida",
-        ),
     ),
     Profile(
         "armored", "Cuirassé", "🐢",
         {"hp": 1.3, "attack": 0.7, "defense": 1.8, "dodge": 0.6, "crit": 0.8, "attack_speed": 0.8},
-        (
-            "Testudinata", "Pantestudines", "Placodontia", "Aetosauria", "Pareiasauria", "Cingulata", "Placodermi",
-            "Heterostraci", "Osteostraci", "Galeaspida", "Trilobita", "Cephalopoda", "Echinodermata",
-        ),
     ),
     Profile(
         "agile", "Agile", "🪶",
         {"hp": 0.8, "attack": 0.8, "defense": 0.7, "dodge": 1.4, "crit": 0.9, "attack_speed": 1.4},
-        ("Pterosauria", "Aves", "Ichthyopterygia", "Primates", "Glires", "Equidae", "Lepidosauria", "Insecta"),
     ),
     Profile(
         "colossus", "Colosse", "🦣",
         {"hp": 1.8, "attack": 1.1, "defense": 1.2, "dodge": 0.5, "crit": 0.8, "attack_speed": 0.6},
-        (
-            "Proboscidea", "Perissodactyla", "Artiodactyla", "Cetacea", "Sirenia", "Desmostylia", "Embrithopoda",
-            "Pilosa", "Notoungulata", "Litopterna", "Astrapotheria", "Pyrotheria", "Dinocephalia", "Dicynodontia",
-        ),
     ),
 )
 BALANCED = Profile("balanced", "Équilibré", "⚖️", {s.key: 1.0 for s in STATS})
-# The dinosaur tier, by scientific name: their lineage would make them all
-# alike, and there are only nine (bot/dinosaurs.py).
-DINO_PROFILES = {
-    "Apatosaurus": "colossus",
-    "Iguanodon": "colossus",
-    "Parasaurolophus": "colossus",
-    "Pachycephalosaurus": "armored",
-    "Compsognathus": "agile",
-    "Ceratosaurus": "predator",
-    "Carnotaurus": "predator",
-    "Albertosaurus": "predator",
-    "Deinonychus": "predator",
-    # The last zone's dinosaur bosses (bot/zones.py).
-    "Giganotosaurus": "predator",
-    "Therizinosaurus": "colossus",
-    "Utahraptor": "agile",
-}
 PROFILE = {p.key: p for p in (*PROFILES, BALANCED)}
 
 for _profile in PROFILE.values():
@@ -157,12 +122,10 @@ assert all(
 
 
 def profile_of(animal) -> Profile:
-    """The first profile whose taxa the animal has (in PROFILES' order, so a
-    predator among armored fish stays a predator), else balanced."""
-    if animal.scientific_name in DINO_PROFILES:
-        return PROFILE[DINO_PROFILES[animal.scientific_name]]
+    """The profile whose key is in the animal's taxa (each creature's is
+    chosen by hand, in data/bestiary.json), else balanced."""
     taxa = animal.taxa or ""
-    return next((p for p in PROFILES if any(f"|{t}|" in taxa for t in p.taxa)), BALANCED)
+    return next((p for p in PROFILES if f"|{p.key}|" in taxa), BALANCED)
 
 
 def has_stats(world: int) -> bool:

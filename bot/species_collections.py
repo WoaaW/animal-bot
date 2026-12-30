@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .milestones import EARLY_TETRAPODS
+from . import bestiary
 from .models import Animal, Rescue
 
 # Rescue this many different species of a group to complete its collection.
@@ -42,8 +42,8 @@ class Collection:
     def includes(self, animal: Animal) -> bool:
         return (
             animal.world == self.world
-            # The dinosaur tier stands apart (bot/dinosaurs.py): world 2's
-            # dinosaurs carry Dinosauria in their lineage like its birds.
+            # The dinosaur tier stands apart (bot/dinosaurs.py), world 2's
+            # zodiac included.
             and animal.rarity != "dinosaur"
             # Nor do the zones' bosses (bot/zones.py), which are never rolled.
             and not animal.boss
@@ -97,60 +97,15 @@ COLLECTIONS = [
 ]
 
 
-# World 2, the Prehistory: groups can be clades (see milestones.py).
-# Difficulties computed the same way as world 1's, on world 2's pool.
-PREHISTORY_COLLECTIONS = [
-    Collection("Plésiosaures", ("Plesiosauria",), "easy", 2),
-    Collection("Ptérodactyloïdes", ("Pterodactyloidea",), "easy", 2),
-    Collection("Crocodylomorphes", ("Crocodylomorpha",), "easy", 2),
-    # Archosaurs that are neither crocodiles, dinosaurs nor pterosaurs.
-    Collection(
-        "Archosaures primitifs",
-        ("Archosauriformes",),
-        "easy",
-        2,
-        ("Crocodylomorpha", "Dinosauria", "Pterosauria"),
-    ),
-    Collection("Artiodactyles", ("Artiodactyla",), "easy", 2, ("Cetacea",)),
-    Collection("Temnospondyles", ("Temnospondyli",), "easy", 2),
-    Collection("Périssodactyles", ("Perissodactyla",), "easy", 2),
-    Collection("Cétacés", ("Cetacea",), "easy", 2),
-    Collection("Caniformes", ("Caniformia",), "easy", 2),
-    Collection("Ichthyosaures", ("Ichthyopterygia",), "easy", 2),
-    Collection("Oiseaux", ("Aves",), "easy", 2),
-    Collection("Arthropodes du Cambrien", ("Dinocaridida", "Lobopodia", "Artiopoda"), "medium", 2),
-    Collection("Marsupiaux", ("Metatheria",), "medium", 2),
-    Collection("Requins et raies", ("Chondrichthyes",), "medium", 2),
-    Collection("Poissons à nageoires charnues", ("Sarcopterygii",), "medium", 2, ("Tetrapoda", *EARLY_TETRAPODS)),
-    Collection("Primates", ("Primates",), "medium", 2),
-    Collection("Proboscidiens", ("Proboscidea",), "medium", 2),
-    Collection("Gorgonopsiens", ("Gorgonopsia",), "medium", 2),
-    Collection("Mosasaures", ("Mosasauria",), "medium", 2),
-    Collection("Chélicérates", ("Chelicerata",), "medium", 2),
-    Collection("Félidés et nimravidés", ("Felidae", "Nimravidae", "Barbourofelidae"), "medium", 2),
-    Collection(
-        "Pélycosaures",
-        ("Pelycosauria", "Sphenacodontidae", "Caseidae", "Edaphosauridae", "Ophiacodontidae", "Varanopidae"),
-        "medium",
-        2,
-    ),
-    Collection("Cynodontes", ("Cynodontia",), "medium", 2, ("Mammalia",)),
-    Collection("Xénarthres", ("Xenarthra",), "medium", 2),
-    Collection("Dicynodontes", ("Dicynodontia",), "hard", 2),
-    Collection("Dinocéphales", ("Dinocephalia",), "hard", 2),
-    Collection("Placodermes", ("Placodermi",), "hard", 2),
-    Collection("Céphalopodes", ("Cephalopoda",), "very_hard", 2),
-    Collection("Ongulés d'Amérique du Sud", ("Meridiungulata", "Notoungulata", "Litopterna"), "very_hard", 2),
-    Collection("Tortues", ("Testudinata", "Pantestudines"), "very_hard", 2),
-    Collection(
-        "Créodontes",
-        ("Creodonta", "Hyaenodonta", "Oxyaenidae", "Hyaenodontidae"),
-        "extreme",
-        2,
-    ),
+# World 2: one per family (bot/bestiary.py), which crosses the zones. The
+# difficulties come from the same expected hours as world 1's.
+BESTIARY_DIFFICULTY = {"golem": "hard", "mort": "extreme"}  # the others are easy
+BESTIARY_COLLECTIONS = [
+    Collection(label, (key,), BESTIARY_DIFFICULTY.get(key, "easy"), bestiary.WORLD)
+    for key, label in bestiary.FAMILIES.items()
 ]
 
-COLLECTIONS_BY_WORLD = {1: COLLECTIONS, 2: PREHISTORY_COLLECTIONS}
+COLLECTIONS_BY_WORLD = {1: COLLECTIONS, bestiary.WORLD: BESTIARY_COLLECTIONS}
 ALL_COLLECTIONS = [c for group in COLLECTIONS_BY_WORLD.values() for c in group]
 
 

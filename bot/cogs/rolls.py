@@ -11,7 +11,7 @@ from discord import app_commands
 from discord.ext import commands
 from sqlalchemy import delete, func, select
 
-from .. import dinosaurs, milestones, worlds
+from .. import bestiary, dinosaurs, milestones, worlds
 from ..species_collections import COLLECTION_TARGET, Collection, collections_of, completed, progress, rescued_species
 from ..db import SessionLocal
 from ..economy import (
@@ -41,7 +41,6 @@ from ..economy import (
 )
 from ..models import Animal, CollectionWish, Rescue, Roll, Wish
 from ..settings import get_settings, settings_of
-from ..combat import TRAIT
 from ..stats import STATS, format_stats, format_value, give_stats, has_stats, power, power_emoji, profile_of, stat_bounds
 from .detail_view import DetailView
 from .portal import announce_rescue
@@ -77,6 +76,8 @@ RARITY_LABEL = {
     "dinosaur": "dinosaure",
 }
 assert RARITY_LABEL.keys() == RARITY_ODDS.keys(), "every rarity needs a label"
+ZODIAC_COLOR = discord.Color(0x7C5CFF)  # world 2's signs: night violet
+BOSS_COLOR = discord.Color.dark_orange()
 assert RARITY_POINTS.keys() == RARITY_ODDS.keys(), "every rarity needs a point value"
 assert RESERVE_BASE_INCOME.keys() == RARITY_ODDS.keys(), "every rarity needs a reserve income"
 # Shop luck level needed to roll each tier: everything but the hidden mythic
@@ -203,9 +204,40 @@ def format_wait(seconds: int) -> str:
     return f"{hours} h {minutes:02d}" if minutes else f"{hours} h"
 
 
-def rarity_initials(rarity: str) -> str:
+def rarity_label(rarity: str, world: int = 1) -> str:
+    """RARITY_LABEL, but world 2's highest tier is the zodiac."""
+    return dinosaurs.WORDS[world].label if rarity == dinosaurs.DINO_TIER and world in dinosaurs.WORDS else RARITY_LABEL[rarity]
+
+
+def label_of(animal: Animal) -> str:
+    # A boss's rarity only sets its strength (bot/zones.py): it's never rolled.
+    return "boss" if animal.boss else rarity_label(animal.rarity, animal.world)
+
+
+def color_of(animal: Animal) -> discord.Color:
+    if animal.boss:
+        return BOSS_COLOR
+    zodiac = animal.rarity == dinosaurs.DINO_TIER and animal.world == bestiary.WORLD
+    return ZODIAC_COLOR if zodiac else RARITY_COLOR[animal.rarity]
+
+
+def rarity_initials(animal: Animal) -> str:
     # "peu commun" → "PC", "épique" → "E" (accents dropped).
-    return "".join(word[0] for word in _fold(RARITY_LABEL[rarity]).split()).upper()
+    return "".join(word[0] for word in _fold(label_of(animal)).split()).upper()
+
+
+def species_of(animal: Animal) -> str:
+    """What tells an animal's kind: its scientific name, or where a creature
+    of world 2 comes from and its family."""
+    return bestiary.origin(animal) if animal.world == bestiary.WORLD else animal.scientific_name
+
+
+def credit_of(animal: Animal) -> str | None:
+    """The source to credit under a card, which its title links to:
+    Wikipedia's text is CC BY-SA, and the creatures' artist asks for it."""
+    if animal.world == bestiary.WORLD:
+        return bestiary.CREDIT
+    return "Source : Wikipédia" if animal.wiki_url else None
 
 
 def format_number(value: int) -> str:
@@ -251,10 +283,9 @@ def _fold(text: str) -> str:
 
 
 def animal_header(animal: Animal) -> str:
-    header = (
-        f"*{animal.scientific_name}* — **{RARITY_LABEL[animal.rarity]}**"
-        f" · {RARITY_POINTS[animal.rarity]} {CURRENCY_NAME}"
-    )
+    header = f"*{species_of(animal)}* — **{label_of(animal)}**"
+    if not animal.boss:
+        header += f" · {RARITY_POINTS[animal.rarity]} {CURRENCY_NAME}"
     if animal.iucn_status:
         header += f"\nStatut UICN : {IUCN_LABEL[animal.iucn_status]} ({animal.iucn_status})"
     return header
@@ -271,13 +302,12 @@ def animal_embed(animal: Animal, *, full: bool) -> discord.Embed:
         title=animal.name,
         url=animal.wiki_url,
         description=description,
-        color=RARITY_COLOR[animal.rarity],
+        color=color_of(animal),
     )
     if animal.image_url:
         embed.set_image(url=animal.image_url)
-    if animal.wiki_url:
-        # Wikipedia text is CC BY-SA: the title link plus this line credit it.
-        embed.set_footer(text="Source : Wikipédia")
+    if credit := credit_of(animal):
+        embed.set_footer(text=credit)
     return embed
 
 
@@ -323,7 +353,7 @@ MAX_STAT_COPIES = 10
 
 def add_stats_field(embed: discord.Embed, animal: Animal, rescues: list[Rescue]) -> None:
     """Combat stats (bot/stats.py), in the worlds that have them: the
-    animal's profile and the range each stat can take (worst aura to best),
+    animal's profile, its ability and the range each stat can take (worst aura to best),
     then the player's copies, strongest first, with their power."""
     profile = profile_of(animal)
     lowest, highest = min(APPEAL), max(APPEAL)
@@ -336,9 +366,8 @@ def add_stats_field(embed: discord.Embed, animal: Animal, rescues: list[Rescue])
     # overflow the field.
     legend = " · ".join([f"{power_emoji()} **Puissance**", *(f"{s.emoji} {s.label}" for s in STATS)])
     lines = [f"Profil : {profile.emoji} **{profile.label}**"]
-    trait = TRAIT.get(animal.trait)
-    if trait:
-        lines.append(f"Trait : {trait.emoji} **{trait.label}** (à deux dans l'équipe : {trait.description})")
+    if ability := bestiary.ability_of(animal):
+        lines.append(bestiary.ability_text(ability))
     if animal.boss:
         lines.append(f"{ARENA_BADGE} Boss d'une zone : ne se roll pas.")
     lines += [legend, f"Possibles : {ranges}"]
@@ -391,6 +420,8 @@ def new_dino_perks(before: list[Animal], animal: Animal) -> str:
         return ""
     if dinosaurs.is_trex(animal):
         return f"\n{dinosaurs.TREX_BADGE} **Le roi des dinosaures est à toi !**"
+    if animal.scientific_name in dinosaurs.SIGN_BADGES:
+        return _new_sign(before, animal)
     group = dinosaurs.group_of(animal)
     if group is None:
         return ""
@@ -398,6 +429,19 @@ def new_dino_perks(before: list[Animal], animal: Animal) -> str:
     text = f"\n{group.badge} **{group.label} {count}/{len(group.species)}** : {group.perks[count - 1]} !"
     if dinosaurs.dino_bonus([*before, animal]).all_nine and not dinosaurs.dino_bonus(before).all_nine:
         text += f"\n{dinosaurs.TREX_BADGE} Les neuf dinosaures sont réunis… le **Tyrannosaure** peut maintenant apparaître dans tes rolls !"
+    return text
+
+
+def _new_sign(before: list[Animal], animal: Animal) -> str:
+    """new_dino_perks for world 2's zodiac: how many of the twelve signs the
+    player has (no perks yet), and the thirteenth."""
+    last = dinosaurs.SIGN_BADGES[dinosaurs.OPHIUCHUS]
+    if animal.scientific_name == dinosaurs.OPHIUCHUS:
+        return f"\n{last} **Le treizième signe est à toi !**"
+    bonus = dinosaurs.dino_bonus([*before, animal])
+    text = f"\n{dinosaurs.badge_of(animal)} **Zodiaque {bonus.zodiac}/{len(dinosaurs.ZODIAC)}** !"
+    if bonus.all_signs:
+        text += f"\n{last} Les douze signes sont réunis… un **treizième** peut maintenant apparaître dans tes rolls !"
     return text
 
 
@@ -518,7 +562,7 @@ class RescueView(discord.ui.View):
         # Public announcement. The mention shows the name without pinging.
         message = (
             f"{interaction.user.mention} a sauvé **{self.animal.name}** · "
-            f"{rarity_initials(self.animal.rarity)} ({format_appeal(self.appeal)}) !"
+            f"{rarity_initials(self.animal)} ({format_appeal(self.appeal)}) !"
         )
         if rescue.hp:
             message += f"\n{format_stats(rescue)}"
@@ -583,8 +627,9 @@ def _bonus_lines(roll: RolledAnimal) -> list[str]:
     the wishlist boost or the animals the re-roll swapped away, a fossil
     fragment found."""
     lines = []
+    words = dinosaurs.WORDS[roll.animal.world]
     if roll.pity:
-        lines.append(f"🦴 **{format_number(dinosaurs.DINO_PITY)} rolls sans dinosaure : celui-ci est garanti !**")
+        lines.append(f"{words.emoji} **{format_number(dinosaurs.DINO_PITY)} rolls {words.without} : celui-ci est garanti !**")
     if roll.wish_boosted:
         lines.append("🔶 Boost de wishlist !")
     if roll.rerolled:
@@ -592,7 +637,7 @@ def _bonus_lines(roll: RolledAnimal) -> list[str]:
         times = f" ×{len(roll.rerolled)}" if len(roll.rerolled) > 1 else ""
         lines.append(f"🔴 Re-roll{times} : {chain}")
     if roll.fossils_after:
-        lines.append(f"⛏️ +1 fragment de fossile ({roll.fossils_after}/{dinosaurs.FOSSILS_PER_DINO})")
+        lines.append(f"{words.dig} +1 {words.fragment} ({roll.fossils_after}/{dinosaurs.FOSSILS_PER_DINO})")
     return lines
 
 
@@ -708,17 +753,18 @@ def multi_roll_embed(rolled: list[RolledAnimal], roller: discord.abc.User) -> di
         if not roll.owned:
             badge = f"{NEW_MARK} {badge}"
         line = (
-            f"**{index}.** {badge}**{roll.animal.name}** · {rarity_initials(roll.animal.rarity)}"
+            f"**{index}.** {badge}**{roll.animal.name}** · {rarity_initials(roll.animal)}"
             f" · {format_appeal(roll.appeal)} · +{roll.points} {CURRENCY_NAME}"
         )
         if roll.owned:
             line += f" · déjà ×{len(roll.owned)}"
+        words = dinosaurs.WORDS[roll.animal.world]
         if roll.pity:
-            line += " · 🦴 garanti"
+            line += f" · {words.emoji} garanti"
         if roll.wish_boosted:
             line += " · 🔶 boost"
         if roll.fossils_after:
-            line += " · ⛏️ +1 fragment"
+            line += f" · {words.dig} +1 fragment"
         if roll.rerolled:
             line += f" · 🔴 re-roll{f' ×{len(roll.rerolled)}' if len(roll.rerolled) > 1 else ''}"
         if roller.id in roll.wishers:
@@ -726,11 +772,11 @@ def multi_roll_embed(rolled: list[RolledAnimal], roller: discord.abc.User) -> di
         if roll.pack:
             line += " · 🐺 chasse en meute"
         lines.append(line)
-    rarest = max(rolled, key=lambda r: list(RARITY_ODDS).index(r.animal.rarity)).animal.rarity
+    rarest = max(rolled, key=lambda r: list(RARITY_ODDS).index(r.animal.rarity)).animal
     embed = discord.Embed(
         title=f"{len(rolled)} animaux de {roller.display_name}",
         description="\n".join(lines),
-        color=RARITY_COLOR[rarest],
+        color=color_of(rarest),
     )
     embed.set_footer(text="Clique sur un numéro pour voir l'animal et le sauver.")
     return embed
@@ -996,7 +1042,8 @@ def _parse_animals_filter(text: str) -> tuple[str | None, str | None]:
     words = text.split()
     for size in (2, 1):
         head = _fold(" ".join(words[:size]))
-        tier = next((t for t in RARITY_ODDS if head in (t, _fold(RARITY_LABEL[t]))), None)
+        labels = {t: {t, *(_fold(rarity_label(t, world)) for world in dinosaurs.WORDS)} for t in RARITY_ODDS}
+        tier = next((t for t in RARITY_ODDS if head in labels[t]), None)
         if tier is not None and len(words) >= size:
             return tier, " ".join(words[size:]) or None
     return None, text or None
@@ -1013,6 +1060,7 @@ def reserve_pages(
     # copy's appeal (best first), and 🔺 (the shop's totem icon) before
     # the name if a copy is a totem.
     copies: dict[int, tuple[Animal, list[Rescue]]] = {}
+    world = rows[0][0].world if rows else 1  # a reserve is one world's
     for a, rescue in rows:
         copies.setdefault(a.id, (a, []))[1].append(rescue)
     sections: dict[str, list[str]] = {}
@@ -1037,7 +1085,7 @@ def reserve_pages(
         )
     total = len(rows)
     headers = [
-        (f"__**{RARITY_LABEL[tier].capitalize()}**__ ({len(lines)})", lines)
+        (f"__**{rarity_label(tier, world).capitalize()}**__ ({len(lines)})", lines)
         for tier, lines in sections.items()
     ]
     title = title or f"Réserve de {member.display_name} ({total})"
@@ -1411,7 +1459,7 @@ class Rolls(commands.Cog):
                 )
             text += (
                 f"vient d'être roll par **{ctx.author.display_name}** sur **{ctx.guild.name}** "
-                f"({rarity_initials(roll.animal.rarity)}, {format_appeal(roll.appeal)}) !"
+                f"({rarity_initials(roll.animal)}, {format_appeal(roll.appeal)}) !"
             )
             if protected_until > time.time():
                 text += f" Sauvetage possible <t:{protected_until}:R>."
@@ -1626,11 +1674,12 @@ class Rolls(commands.Cog):
             # The invoker's world (bot/worlds.py): its animals and players. Out
             # of a server, world 1.
             gid = await worlds.player_scope(session, ctx.guild.id, ctx.author.id) if ctx.guild else None
-            stmt = select(Animal).where(worlds.animals_of(await worlds.world_of(session, gid) if gid else 1))
+            world = await worlds.world_of(session, gid) if gid else 1
+            stmt = select(Animal).where(worlds.animals_of(world))
             if missing:
                 stmt = stmt.where(~Animal.boss)
             if rarity is not None:
-                stmt = stmt.where(Animal.rarity == rarity)
+                stmt = stmt.where(Animal.rarity == rarity, ~Animal.boss)
             animals = list((await session.execute(stmt)).scalars().all())
             if collection is not None:
                 animals = [a for a in animals if collection.includes(a)]
@@ -1653,7 +1702,7 @@ class Rolls(commands.Cog):
         animals.sort(key=lambda a: (-RARITY_ORDER[a.rarity], _fold(a.name)))
         lines = []
         for a in animals:
-            line = f"**{a.name}** — *{a.scientific_name}* ({RARITY_LABEL[a.rarity]})"
+            line = f"**{a.name}** — *{species_of(a)}* ({label_of(a)})"
             if a.id in owners:
                 # Mentions inside embeds render as names but never ping.
                 # Everyone is listed; paginate shortens pages with long lines.
@@ -1662,7 +1711,11 @@ class Rolls(commands.Cog):
 
         title = collection.label if collection else "Animaux"
         if rarity is not None:
-            title += f" {RARITY_LABEL[rarity]}s" if collection is None else f" · {RARITY_LABEL[rarity]}s"
+            tier = rarity_label(rarity, world)
+            if world == bestiary.WORLD and rarity == dinosaurs.DINO_TIER:
+                title = "Signes du zodiaque" if collection is None else f"{title} · zodiaque"
+            else:
+                title += f" {tier}s" if collection is None else f" · {tier}s"
         title += f" ({len(animals)})"
         if member is not None and missing:
             title = f"Il manque à {member.display_name} · {title}"
@@ -1670,7 +1723,7 @@ class Rolls(commands.Cog):
             title += f" · sauvés par {member.display_name}"
         elif ctx.guild is not None:
             title += f" · {sum(a.id in owners for a in animals)} sauvés ici"
-        color = RARITY_COLOR[rarity] if rarity else discord.Color.green()
+        color = color_of(animals[0]) if rarity and animals else discord.Color.green()
         if not animals:
             if missing:
                 lines = ["Rien ne manque ici, bravo ! 🎉"]
@@ -1689,10 +1742,8 @@ class Rolls(commands.Cog):
             if rescuers:
                 for i, names in enumerate(_field_chunks([f"<@{u}>" for u in rescuers])):
                     card.add_field(name="🏠 Sauvé par" + (" (suite)" if i else ""), value=names, inline=False)
-            footer = f"Fiche {number}/{len(animals)}"
-            if a.wiki_url:
-                footer += " · Source : Wikipédia"
-            card.set_footer(text=footer)
+            footer = [f"Fiche {number}/{len(animals)}", credit_of(a)]
+            card.set_footer(text=" · ".join(filter(None, footer)))
             cards.append(card)
         list_pages = paginate(title, lines, color)
         view = AnimalsView(list_pages, cards, ctx.author.id)
@@ -1702,7 +1753,7 @@ class Rolls(commands.Cog):
     async def animals_group_autocomplete(self, interaction: discord.Interaction, current: str):
         return await group_choices(interaction, current)
 
-    @commands.hybrid_command(name="info", description="Affiche la description Wikipédia complète d'un animal.")
+    @commands.hybrid_command(name="info", description="Affiche la fiche complète d'un animal.")
     @app_commands.describe(animal="L'animal à rechercher")
     async def info(self, ctx: commands.Context, *, animal: str):
         # The "*" makes "!info Panda roux" take the whole rest of the message.
@@ -1763,10 +1814,9 @@ class Rolls(commands.Cog):
                 summary.set_image(url=None)
                 summary.set_thumbnail(url=found.image_url)
             profile = profile_of(found)
-            trait = TRAIT.get(found.trait)
             lines = [f"{profile.emoji} {profile.label}"]
-            if trait:
-                lines.append(f"{trait.emoji} {trait.label}")
+            if ability := bestiary.ability_of(found):
+                lines.append(bestiary.ability_text(ability))
             ranked = sorted((r for r in stat_copies if r.hp), key=lambda r: power(r, found), reverse=True)
             lines.append(f"{len(copies)} exemplaire(s) dans ta réserve")
             if ranked:

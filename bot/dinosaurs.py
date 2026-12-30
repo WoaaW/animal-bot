@@ -1,4 +1,5 @@
-"""Dinosaurs: the tier above mythic, with bonuses of their own.
+"""Dinosaurs: the tier above mythic, with bonuses of their own, and world 2's
+zodiac, which has the same place there.
 
 Nine dinosaurs in three groups of three, plus the Tyrannosaure, which only
 enters a player's rolls once they own the other nine. Each group gives
@@ -88,22 +89,56 @@ DINO_GROUPS = (
 TREX = "Tyrannosaurus rex"
 TREX_BADGE = "👑"
 
-# World 2's dinosaurs (bot/worlds.py): the same tier, rollable and hatched
-# the same way, but nine on their own, each to get a perk of its own (not
-# decided yet, so they give none); no group and no tenth. Scientific names,
-# as in animals.json (genera, like the rest of world 2).
-PREHISTORY_DINOS = (
-    "Apatosaurus", "Iguanodon", "Ceratosaurus", "Parasaurolophus", "Carnotaurus",
-    "Compsognathus", "Albertosaurus", "Deinonychus", "Pachycephalosaurus",
+
+# World 2's own tier (bot/worlds.py): the zodiac, the same rarity, rollable and
+# hatched the same way. Twelve signs in four groups of three, plus Ophiuchus,
+# the thirteenth, which only enters a player's rolls once they own the twelve.
+# The groups' perks aren't decided yet, so they give none. By name, as in
+# data/bestiary.json.
+ZODIAC_GROUPS = (
+    DinoGroup("fire", "Signes de feu", "🔥", ("Aries", "Leo", "Sagittarius"), ()),
+    DinoGroup("earth", "Signes de terre", "🪨", ("Taurus", "Virgo", "Capricorn"), ()),
+    DinoGroup("air", "Signes d'air", "💨", ("Gemini", "Libra", "Aquarius"), ()),
+    DinoGroup("water", "Signes d'eau", "💧", ("Cancer", "Scorpio", "Pisces"), ()),
 )
-PREHISTORY_BADGE = "🦴"
+OPHIUCHUS = "Ophiuchus"
+SIGN_BADGES = {
+    "Aries": "♈", "Taurus": "♉", "Gemini": "♊", "Cancer": "♋", "Leo": "♌", "Virgo": "♍", "Libra": "♎",
+    "Scorpio": "♏", "Sagittarius": "♐", "Capricorn": "♑", "Aquarius": "♒", "Pisces": "♓", OPHIUCHUS: "⛎",
+}
+ZODIAC = tuple(s for g in ZODIAC_GROUPS for s in g.species)
+# Each world's last one: only rollable with all the others, never hatched.
+LAST_ONES = {1: TREX, 2: OPHIUCHUS}
+
+
+@dataclass(frozen=True)
+class TierWords:
+    """What a world's players call its tier and the fragments that make one."""
+    label: str      # the rarity's name
+    emoji: str
+    one: str
+    without: str
+    fragment: str
+    fragments: str
+    wake: str       # a verb: what FOSSILS_PER_DINO fragments let the player do
+    dig: str        # the emoji of a fragment
+    found: str      # a verb: how a fragment comes
+
+
+WORDS = {
+    1: TierWords("dinosaure", "🦴", "un dinosaure", "sans dinosaure", "fragment de fossile", "fragments de fossile",
+                 "réveille", "⛏️", "déterrer"),
+    2: TierWords("zodiaque", "🌌", "un signe du zodiaque", "sans signe du zodiaque", "fragment d'étoile",
+                 "fragments d'étoile", "invoque", "💫", "trouver"),
+}
 
 
 def world_dinos(world: int) -> tuple[str, ...]:
-    """A world's dinosaurs that fossils can hatch: every one but the T-rex."""
+    """A world's dinosaurs (or signs) that fragments can hatch: every one but
+    its last (LAST_ONES)."""
     if world == 1:
         return tuple(s for g in DINO_GROUPS for s in g.species)
-    return PREHISTORY_DINOS if world == 2 else ()
+    return ZODIAC if world == 2 else ()
 
 
 def group_of(animal) -> DinoGroup | None:
@@ -117,8 +152,8 @@ def is_trex(animal) -> bool:
 def badge_of(animal) -> str | None:
     if is_trex(animal):
         return TREX_BADGE
-    if animal.scientific_name in PREHISTORY_DINOS:
-        return PREHISTORY_BADGE
+    if animal.scientific_name in SIGN_BADGES:
+        return SIGN_BADGES[animal.scientific_name]
     group = group_of(animal)
     return group.badge if group else None
 
@@ -131,6 +166,7 @@ class DinoBonus:
     sauropods: int = 0
     armored: int = 0
     trex: bool = False
+    zodiac: int = 0  # of the twelve signs (world 2), no perk yet
 
     def count(self, group: DinoGroup) -> int:
         return getattr(self, group.key)
@@ -138,6 +174,10 @@ class DinoBonus:
     @property
     def all_nine(self) -> bool:
         return all(self.count(g) == len(g.species) for g in DINO_GROUPS)
+
+    @property
+    def all_signs(self) -> bool:
+        return self.zodiac == len(ZODIAC)
 
     @property
     def extra_rolls(self) -> int:
@@ -195,7 +235,7 @@ def dino_bonus(species) -> DinoBonus:
     """From a player's distinct species (anything with scientific_name)."""
     names = {a.scientific_name for a in species}
     counts = {g.key: sum(s in names for s in g.species) for g in DINO_GROUPS}
-    return DinoBonus(**counts, trex=TREX in names)
+    return DinoBonus(**counts, trex=TREX in names, zodiac=sum(s in names for s in ZODIAC))
 
 
 async def active_dinos(
@@ -264,9 +304,16 @@ def perk_changes(before, after) -> tuple[list[str], list[str]]:
         gained.append(f"{TREX_BADGE} les neuf dinosaures réunis : le dixième peut apparaître dans ses rolls")
     if old.all_nine and not new.all_nine:
         lost.append(f"{TREX_BADGE} les neuf dinosaures réunis : le dixième ne peut plus apparaître dans ses rolls")
+    badge = SIGN_BADGES[OPHIUCHUS]
+    if new.all_signs and not old.all_signs:
+        gained.append(f"{badge} les douze signes réunis : le treizième peut apparaître dans ses rolls")
+    if old.all_signs and not new.all_signs:
+        lost.append(f"{badge} les douze signes réunis : le treizième ne peut plus apparaître dans ses rolls")
     return gained, lost
 
 
 def rollable(pool: list, bonus: DinoBonus) -> list:
-    """The pool without the Tyrannosaure until the player owns the nine."""
-    return pool if bonus.all_nine else [a for a in pool if not is_trex(a)]
+    """The pool without the Tyrannosaure until the player owns the nine, nor
+    Ophiuchus until they own the twelve signs."""
+    locked = {name for name, open_ in ((TREX, bonus.all_nine), (OPHIUCHUS, bonus.all_signs)) if not open_}
+    return [a for a in pool if a.scientific_name not in locked]

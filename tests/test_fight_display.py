@@ -41,8 +41,8 @@ class RoundTests(unittest.TestCase):
             self.assertIn(rnd.header.strip("*"), page.description)
         self.assertIn("**A → Boss #1** : 50 dégâts", pages[0].description)
         self.assertIn("**Boss #2 → A**", pages[0].description)
-        self.assertEqual([f.name for f in pages[0].fields], ["🦴 Adversaires", "🛡️ Avant", "🏹 Arrière"])
-        self.assertIn("☠️ KO", value(pages[0], "🦴"))
+        self.assertEqual([f.name for f in pages[0].fields], ["⚔️ Adversaires", "🛡️ Avant", "🏹 Arrière"])
+        self.assertIn("☠️ KO", value(pages[0], "⚔️"))
 
     def test_the_result_stays_in_sight(self):
         result = simulate([fighter()], boss(), Dice(), 2)
@@ -92,7 +92,7 @@ class SummaryTests(unittest.TestCase):
         self.assertIn(f"Venin et autres effets d'équipe · ⚔️ {venom}", mine)
         self.assertIn(f"{result.damage} dégâts infligés", flat(embed.description))
         self.assertIn("Dard venimeux", value(embed, "🎒"))
-        self.assertIn("☠️ KO (Tour ", value(embed, "🦴"))
+        self.assertIn("☠️ KO (Tour ", value(embed, "⚔️"))
 
     def test_without_items(self):
         embed = summary_embed(simulate([fighter()], boss(), Dice(), 1), scene())

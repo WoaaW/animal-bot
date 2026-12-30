@@ -4,7 +4,7 @@ import logging
 import discord
 from discord.ext import commands
 
-from . import backup
+from . import backup, pictures
 from .config import DEV_GUILD_ID, DISCORD_TOKEN, PREFIX
 from .db import init_db
 from .emojis import sync as sync_emojis
@@ -76,6 +76,7 @@ async def main():
     logging.basicConfig(level=logging.INFO)
     # Before init_db, so an update's schema changes come after a copy.
     await backup.backup_if_due()
+    pictures.install()  # world 2's pictures, kept on disk (bot/pictures.py)
     await init_db()
     async with bot:
         await bot.load_extension("bot.cogs.rolls")
@@ -98,7 +99,7 @@ async def main():
         await bot.load_extension("bot.cogs.admin")
         await bot.load_extension("bot.cogs.worlds")  # !world, secret (bot/worlds.py)
         await bot.load_extension("bot.cogs.fights")  # !team, !zones, !fight, !items, prefix-only (bot/zones.py)
-        await bot.load_extension("bot.cogs.camp")  # !camp, secret prehistoric camp
+        await bot.load_extension("bot.cogs.camp")  # !camp, world 2 with buttons
         await bot.start(DISCORD_TOKEN)
 
 

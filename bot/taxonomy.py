@@ -1,7 +1,7 @@
 """Checks that every animal's taxa sort it as the game expects.
 
-Taxa come from Wikidata, which anyone can edit, and groups are matched by
-name: an animal whose taxa are missing, cut short or contradictory raises no
+Taxa come from Wikidata, which anyone can edit (world 2's are written by hand,
+in data/bestiary.json), and groups are matched by name: an animal whose taxa are missing, cut short or contradictory raises no
 error, it just counts for no milestone, or the wrong one. The seed runs these
 checks (`animal_problems` before adding an animal, `pool_problems` at the
 end); `python -m bot.taxonomy` runs them on the database as it is, without
@@ -12,11 +12,12 @@ import re
 
 from sqlalchemy import select
 
-from .dinosaurs import DINO_TIER, TREX, world_dinos
+from . import bestiary
+from .dinosaurs import DINO_TIER, LAST_ONES, world_dinos
 from .milestones import milestones_of
 from .models import Animal
 from .species_collections import COLLECTION_TARGET, collections_of, progress
-from .stats import DINO_PROFILES, has_stats
+from .stats import PROFILE
 from .worlds import WORLDS
 
 TAXA_FORMAT = re.compile(r"\|(?:[^|\s][^|]*\|)+")
@@ -28,9 +29,21 @@ EXCLUSIVE = (
     "Sauropterygia", "Temnospondyli", "Chondrichthyes", "Actinopterygii", "Placodermi", "Arthropoda",
     "Mollusca", "Echinodermata",
 )
-# Past world 1, taxa are the whole lineage (seed.fetch_lineage): one that
-# doesn't reach the animals was cut short.
-LINEAGE_ROOT = "Animalia"
+
+
+def creature_problems(animal: Animal) -> list[str]:
+    """animal_problems' part for world 2 (bot/bestiary.py), whose taxa are a
+    zone, a family and a combat profile, one of each."""
+    problems = []
+    tags = bestiary.tags(animal)
+    for kind, known in (("zone", bestiary.ZONES), ("family", bestiary.FAMILIES), ("combat profile", PROFILE)):
+        if len(found := [t for t in tags if t in known]) != 1:
+            problems.append(f"must have one {kind}, has {', '.join(found) or 'none'}")
+    if unknown := [t for t in tags if t not in (*bestiary.ZONES, *bestiary.FAMILIES, *PROFILE)]:
+        problems.append(f"unknown taxa {', '.join(unknown)} (bot/bestiary.py)")
+    if bestiary.ability_of(animal) is None:
+        problems.append("no ability (data/bestiary.json)")
+    return problems
 
 
 def animal_problems(animal: Animal) -> list[str]:
@@ -42,16 +55,14 @@ def animal_problems(animal: Animal) -> list[str]:
         return [f"malformed taxa {animal.taxa[:60]!r} (expected \"|Name|Name|\")"]
     taxa = set(animal.taxa.strip("|").split("|"))
     problems = []
-    if animal.world > 1 and LINEAGE_ROOT not in taxa:
-        problems.append(f"incomplete lineage: no {LINEAGE_ROOT}")
+    if animal.world == bestiary.WORLD:
+        problems += creature_problems(animal)
     if len(clash := [t for t in EXCLUSIVE if t in taxa]) > 1:
         problems.append(f"contradictory taxa: {' and '.join(clash)}")
     if animal.rarity == DINO_TIER:
         # The tier stands apart from the groups, and goes by scientific name.
-        if not animal.boss and animal.scientific_name not in (*world_dinos(animal.world), TREX):
+        if animal.scientific_name not in (*world_dinos(animal.world), LAST_ONES.get(animal.world)):
             problems.append("in the dinosaur tier but not one of its world's dinosaurs (bot/dinosaurs.py)")
-        if has_stats(animal.world) and animal.scientific_name not in DINO_PROFILES:
-            problems.append("a dinosaur without a combat profile (DINO_PROFILES, bot/stats.py)")
     elif not animal.boss:  # bosses are in no group either
         groups = [m.label for m in milestones_of(animal.world) if m.includes(animal)]
         if len(groups) != 1:
@@ -74,7 +85,7 @@ def pool_problems(animals: list[Animal]) -> list[str]:
                     f"world {world}: {count} species in the collection {collection.label}, {COLLECTION_TARGET} needed"
                 )
         dinos = {a.scientific_name for a in pool if a.rarity == DINO_TIER and not a.boss}
-        for name in (*world_dinos(world), *((TREX,) if world == 1 else ())):
+        for name in (*world_dinos(world), LAST_ONES[world]):
             if name not in dinos:
                 problems.append(f"world {world}: the dinosaur {name} is missing")
     return problems

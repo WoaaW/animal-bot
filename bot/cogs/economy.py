@@ -48,6 +48,7 @@ from .rolls import (
     format_wait,
     new_dino_perks,
     rarity_initials,
+    rarity_label,
     rarity_odds,
 )
 
@@ -60,12 +61,16 @@ def _percent(pct: float) -> str:
     return f"{pct:.{1 if pct >= 1 else 2}f} %".replace(".", ",")
 
 
-def _format_odds(odds: dict[str, float], luck_level: int) -> str:
+def _words(status: PlayerStatus) -> dinosaurs.TierWords:
+    return dinosaurs.WORDS[1 if status.first_world else 2]
+
+
+def _format_odds(odds: dict[str, float], luck_level: int, world: int = 1) -> str:
     # The hidden tier keeps its "???" until the player has unlocked it, even
     # in the next level's preview.
     def label(tier: str) -> str:
         hidden = tier in HIDDEN_TIERS and luck_level < RARITY_UNLOCK_LEVEL[tier]
-        return "???" if hidden else RARITY_LABEL[tier]
+        return "???" if hidden else rarity_label(tier, world)
 
     return " · ".join(f"{label(tier)} {_percent(pct)}" for tier, pct in odds.items())
 
@@ -116,6 +121,7 @@ def visible_upgrades(status: PlayerStatus) -> list[str]:
 
 def shop_embed(status: PlayerStatus) -> discord.Embed:
     next_luck = status.luck_level + 1
+    world = 1 if status.first_world else 2
     unlocks = [
         "???" if tier in HIDDEN_TIERS else f"**{RARITY_LABEL[tier]}**"
         for tier, level in RARITY_UNLOCK_LEVEL.items()
@@ -142,9 +148,9 @@ def shop_embed(status: PlayerStatus) -> discord.Embed:
     fields["luck"] = (
         f"🟢 Chance {'' if luck_maxed else f'niveau {next_luck} '}— {_cost(status, 'luck')}",
         ("" if luck_maxed else f"{luck_effect}\n")
-        + f"Tes chances : {_format_odds(rarity_odds(status.luck_level), status.luck_level)}"
+        + f"Tes chances : {_format_odds(rarity_odds(status.luck_level), status.luck_level, world)}"
         + ("" if luck_maxed else
-           f"\nAu niveau suivant : {_format_odds(rarity_odds(next_luck), status.luck_level)}"),
+           f"\nAu niveau suivant : {_format_odds(rarity_odds(next_luck), status.luck_level, world)}"),
     )
     claims_maxed = upgrade_maxed("claims", status.claim_slots)
     fields["claims"] = (
@@ -198,13 +204,13 @@ def shop_embed(status: PlayerStatus) -> discord.Embed:
     )
     level = status.fossil_roll_level
     fossil_maxed = upgrade_maxed("fossil", level)
-    unlock = RARITY_UNLOCK_LEVEL[dinosaurs.DINO_TIER]
+    unlock, words = RARITY_UNLOCK_LEVEL[dinosaurs.DINO_TIER], _words(status)
     fields["fossil"] = (
-        f"🟤 Fragments de fossile — {_cost(status, 'fossil')}",
+        f"🟤 {words.fragments.capitalize()} — {_cost(status, 'fossil')}",
         (f"**{_percent(FOSSIL_ROLL_CHANCE[level])}**" if fossil_maxed
          else f"{_percent(FOSSIL_ROLL_CHANCE[level])} → **{_percent(FOSSIL_ROLL_CHANCE[level + 1])}**")
-        + f" de chances, à chaque roll dès la chance {unlock}, de déterrer un fragment de fossile. "
-        f"Avec {dinosaurs.FOSSILS_PER_DINO} fragments, tu réveilles un dinosaure.",
+        + f" de chances, à chaque roll dès la chance {unlock}, de {words.found} un {words.fragment}. "
+        f"Avec {dinosaurs.FOSSILS_PER_DINO} fragments, tu {words.wake}s {words.one}.",
     )
     for upgrade in visible_upgrades(status):
         name, value = fields[upgrade]
@@ -212,23 +218,27 @@ def shop_embed(status: PlayerStatus) -> discord.Embed:
     if status.dinos.fossils:
         embed.add_field(name=f"⛏️ Fouilles — {format_number(dinosaurs.FOSSIL_PRICE)} {CURRENCY_NAME}", value=_fossil_text(status), inline=False)
     elif status.fossils:
-        embed.add_field(name="⛏️ Fossiles", value=_fossil_text(status), inline=False)
+        name = "⛏️ Fossiles" if status.first_world else f"{words.dig} {words.fragments.capitalize()}"
+        embed.add_field(name=name, value=_fossil_text(status), inline=False)
     return embed
 
 
 def _fossil_text(status: PlayerStatus) -> str:
     """The fragments' field: the Cuirassés' fossil shop (3/3), or just the
     gauge for a player who found fragments in rolls."""
-    total = dinosaurs.FOSSILS_PER_DINO
+    total, words = dinosaurs.FOSSILS_PER_DINO, _words(status)
     held = min(status.fossils, total)
-    text = f"`|{'*' * held}{'-' * (total - held)}|` {status.fossils}/{total} fragments de fossile\n"
+    text = f"`|{'*' * held}{'-' * (total - held)}|` {status.fossils}/{total} {words.fragments}\n"
     if status.dinos.fossils:
         text += f"Un fragment par jour. Avec {total} fragments, tu réveilles un dinosaure de la famille de ton choix."
     else:
-        text += f"Avec {total} fragments, tu réveilles un dinosaure au hasard"
+        text += f"Avec {total} fragments, tu {words.wake}s {words.one} au hasard"
         text += " (3 Cuirassés 🛡️ te laissent choisir sa famille)." if status.first_world else "."
     if status.fossils >= total:
-        text += "\n**Choisis sa famille avec les boutons !**" if status.dinos.fossils else "\n**Réveille-le avec le bouton !**"
+        text += (
+            "\n**Choisis sa famille avec les boutons !**" if status.dinos.fossils
+            else f"\n**{words.wake.capitalize()}-le avec le bouton !**"
+        )
     elif status.dinos.fossils and not status.fossil_ready:
         text += f"\nProchain fragment dans {format_wait(seconds_until_day_reset())}."
     return text
@@ -252,7 +262,7 @@ def _dino_lines(status: PlayerStatus) -> str:
             "**prêt**" if status.refresh_ready else f"recharge dans {format_wait(seconds_until_day_reset())}"
         )
     if status.dinos.fossils or status.fossils or status.fossil_roll_level:
-        lines += f"\nFragments de fossile : **{status.fossils}/{dinosaurs.FOSSILS_PER_DINO}**"
+        lines += f"\n{_words(status).fragments.capitalize()} : **{status.fossils}/{dinosaurs.FOSSILS_PER_DINO}**"
     return lines
 
 
@@ -260,8 +270,9 @@ def pity_line(status: PlayerStatus, pity: int) -> str:
     """Where the dinosaur pity stands, once dinosaurs are rollable."""
     if status.luck_level < RARITY_UNLOCK_LEVEL[dinosaurs.DINO_TIER]:
         return ""
+    words = _words(status)
     return (
-        f"\n🦴 Pitié : **{format_number(pity)}/{format_number(dinosaurs.DINO_PITY)}** rolls sans dinosaure "
+        f"\n{words.emoji} Pitié : **{format_number(pity)}/{format_number(dinosaurs.DINO_PITY)}** rolls {words.without} "
         "(le dernier est garanti)"
     )
 
@@ -310,7 +321,10 @@ class ShopView(discord.ui.View):
                     self.add_item(button)
         # Fragments found in rolls, without the Cuirassés: a dinosaur of any family.
         elif self.status.fossils >= dinosaurs.FOSSILS_PER_DINO:
-            button = discord.ui.Button(emoji="🦴", label="Réveiller un dinosaure", style=discord.ButtonStyle.success, row=2)
+            words = _words(self.status)
+            button = discord.ui.Button(
+                emoji=words.emoji, label=f"{words.wake.capitalize()}r {words.one}", style=discord.ButtonStyle.success, row=2
+            )
             button.callback = self._hatcher(None)
             self.add_item(button)
 
@@ -352,9 +366,11 @@ class ShopView(discord.ui.View):
                 animal, hatch.rescue.appeal, 0, owned=hatch.owned,
                 rerolled=hatch.rerolled, wish_boosted=hatch.wish_boosted,
             )
+            words = _words(self.status)
             lines = [
-                f"⛏️ {interaction.user.mention} a réveillé **{animal.name}** · "
-                f"{rarity_initials(animal.rarity)} ({format_appeal(hatch.rescue.appeal)}) grâce aux fouilles !",
+                f"{words.dig} {interaction.user.mention} a {words.wake[:-1]}é **{animal.name}** · "
+                f"{rarity_initials(animal)} ({format_appeal(hatch.rescue.appeal)}) "
+                + ("grâce aux fouilles !" if self.status.first_world else f"grâce à ses {words.fragments} !"),
             ]
             if hatch.rescue.hp:
                 lines.append(format_stats(hatch.rescue))  # worlds with combat stats

@@ -12,12 +12,10 @@ from support import DatabaseFileTests  # first: it sets the environment
 from sqlalchemy import select
 
 from bot import seed, taxonomy
-from bot.milestones import milestone_of
 from bot.models import Animal
-from bot.species_collections import collections_of
 
 FELID = "|Carnivora|Felidae|Mammalia|"
-EXTINCT_MAMMAL = "|Animalia|Mammalia|Synapsida|Tetrapoda|Vertebrata|"
+CREATURE = "|foret|croc|agile|"
 
 
 def animal(taxa, world=1, rarity="common", boss=False, name="Test"):
@@ -32,11 +30,11 @@ class AnimalTests(unittest.TestCase):
     def test_valid_animals(self):
         for valid in (
             animal(FELID),
-            animal(EXTINCT_MAMMAL, 2),
-            animal(EXTINCT_MAMMAL, 2, "mythic", boss=True),
+            animal(CREATURE, 2, "mythic", name="Kitsune"),
+            animal("|raid|croc|predator|", 2, "mythic", boss=True, name="Garm"),
             animal("|Dinosauria|", 1, "dinosaur", name="Tyrannosaurus rex"),
-            animal("|Animalia|Dinosauria|", 2, "dinosaur", name="Iguanodon"),
-            animal("|Animalia|Dinosauria|", 2, "dinosaur", True, name="Utahraptor"),
+            animal("|feu|croc|predator|", 2, "dinosaur", name="Leo"),
+            animal("|ophi|reptile|colossus|", 2, "dinosaur", name="Ophiuchus"),
         ):
             self.assertEqual(taxonomy.animal_problems(valid), [])
 
@@ -52,14 +50,20 @@ class AnimalTests(unittest.TestCase):
     def test_two_groups(self):
         self.assertProblem("Amphibiens, Mammifères", "|Amphibia|Mammalia|")
 
-    def test_lineage_cut_short(self):
-        self.assertProblem("incomplete lineage", "|Mammalia|Synapsida|", 2)
+    def test_creatures_have_a_zone_a_family_and_a_profile(self):
+        for taxa, problem in (
+            ("|croc|agile|", "one zone, has none"),
+            ("|foret|mer|croc|agile|", "one zone, has foret, mer"),
+            ("|foret|agile|", "one family"),
+            ("|foret|croc|", "one combat profile"),
+            ("|foret|croc|agile|Felidae|", "unknown taxa Felidae"),
+        ):
+            self.assertProblem(problem, taxa, 2, name="Kitsune")
+        self.assertProblem("no ability", CREATURE, 2, name="Nobody")
 
-    def test_contradiction_hidden_by_the_exclusions(self):
-        # One milestone only (fish exclude the tetrapods), but not a real animal.
-        self.assertProblem(
-            "Temnospondyli and Chondrichthyes", "|Animalia|Chondrichthyes|Temnospondyli|Tetrapoda|Vertebrata|", 2
-        )
+    def test_contradiction_hidden_by_the_groups(self):
+        # One milestone only, but not a real animal.
+        self.assertProblem("Mammalia and Mollusca", "|Mammalia|Mollusca|")
 
     def test_bosses_are_checked_too(self):
         self.assertProblem("no taxa", None, 2, "mythic", True)
@@ -67,23 +71,8 @@ class AnimalTests(unittest.TestCase):
     def test_unknown_dinosaurs(self):
         self.assertProblem("not one of its world's", "|Dinosauria|", 1, "dinosaur")
         # A dinosaur of the other world.
-        self.assertProblem("not one of its world's", "|Dinosauria|", 1, "dinosaur", name="Iguanodon")
-        self.assertProblem("combat profile", "|Animalia|Dinosauria|", 2, "dinosaur", True)
-
-    def test_early_tetrapods_are_amphibians(self):
-        # As Wikidata has them, outside Tetrapoda.
-        fish = "|Animalia|Chordata|Sarcopterygii|Tetrapodomorpha|Vertebrata|"
-        fins = next(c for c in collections_of(2) if c.label == "Poissons à nageoires charnues")
-        self.assertEqual(milestone_of(animal(fish, 2)).label, "Poissons")
-        self.assertTrue(fins.includes(animal(fish, 2)))
-        for taxon in ("Stegocephalia", "Ichthyostegidae", "Elginerpetontidae", "Tulerpetidae"):
-            early = animal(f"{fish}{taxon}|", 2)
-            self.assertEqual(milestone_of(early).label, "Amphibiens", taxon)
-            self.assertFalse(fins.includes(early), taxon)
-
-    def test_hupehsuchus_is_a_marine_reptile(self):
-        lineage = "|Amniota|Animalia|Hupehsuchia|Reptilia|Sauropsida|Tetrapoda|Vertebrata|"
-        self.assertEqual(milestone_of(animal(lineage, 2)).label, "Reptiles marins")
+        self.assertProblem("not one of its world's", "|Dinosauria|", 1, "dinosaur", name="Leo")
+        self.assertProblem("not one of its world's", "|feu|croc|predator|", 2, "dinosaur", name="Tyrannosaurus rex")
 
 
 class PoolTests(unittest.TestCase):
@@ -92,7 +81,7 @@ class PoolTests(unittest.TestCase):
         self.assertIn("world 1: 4 species in the collection Félidés, 5 needed", problems)
         self.assertIn("world 1: no animal in the milestone Oiseaux", problems)
         self.assertIn("world 1: the dinosaur Tyrannosaurus rex is missing", problems)
-        self.assertIn("world 2: the dinosaur Iguanodon is missing", problems)
+        self.assertIn("world 2: the dinosaur Ophiuchus is missing", problems)
         self.assertFalse([p for p in problems if "Mammifères" in p and "world 1" in p])
 
 
@@ -110,6 +99,7 @@ class SeedTests(DatabaseFileTests):
             patch.object(seed, "init_db", AsyncMock()),
             patch.object(Path, "read_text", return_value=json.dumps(entries)),
             patch.object(seed, "fetch_wikipedia", return_value=answers),
+            patch.object(seed, "ENTRIES", []),  # world 2's creatures: tests/test_bestiary.py
             patch.object(seed, "pool_problems", return_value=[]),  # the pool is tiny here
             contextlib.redirect_stdout(output),
         ):

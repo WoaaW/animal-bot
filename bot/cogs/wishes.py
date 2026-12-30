@@ -10,7 +10,7 @@ from .. import worlds
 from ..db import SessionLocal
 from ..models import Animal, CollectionWish, Rescue, Wish
 from ..species_collections import COLLECTION_TARGET, Collection, collections_of, progress, rescued_species
-from .rolls import MENU_COLOR, RARITY_LABEL, RARITY_ORDER, _fold, paginate, send_pages
+from .rolls import MENU_COLOR, RARITY_ORDER, _fold, label_of, paginate, send_pages, species_of
 
 # Wishlist size per player and guild. A long list would ping on most rolls.
 MAX_WISHES = 10
@@ -95,7 +95,7 @@ class Wishes(commands.Cog):
             species = await rescued_species(session, gid, ctx.author.id) if collection else []
         # 🏠 like /animals: already in the player's reserve.
         lines = [
-            f"**{a.name}** — *{a.scientific_name}* ({RARITY_LABEL[a.rarity]}){' · 🏠' if a.id in owned else ''}"
+            f"**{a.name}** — *{species_of(a)}* ({label_of(a)}){' · 🏠' if a.id in owned else ''}"
             for a in animals
         ]
         if not lines:

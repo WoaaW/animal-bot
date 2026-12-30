@@ -1,5 +1,5 @@
-"""The fights of the Prehistory: ZONES of FIGHTS_PER_ZONE fights each, won
-one after the other. The first six of a zone are against animals players can
+"""The fights of world 2 (bot/bestiary.py): ZONES of FIGHTS_PER_ZONE fights
+each, won one after the other. The first six of a zone are against animals players can
 roll, alone or in groups; the last is its boss, an animal set apart
 (`Animal.boss`, never rolled), alone or with others. The bosses that aren't
 used here are kept for the group raids planned once the last zone is won.
@@ -22,12 +22,12 @@ from datetime import datetime
 
 from sqlalchemy import case, or_, select, update
 
+from .bestiary import WORLD, ZONES as ZONE_PLACES
 from .combat import Fighter, FightResult, enemy_fighter, simulate, team_fighter
 from .economy import SPECIAL_ROLL_TZ, add_points
 from .items import ITEM_RARITIES, give_item
 from .models import Animal, Item, PlayerState
 
-WORLD = 2  # the only world with zones
 FIGHTS_PER_ZONE = 7
 REPLAY_WINS = 3  # rewarded wins on levels already won, per day (in Belgium)
 REPLAY_BERRIES_PCT = 50
@@ -55,70 +55,74 @@ class Zone:
     fights: tuple[Fight, ...]
 
 
+def _habitat(key: str, boss: str, berries: int, drops: dict[str, int], fights: tuple[Fight, ...]) -> Zone:
+    place = ZONE_PLACES[key]
+    return Zone(place.label, place.emoji, boss, berries, drops, fights)
+
+
 ZONES = (
-    Zone("Forêt du Carbonifère", "🌿", "Arthropleura", 300, {"common": 75, "uncommon": 20, "rare": 5}, (
-        Fight(("Dendrerpeton",), 0.107, 3.14),
-        Fight(("Palaeophonus",), 0.148, 2.84),
-        Fight(("Meganeuropsis",), 0.253, 3.49),
-        Fight(("Dendrerpeton", "Dendrerpeton"), 0.0887, 1.47),
-        Fight(("Megarachne",), 0.278, 2.42),
-        Fight(("Pulmonoscorpius", "Hibbertopterus"), 0.18, 1.94),
-        Fight(("Arthropleura",), 0.561, 4.6),
+    _habitat("foret", "Jubokko", 300, {"common": 75, "uncommon": 20, "rare": 5}, (
+        Fight(("Noxluff",), 0.0537, 6.13),
+        Fight(("Fangrot",), 0.174, 1.93),
+        Fight(("Catermoth",), 0.107, 1.68),
+        Fight(("Mobun", "Mobun"), 0.0842, 1.44),
+        Fight(("Duskhorn",), 0.0825, 3.27),
+        Fight(("Bramblewisp", "Uzu"), 0.0851, 4.24),
+        Fight(("Jubokko",), 0.16, 2.92),
     )),
-    Zone("Marais du Permien", "🐸", "Dimetrodon", 500, {"common": 35, "uncommon": 45, "rare": 15, "epic": 5}, (
-        Fight(("Casea",), 0.258, 4.99),
-        Fight(("Eothyris", "Oedaleops"), 0.196, 2.86),
-        Fight(("Varanops",), 0.392, 4.14),
-        Fight(("Diictodon", "Diictodon"), 0.0698, 1.52),
-        Fight(("Cotylorhynchus",), 0.221, 2.64),
-        Fight(("Seymouria", "Edaphosaurus"), 0.0934, 1.05),
-        Fight(("Varanosaurus", "Dimetrodon", "Seymouria"), 0.0591, 0.538),
+    _habitat("montagne", "Daidarabotchi", 500, {"common": 35, "uncommon": 45, "rare": 15, "epic": 5}, (
+        Fight(("Spiralback",), 0.189, 14.5),
+        Fight(("Quickpaw", "Woolhorn"), 0.175, 8.21),
+        Fight(("Greyfang",), 0.431, 3.41),
+        Fight(("Grumblebeak", "Grumblebeak"), 0.142, 4.29),
+        Fight(("Argus",), 0.658, 8.83),
+        Fight(("Bristletusk", "Greathorn"), 0.142, 3.13),
+        Fight(("Woolhorn", "Daidarabotchi", "Woolhorn"), 0.0833, 2.56),
     )),
-    Zone("Mers du Dévonien", "🌊", "Dunkleosteus", 1000,
-         {"common": 10, "uncommon": 35, "rare": 40, "epic": 13, "legendary": 2}, (
-        Fight(("Phacops", "Phacops", "Phacops"), 0.0967, 9.69),
-        Fight(("Bothriolepis",), 0.423, 19.1),
-        Fight(("Coccosteus", "Pterichthyodes"), 0.461, 13.2),
-        Fight(("Pterygotus",), 0.55, 3.39),
-        Fight(("Stethacanthus", "Stethacanthus"), 0.297, 2.65),
-        Fight(("Materpiscis", "Titanichthys", "Stethacanthus"), 0.277, 3.02),
-        Fight(("Dunkleosteus",), 1.49, 5.61),
+    _habitat("mer", "Leviathan", 1000, {"common": 10, "uncommon": 35, "rare": 40, "epic": 13, "legendary": 2}, (
+        Fight(("Pinchling", "Pinchling", "Pinchling"), 0.133, 16.6),
+        Fight(("Tortoad",), 0.405, 19.8),
+        Fight(("Stingveil", "Lickitoad"), 0.437, 8.72),
+        Fight(("Hydra",), 0.306, 6.6),
+        Fight(("Piranos", "Piranos", "Piranos"), 0.367, 4.47),
+        Fight(("Spheria", "Razormaw"), 0.453, 4.75),
+        Fight(("Leviathan",), 0.376, 5.45),
     )),
-    Zone("Pampa des géants", "🌾", "Megatherium", 2000, {"uncommon": 15, "rare": 40, "epic": 37, "legendary": 8}, (
-        Fight(("Macrauchenia",), 0.204, 6.7),
-        Fight(("Hippidion", "Hippidion", "Hippidion"), 0.785, 14.4),
-        Fight(("Kelenken",), 1.13, 6.16),
-        Fight(("Doedicurus", "Toxodon"), 0.363, 7.51),
-        Fight(("Purussaurus",), 1.32, 7.48),
-        Fight(("Kelenken", "Thylacosmilus"), 0.567, 5.39),
-        Fight(("Glyptodon", "Megatherium"), 0.354, 6.44),
+    _habitat("desert", "Tremorak", 2000, {"uncommon": 15, "rare": 40, "epic": 37, "legendary": 8}, (
+        Fight(("Cactrio",), 0.715, 46.1),
+        Fight(("Flinthare", "Flinthare", "Flinthare"), 1.02, 21.3),
+        Fight(("Petsuchos",), 0.623, 12.1),
+        Fight(("Dunegrasp", "Sandmaw"), 0.642, 9.65),
+        Fight(("Scopus",), 0.475, 22.7),
+        Fight(("Khepri", "Uraeus"), 0.616, 10.5),
+        Fight(("Sickle Mantis", "Tremorak"), 0.649, 5.82),
     )),
-    Zone("Océan du Crétacé", "🐚", "Mosasaurus", 4000, {"rare": 30, "epic": 45, "legendary": 25}, (
-        Fight(("Archelon",), 0.431, 20.7),
-        Fight(("Xiphactinus", "Ichthyornis"), 0.718, 10.1),
-        Fight(("Elasmosaurus",), 1.13, 9.93),
-        Fight(("Pteranodon", "Pteranodon"), 0.565, 7.09),
-        Fight(("Xiphactinus", "Prognathodon", "Archelon"), 0.431, 9.93),
-        Fight(("Tylosaurus", "Sarcosuchus"), 1.26, 6.49),
-        Fight(("Xiphactinus", "Mosasaurus", "Elasmosaurus"), 0.623, 4.6),
+    _habitat("glace", "Ymir", 4000, {"rare": 30, "epic": 45, "legendary": 25}, (
+        Fight(("Snugbear", "Scarfwaddle"), 0.735, 34.1),
+        Fight(("Winterfang", "Winterfang", "Winterfang"), 1.01, 13.8),
+        Fight(("Cryomantis",), 2.41, 15.9),
+        Fight(("Glacierback", "Rimehorn"), 0.691, 17.0),
+        Fight(("Frosty", "Sir Thaw", "Frosty"), 1.24, 34.3),
+        Fight(("Yeti", "Frostmane"), 0.899, 7.27),
+        Fight(("Glacierback", "Ymir", "Glacewing"), 0.421, 6.21),
     )),
-    Zone("Steppe glaciaire", "❄️", "Smilodon", 8000, {"rare": 15, "epic": 45, "legendary": 35, "mythic": 5}, (
-        Fight(("Coelodonta antiquitatis",), 0.415, 11.8),
-        Fight(("Megaloceros giganteus", "Megaloceros giganteus"), 0.27, 6.23),
-        Fight(("Aenocyon dirus", "Aenocyon dirus", "Aenocyon dirus"), 0.427, 3.7),
-        Fight(("Bison priscus", "Mammuthus"), 0.353, 7.95),
-        Fight(("Crocuta crocuta spelaea", "Crocuta crocuta spelaea", "Ursus spelaeus"), 0.587, 4.85),
-        Fight(("Panthera spelaea", "Homotherium"), 1.3, 6.33),
-        Fight(("Smilodon",), 2.23, 6.52),
+    _habitat("volcan", "Moltenbrood", 8000, {"rare": 15, "epic": 45, "legendary": 35, "mythic": 5}, (
+        Fight(("Lavashell", "Magmahorn"), 0.987, 38.4),
+        Fight(("Cinderbat",) * 4, 1.79, 17.9),
+        Fight(("Sabreflare", "Pyrachnid"), 1.95, 13.0),
+        Fight(("Basaltor", "Rocktail"), 0.839, 29.2),
+        Fight(("Hellmane", "Hellmane", "Pyrape"), 1.18, 9.53),
+        Fight(("Scarlet Wyrm", "Inferni"), 1.4, 7.51),
+        Fight(("Moltenbrood",), 2.37, 6.01),
     )),
-    Zone("Terre des dinosaures", "🌋", "Giganotosaurus", 15000, {"epic": 35, "legendary": 57, "mythic": 8}, (
-        Fight(("Compsognathus",) * 4, 0.171, 4.36),
-        Fight(("Iguanodon", "Parasaurolophus"), 0.198, 4.31),
-        Fight(("Deinonychus",) * 3, 0.336, 2.42),
-        Fight(("Ceratosaurus", "Apatosaurus"), 0.354, 4.87),
-        Fight(("Pachycephalosaurus", "Pachycephalosaurus", "Albertosaurus"), 0.238, 4.62),
-        Fight(("Carnotaurus", "Albertosaurus", "Quetzalcoatlus"), 0.691, 3.71),
-        Fight(("Utahraptor", "Giganotosaurus", "Therizinosaurus"), 0.414, 3.38),
+    _habitat("abime", "Shaccad'Yoggoth", 15000, {"epic": 35, "legendary": 57, "mythic": 8}, (
+        Fight(("Bonehare", "Ghostus", "Lick O'Wisp", "Hexcat"), 1.59, 31.9),
+        Fight(("Mimic", "Gigaraven"), 2.56, 54.4),
+        Fight(("Carrionfang",) * 3, 1.73, 10.7),
+        Fight(("Merem", "Velz"), 1.37, 19.0),
+        Fight(("Atrox", "Spectrula", "Tenteye"), 2.25, 26.6),
+        Fight(("Ossuarion", "Drakenvamp", "Cerberus"), 0.921, 5.34),
+        Fight(("Merem", "Shaccad'Yoggoth", "Drakenvamp"), 0.889, 6.33),
     )),
 )
 LAST_LEVEL = len(ZONES) * FIGHTS_PER_ZONE

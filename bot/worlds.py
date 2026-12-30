@@ -31,10 +31,9 @@ class World:
     key: str | None
 
 
-# Names and themes are placeholders until each world's content is decided.
 WORLDS = (
     World(1, "Le monde d'aujourd'hui", "🌍", "Tyrannosaurus rex"),
-    World(2, "La Préhistoire", "🦴", None),
+    World(2, "Les Sept Contrées", "🗺️", None),
 )
 WORLD = {w.number: w for w in WORLDS}
 

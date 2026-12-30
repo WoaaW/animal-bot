@@ -13,12 +13,13 @@ import re
 import aiohttp
 import discord
 from discord.ext import commands
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
 from ..config import OLLAMA_MODEL, OLLAMA_URL, PREFIX
 from ..db import SessionLocal
+from ..dinosaurs import DINO_TIER
 from ..models import Animal
-from .rolls import RARITY_LABEL, _first_sentences, _fold
+from .rolls import _first_sentences, _fold, label_of, species_of
 
 log = logging.getLogger(__name__)
 
@@ -53,7 +54,10 @@ class Chat(commands.Cog):
     async def _load_animals(self) -> list[tuple[re.Pattern, Animal]]:
         if self.animals is None:
             async with SessionLocal() as session:
-                pool = (await session.execute(select(Animal))).scalars().all()
+                # Without world 2's signs: "Cancer" or "Leo" are ordinary words.
+                pool = (
+                    await session.execute(select(Animal).where(or_(Animal.world == 1, Animal.rarity != DINO_TIER)))
+                ).scalars().all()
             pool = sorted(pool, key=lambda a: len(a.name), reverse=True)
             self.animals = [(re.compile(rf"\b{re.escape(_fold(a.name))}\b"), a) for a in pool]
         return self.animals
@@ -73,8 +77,8 @@ class Chat(commands.Cog):
         for animal in found:
             summary = _first_sentences(animal.description or "", 3)
             lines.append(
-                f"- {animal.name} ({animal.scientific_name}), rareté dans le jeu : "
-                f"{RARITY_LABEL[animal.rarity]}. {summary}"
+                f"- {animal.name} ({species_of(animal)}), rareté dans le jeu : "
+                f"{label_of(animal)}. {summary}"
             )
         return "\n".join(lines)
 

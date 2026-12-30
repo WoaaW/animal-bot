@@ -10,8 +10,9 @@ from discord.ext import commands
 from sqlalchemy import select
 
 from .. import teams, worlds, zones
+from ..bestiary import ability_of, ability_text
 from ..combat import (
-    BACK, FRONT, MAX_BACK, MAX_ROUNDS, ROW_LABEL, TRAIT, team_slots, team_traits, working_items,
+    BACK, FRONT, MAX_BACK, MAX_ROUNDS, ROW_LABEL, TRAIT, team_slots, working_items,
 )
 from ..config import PREFIX
 from ..db import SessionLocal
@@ -37,8 +38,8 @@ def _strength(value: float) -> str:
 
 
 def _traits_line(levels: dict[str, float]) -> str:
-    if not levels:
-        return "Aucun trait actif"
+    """The fight's active traits, "" without any: the creatures have an
+    ability instead, only a few items still bring traits."""
     return " · ".join(f"{TRAIT[k].emoji} {TRAIT[k].label}{_strength(n)}" for k, n in levels.items())
 
 
@@ -50,16 +51,6 @@ def _chance(pct: float) -> str:
 
 def _odds_line(odds: dict[str, float]) -> str:
     return " · ".join(f"{RARITY_LABEL[r]} {_chance(p)}" for r, p in odds.items())
-
-
-def _members(team, held: dict[int, list[Item]]) -> list[tuple[str, tuple, tuple]]:
-    """team_traits' input: species, traits and item kinds of each member."""
-    result = []
-    for r, a in team:
-        items = held.get(r.id, [])
-        traits = (a.trait, *(i.trait for i in items if i.kind == "os_grave" and i.trait))
-        result.append((a.name, traits, tuple(i.kind for i in items)))
-    return result
 
 
 def item_pages(owned: list[Item], holders: dict[int, str], member: discord.abc.User) -> list[discord.Embed]:
@@ -200,7 +191,7 @@ def result_lines(outcome: zones.FightOutcome) -> list[str]:
             f"Pas de butin : tes {zones.REPLAY_WINS} victoires rejouées du jour sont passées."
         )
     elif level == zones.LAST_LEVEL:
-        lines.append("👑 **Tu as vaincu toutes les zones de la Préhistoire !**")
+        lines.append("👑 **Tu as vaincu toutes les zones !**")
     elif zones.is_boss(level):
         following = zones.zone_of(level + 1)
         lines.append(f"🗺️ Nouvelle zone : {following.emoji} **{following.name}** !")
@@ -285,23 +276,16 @@ class Fights(commands.Cog):
             if not members:
                 lines.append("*personne*")
             for r, a in members:
-                trait = TRAIT.get(a.trait)
+                ability = ability_of(a)
                 lines.append(
                     f"{profile_of(a).emoji} **{a.name}** · {power_emoji()} {power(r, a)}"
                     + (f" · {format_appeal(r.appeal)}" if detailed else "")
-                    + (f" · {trait.emoji} {trait.label}" if trait else "")
+                    + (f" · ✨ {ability.label}" if ability and not detailed else "")
                     + (f"\n  {format_stats(r)}" if detailed else "")
+                    + (f"\n  {ability_text(ability)}" if ability and detailed else "")
                     + ("".join(f"\n  {format_item(i, RARITY_LABEL)}" for i in held.get(r.id, [])) if detailed else "")
                 )
         kept = teams.fitting(team, held, size)
-        active = working_items([tuple(i.kind for i in held.get(r.id, [])) for r, _ in kept])
-        effective = {r.id: [i for i in held.get(r.id, []) if i.kind in kinds]
-                     for (r, _), kinds in zip(kept, active)}
-        levels = team_traits(_members(kept, effective))
-        traits = ("\n".join(
-            f"{TRAIT[k].emoji} **{TRAIT[k].label}**{_strength(n)} : {TRAIT[k].description}"
-            for k, n in levels.items()
-        ) or "*Aucun : deux animaux d'espèces différentes partageant un trait l'activent (trois le doublent).*") if detailed else _traits_line(levels)
         description = "\n".join(lines)
         limit = 3500 if detailed else 1800
         if len(description) > limit:
@@ -310,7 +294,6 @@ class Fights(commands.Cog):
             title=f"⚔️ Équipe de {member.display_name} · {used}/{size} places",
             description=description, color=discord.Color.dark_red(),
         )
-        embed.add_field(name="Traits actifs", value=traits[:1024], inline=False)
         warnings = []
         if idle_mythics:
             warnings.append("Un seul item mythique fonctionne par équipe : le premier (avant d'abord).")

@@ -199,7 +199,7 @@ class PlayerState(Base):
     # /admin give hands out. Rows from before it existed are backfilled by
     # init_db from the balance plus everything spent (_backfill_total_earned).
     total_earned: Mapped[int] = mapped_column(default=0, server_default="0")
-    # The fights of the Prehistory (bot/zones.py): the last level won, and the
+    # The fights of world 2 (bot/zones.py): the last level won, and the
     # rewarded wins on levels already won, on replay_day (date ordinal, in Belgium).
     zone_level: Mapped[int] = mapped_column(default=0, server_default="0")
     replay_wins: Mapped[int] = mapped_column(default=0, server_default="0")

@@ -13,3 +13,6 @@ venv/
 *.db-shm
 .claude/settings.local.json
 backups/
+# The Ækashics pictures: usable in the game, never given away (public repository)
+bot/data/pictures/
+Aekashics Librarium Static Battlers/

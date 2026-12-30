@@ -130,7 +130,7 @@ class EmojiTests(unittest.TestCase):
             def animal(n):
                 profile = rng.choice(list(PROFILE.values()))
                 return Animal(name=f"Un animal au nom long {n}", scientific_name=str(n), rarity="legendary", world=2,
-                              trait=rng.choice(list(TRAIT)), taxa=f"|{profile.taxa[0]}|" if profile.taxa else "|Biota|")
+                              trait=rng.choice(list(TRAIT)), taxa=f"|{profile.key}|")
 
             team = []
             for n in range(5):

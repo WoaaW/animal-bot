@@ -12,7 +12,7 @@ from ..db import SessionLocal
 from ..economy import get_status, refresh_rolls, seconds_until_day_reset, set_hunt
 from ..models import Animal
 from .economy import pity_line
-from .rolls import MENU_COLOR, RARITY_LABEL, RARITY_UNLOCK_LEVEL, _fold, dino_pity, format_wait
+from .rolls import MENU_COLOR, RARITY_UNLOCK_LEVEL, ZODIAC_COLOR, _fold, dino_pity, format_wait, label_of
 
 
 def dinos_embed(
@@ -58,28 +58,39 @@ def dinos_embed(
     return embed
 
 
-def prehistory_dinos_embed(
+def zodiac_embed(
     active: list[Animal], waking: dict[str, datetime], pool: list[Animal], member: discord.abc.User
 ) -> discord.Embed:
-    """/dinos in world 2 (bot/worlds.py): its nine dinosaurs, each to get a
-    perk of its own once they're decided."""
+    """/dinos in world 2: the twelve signs by element, whose perks aren't
+    decided yet, and the thirteenth."""
     owned = {a.scientific_name for a in active}
-    names = {a.scientific_name: a.name for a in pool}
-    count = sum(s in owned for s in dinosaurs.PREHISTORY_DINOS)
-    lines = [
-        f"{_species_mark(s, owned, waking, names)} · *pouvoir encore inconnu…*" for s in dinosaurs.PREHISTORY_DINOS
-    ]
+    names = {name: f"{badge} {name}" for name, badge in dinosaurs.SIGN_BADGES.items()}
+    bonus = dinosaurs.dino_bonus(active)
     embed = discord.Embed(
-        title=f"{dinosaurs.PREHISTORY_BADGE} Dinosaures de {member.display_name} · {count}/{len(lines)}",
+        title=f"🌌 Zodiaque de {member.display_name} · {bonus.zodiac}/{len(dinosaurs.ZODIAC)}",
         description=(
-            f"Les dinosaures sont plus rares que les mythiques : ils apparaissent dans les rolls à partir du "
-            f"niveau {RARITY_UNLOCK_LEVEL[dinosaurs.DINO_TIER]} de chance.\n\n" + "\n".join(lines)
+            f"Les signes sont plus rares que les mythiques : ils apparaissent dans les rolls à partir du "
+            f"niveau {RARITY_UNLOCK_LEVEL[dinosaurs.DINO_TIER]} de chance."
         ),
-        color=MENU_COLOR,
+        color=ZODIAC_COLOR,
     )
+    for group in dinosaurs.ZODIAC_GROUPS:
+        count = sum(s in owned for s in group.species)
+        embed.add_field(
+            name=f"{group.badge} {group.label} · {count}/{len(group.species)}",
+            value="\n".join(_species_mark(s, owned, waking, names) for s in group.species),
+        )
+    last = dinosaurs.OPHIUCHUS
+    if last in owned or last in waking:
+        text = _species_mark(last, owned, waking, names)
+    elif bonus.all_signs:
+        text = "Les douze sont réunis : le treizième peut maintenant apparaître dans tes rolls…"
+    else:
+        text = "Réunis les douze signes pour que le treizième puisse apparaître…"
+    embed.add_field(name=f"{dinosaurs.SIGN_BADGES[last]} Le treizième", value=text, inline=False)
     if waking:
         hours = int(dinosaurs.DINO_TRADE_DELAY.total_seconds() // 3600)
-        embed.set_footer(text=f"⏳ Un dinosaure reçu par échange donne ses bonus {hours} h après l'échange.")
+        embed.set_footer(text=f"⏳ Un signe reçu par échange compte {hours} h après l'échange.")
     return embed
 
 
@@ -112,10 +123,11 @@ class Dinos(commands.Cog):
             pool = [a for a in await worlds.pool(session, gid) if a.rarity == dinosaurs.DINO_TIER]
             status = await get_status(session, gid, target.id)
             pity = await dino_pity(session, gid, target.id)
-        embed = (dinos_embed if world == 1 else prehistory_dinos_embed)(active, waking, pool, target)
+        embed = (dinos_embed if world == 1 else zodiac_embed)(active, waking, pool, target)
         footer = pity_line(status, pity).strip()
         if status.fossils or status.fossil_roll_level or status.dinos.fossils:
-            footer += f"\n⛏️ Fragments de fossile : {status.fossils}/{dinosaurs.FOSSILS_PER_DINO}"
+            words = dinosaurs.WORDS[world]
+            footer += f"\n{words.dig} {words.fragments.capitalize()} : {status.fossils}/{dinosaurs.FOSSILS_PER_DINO}"
         if footer.strip():
             embed.add_field(name="Pour le prochain", value=footer.strip(), inline=False)
         await ctx.send(embed=embed)
@@ -143,7 +155,7 @@ class Dinos(commands.Cog):
                     await ctx.send("Tu ne chasses rien pour l'instant. Choisis une proie avec `/hunt <animal>`.")
                 else:
                     await ctx.send(
-                        f"🎯 Tu chasses **{current.name}** ({RARITY_LABEL[current.rarity]}) : il sort "
+                        f"🎯 Tu chasses **{current.name}** ({label_of(current)}) : il sort "
                         f"×{dinosaurs.HUNT_WEIGHT} plus souvent quand tu tires un animal de sa rareté."
                     )
                 return
@@ -155,7 +167,7 @@ class Dinos(commands.Cog):
             await set_hunt(session, gid, ctx.author.id, found.id)
             await session.commit()
         await ctx.send(
-            f"🎯 Tu chasses maintenant **{found.name}** ({RARITY_LABEL[found.rarity]}) : il sortira "
+            f"🎯 Tu chasses maintenant **{found.name}** ({label_of(found)}) : il sortira "
             f"×{dinosaurs.HUNT_WEIGHT} plus souvent quand tu tires un animal de sa rareté, jusqu'à ce que tu changes de proie."
         )
 

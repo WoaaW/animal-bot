@@ -1,10 +1,8 @@
 """The zones (bot/zones.py): their list, the progress, the rewards, and
 fights launched at the same time."""
 import asyncio
-import json
 import unittest
 from collections import Counter
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -12,8 +10,8 @@ from support import DatabaseFileTests  # first: it sets the environment
 
 from sqlalchemy import func, select
 
-import bot
 from bot import teams, worlds, zones
+from bot.bestiary import ENTRIES, HABITATS
 from bot.cogs import fights as fights_cog
 from bot.cogs.fight_display import Scene, round_pages, summary_embed
 from bot.combat import FRONT, simulate, team_fighter
@@ -22,8 +20,7 @@ from bot.models import Animal, Item, Rescue
 from bot.stats import STAT_BASE, give_stats
 
 GUILD = 100
-POOL = {a["scientific_name"]: a for a in json.loads(Path(bot.__file__).with_name("data").joinpath("animals.json").read_text())
-        if a.get("world") == 2}
+POOL = {e["name"]: e for e in ENTRIES}
 
 
 def settled(won):
@@ -49,6 +46,9 @@ class ListTests(unittest.TestCase):
                     self.assertFalse(POOL[name].get("boss"), f"{zones.code(level)}: {name} can't be rolled")
             if zones.is_boss(level):
                 self.assertTrue(POOL[zones.zone_of(level).boss].get("boss"))
+        # Each zone is one of the creatures', with only its own inside.
+        for zone, key in zip(zones.ZONES, HABITATS, strict=True):
+            self.assertEqual({POOL[n]["zone"] for f in zone.fights for n in f.enemies}, {key}, zone.name)
         # No boss comes back in another fight.
         used = Counter(n for z in zones.ZONES for f in z.fights for n in f.enemies if POOL[n].get("boss"))
         self.assertEqual(set(used.values()), {1})
@@ -71,8 +71,8 @@ class ListTests(unittest.TestCase):
             made = zones.enemies_of(level, animals)
             self.assertEqual(len({e.name for e in made}), len(made))
             self.assertEqual([e.boss for e in made].count(True), zones.is_boss(level))
-        self.assertEqual(zones.enemies_text(15, animals), "Phacops ×3")
-        self.assertIn("👑 Megatherium", zones.enemies_text(28, animals))
+        self.assertEqual(zones.enemies_text(15, animals), "Pinchling ×3")
+        self.assertEqual(zones.enemies_text(28, animals), "Sickle Mantis + 👑 Tremorak")
 
 
 class ProgressTests(DatabaseFileTests):

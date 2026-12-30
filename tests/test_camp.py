@@ -4,9 +4,10 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import support
-from sqlalchemy import func, select
+from sqlalchemy import select
 
 from bot import emojis, zones
+from bot.bestiary import ENTRIES, seed_entry
 from bot.cogs.camp import Camp, CampView, animal_card, page_slice
 from bot.cogs.fights import show_fight
 from bot.cogs.detail_view import DetailView
@@ -40,7 +41,8 @@ class CampTests(support.DatabaseFileTests):
                 WorldScope(id=1, guild_id=100, world=2),
                 PlayerWorld(guild_id=100, user_id=1, current=2, unlocked=2),
             ])
-            animal = Animal(name="Iguanodon", scientific_name="Iguanodon", rarity="common", world=2)
+            animal = Animal(name="Spiralback", scientific_name="Spiralback", rarity="common", world=2,
+                            taxa="|montagne|duvet|armored|")
             session.add(animal)
             await session.flush()
             copies = [Rescue(guild_id=-1, user_id=1, animal_id=animal.id, appeal=3) for _ in range(2)]
@@ -105,14 +107,14 @@ class CampTests(support.DatabaseFileTests):
 
     async def test_collection_filter_and_return(self):
         await self.view.go("collection")
-        self.view.query = "Iguanodon"
+        self.view.query = "Spiralback"
         embed = await self.view.render()
         self.assertIn("2 exemplaires", embed.title)
         await self.view.open_animal(self.copies[0].id)
         embed = await self.view.render()
-        self.assertEqual(embed.title, "Iguanodon")
+        self.assertEqual(embed.title, "Spiralback")
         await self.view.back_to_origin()
-        self.assertEqual(self.view.query, "Iguanodon")
+        self.assertEqual(self.view.query, "Spiralback")
         self.view.query = "un animal absent"
         self.assertIn("Aucun animal", (await self.view.render()).description)
 
@@ -165,7 +167,7 @@ class CampTests(support.DatabaseFileTests):
 
     async def add_enemies(self, won=0):
         async with self.sessions() as session:
-            for name in {n for z in zones.ZONES for f in z.fights for n in f.enemies} - {"Iguanodon"}:
+            for name in {n for z in zones.ZONES for f in z.fights for n in f.enemies} - {"Spiralback"}:
                 session.add(Animal(name=name, scientific_name=name, rarity="common", world=2))
             await zones.set_progress(session, -1, 1, won)
             await session.commit()
@@ -256,11 +258,11 @@ class CampTests(support.DatabaseFileTests):
         self.assertIn("Tour 1", sent["embed"].description)
 
     async def test_menus_show_custom_emojis_as_icons(self):
-        custom = {"item_silex": "<:item_silex_abcdef:1234567890123456789>", "profile_colossus": "<:profile_colossus_abcdef:1234567890123456780>"}
+        custom = {"item_silex": "<:item_silex_abcdef:1234567890123456789>", "profile_armored": "<:profile_armored_abcdef:1234567890123456780>"}
         await self.make_team()
         with patch.dict(emojis._custom, custom, clear=True):
-            for page, label, icon in (("items", "Silex taillé", 1234567890123456789), ("team", "Iguanodon", 1234567890123456780),
-                                      ("collection", "Iguanodon", 1234567890123456780)):
+            for page, label, icon in (("items", "Silex taillé", 1234567890123456789), ("team", "Spiralback", 1234567890123456780),
+                                      ("collection", "Spiralback", 1234567890123456780)):
                 await self.view.go(page)
                 await self.view.render()
                 option = next(o for c in self.view.children if isinstance(c, discord.ui.Select) for o in c.options)
@@ -272,13 +274,12 @@ class CampTests(support.DatabaseFileTests):
             self.view.query = "abcdef"
             self.assertIn("Aucun objet", (await self.view.render()).description)
 
-    async def add_species(self, *traits):
-        """One copy of a new species per trait: their (copy, animal) pairs."""
+    async def add_species(self, *names):
+        """One copy of each of these creatures: their (copy, animal) pairs."""
         async with self.sessions() as session:
             pairs = []
-            for trait in traits:
-                n = await session.scalar(select(func.count(Animal.id)))
-                animal = Animal(name=f"Espèce {n}", scientific_name=f"E{n}", rarity="rare", world=2, trait=trait)
+            for name in names:
+                animal = Animal(**seed_entry(next(e for e in ENTRIES if e["name"] == name)))
                 session.add(animal)
                 await session.flush()
                 copy = Rescue(guild_id=-1, user_id=1, animal_id=animal.id, appeal=3)
@@ -295,44 +296,20 @@ class CampTests(support.DatabaseFileTests):
         await self.view.render()
         return {int(o.value): o for c in self.view.children if isinstance(c, discord.ui.Select) for o in c.options}
 
-    async def join(self, copy):
+    async def test_menus_tell_the_abilities(self):
+        [(copy, animal)] = await self.add_species("Carbuncle")
+        option = (await self.menu())[copy.id]
+        self.assertEqual(str(option.emoji), profile_of(animal).emoji)
+        self.assertEqual(option.description, "Rubis vivant · Agile · légendaire")
+        self.assertEqual(option.label, f"Carbuncle · 💪 {power(copy, animal)}")
+        self.assertIn("✨ Rubis vivant", (await self.view.render()).description)
         self.view.selected = copy.id
         await self.view.change_team(FRONT)
-
-    async def test_menus_tell_the_traits(self):
-        (vif, animal), (other, _), (third, _), (feroce, _) = await self.add_species("vif", "vif", "vif", "feroce")
-        async with self.sessions() as session:
-            twin = Rescue(guild_id=-1, user_id=1, animal_id=animal.id, appeal=3)
-            give_stats(twin, animal)
-            session.add(twin)
-            session.add(PlayerState(guild_id=-1, user_id=1, reserve_slots=4))
-            await session.commit()
-        options = await self.menu()
-        self.assertEqual(str(options[vif.id].emoji), profile_of(animal).emoji)
-        self.assertRegex(options[vif.id].description, "^Vif · Équilibré · rare$")
-        self.assertEqual(options[vif.id].label, f"{animal.name} · 💪 {power(vif, animal)}")
-        self.assertIn("🏃 Vif", (await self.view.render()).description)
-        await self.join(vif)
-        options = await self.menu()
-        self.assertTrue(options[other.id].description.startswith("✨ active Vif · "))
-        for copy in (vif, twin, feroce):  # in the team, same species, alone with its trait
-            self.assertNotRegex(options[copy.id].description, "✨|⏫")
-        await self.join(other)
-        self.assertTrue((await self.menu())[third.id].description.startswith("⏫ double Vif · "))
-        await self.join(third)
-        self.assertNotRegex((await self.menu())[twin.id].description, "✨|⏫")
-        self.assertTrue((await self.menu("team"))[vif.id].description.startswith("Vif · "))
-
-    async def test_gains_count_an_engraved_bone(self):
-        (vif, _), (feroce, _) = await self.add_species("vif", "feroce")
-        async with self.sessions() as session:
-            session.add(Item(guild_id=-1, user_id=1, kind="os_grave", rarity="rare", trait="vif", rescue_id=feroce.id))
-            await session.commit()
-        await self.join(vif)
-        self.assertTrue((await self.menu())[feroce.id].description.startswith("Féroce · ✨ active Vif · "))
+        self.assertTrue((await self.menu("team"))[copy.id].description.startswith("Rubis vivant · "))
+        self.assertIn("Rubis vivant", (await self.view.render()).description)
 
     async def test_animals_strongest_first(self):
-        await self.add_species("vif", "precis", "feroce")
+        await self.add_species("Yeti", "Mobun", "Kitsune")
         async with self.sessions() as session:
             powers = [power(*row) for row in await self.view.owned(session)]
         self.assertEqual(len(powers), 5)
@@ -350,14 +327,14 @@ class CampTests(support.DatabaseFileTests):
         self.assertEqual([r.attack for r, _ in rows], [9, 1])
         self.assertGreater(power(*rows[0]), power(*rows[1]))
 
-    async def test_search_by_trait(self):
-        (precis, _), (vif, _) = await self.add_species("precis", "vif")
+    async def test_search_by_ability_and_family(self):
+        await self.add_species("Fetero", "Mobun")
         await self.view.go("collection")
-        for query in ("précis", "PRECIS"):
+        for query, found in (("pétrifiant", "Fetero"), ("PETRIFIANT", "Fetero"), ("ailes", "Fetero"), ("sieste", "Mobun")):
             self.view.query = query
             embed = await self.view.render()
-            self.assertIn("1 exemplaires", embed.title)
-            self.assertIn("Précis", embed.description)
+            self.assertIn("1 exemplaires", embed.title, query)
+            self.assertIn(found, embed.description)
 
     async def test_items_screens(self):
         self.view.selected = self.copies[0].id
@@ -371,10 +348,10 @@ class CampTests(support.DatabaseFileTests):
         self.assertIn("Silex", embed.title)
         self.assertNotIn("Retirer l'objet", self.labels())
         await self.view.pick_holder()
-        self.assertIn("Iguanodon", (await self.view.render()).description)
+        self.assertIn("Spiralback", (await self.view.render()).description)
         await self.view.equip_item(self.copies[0].id)
         embed = await self.view.render()
-        self.assertEqual(embed.fields[0].value, "Iguanodon")
+        self.assertEqual(embed.fields[0].value, "Spiralback")
         await self.view.remove_item()
         self.assertEqual((await self.view.render()).fields[0].value, "Personne")
 

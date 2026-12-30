@@ -245,7 +245,7 @@ def random_team(rng, rarity, size, items=True):
     for n in range(size):
         profile = rng.choice(list(PROFILE.values()))
         who = Animal(name=f"Ally {n}", scientific_name=f"Ally {n}", rarity=rarity, world=2,
-                     taxa=f"|{profile.taxa[0]}|" if profile.taxa else "|Biota|", trait=rng.choice(TRAITS).key)
+                     taxa=f"|{profile.key}|", trait=rng.choice(TRAITS).key)
         rescue = Rescue(appeal=rng.randint(1, 6))
         give_stats(rescue, who)
         kinds = rng.sample(ITEMS, rng.randint(0, 2)) if items else []
@@ -257,7 +257,7 @@ def random_boss(rng, rarity, hp):
     profile = rng.choice(list(PROFILE.values()))
     made = enemy_fighter(
         Animal(name="Boss", scientific_name="Boss", rarity=rarity, world=2,
-               taxa=f"|{profile.taxa[0]}|" if profile.taxa else "|Biota|"), damage_mult=rng.choice((1, 5, 15)))
+               taxa=f"|{profile.key}|"), damage_mult=rng.choice((1, 5, 15)))
     made.hp = made.max_hp = hp
     return made
 

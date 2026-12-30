@@ -27,9 +27,13 @@ class Scene:
     """What every page shares."""
     title: str
     color: discord.Color
-    traits: str  # the active ones
+    traits: str  # the active ones, "" without any
     result: list[str] = field(default_factory=list)  # result, loot and what comes next
     headline: int = 1  # how many of these lines every round's page repeats
+
+
+def _traits(scene: Scene) -> list[str]:
+    return [f"-# Traits : {scene.traits}"] if scene.traits else []
 
 
 def fighter_names(result: FightResult) -> dict[int, str]:
@@ -82,7 +86,7 @@ def _add_lines(embed: discord.Embed, name: str, lines: list[str]) -> None:
 
 
 def _enemies_title(result: FightResult) -> str:
-    return "👑 Boss" if result.boss.boss and len(result.enemies) == 1 else "🦴 Adversaire" + "s" * (len(result.enemies) > 1)
+    return "👑 Boss" if result.boss.boss and len(result.enemies) == 1 else "⚔️ Adversaire" + "s" * (len(result.enemies) > 1)
 
 
 def _picture(embed: discord.Embed, result: FightResult) -> None:
@@ -97,7 +101,7 @@ def _round_embed(result: FightResult, scene: Scene, rnd: Round, header: str, log
     names = fighter_names(result)
     embed = discord.Embed(
         title=scene.title, color=scene.color,
-        description="\n".join([*scene.result[:scene.headline], "", f"__**{header}**__", log, f"-# Traits : {scene.traits}"]),
+        description="\n".join([*scene.result[:scene.headline], "", f"__**{header}**__", log, *_traits(scene)]),
     )
     embed.add_field(name=_enemies_title(result), inline=False, value="\n".join(
         f"{'👑 ' if f.boss else ''}{f.emoji} **{names[id(f)]}** · "
@@ -175,7 +179,7 @@ def summary_embed(result: FightResult, scene: Scene) -> discord.Embed:
     ]
     embed = discord.Embed(
         title=f"{scene.title} · Récap", color=scene.color,
-        description="\n".join([*scene.result, "", " · ".join(totals), f"-# Traits : {scene.traits}"]),
+        description="\n".join([*scene.result, "", " · ".join(totals), *_traits(scene)]),
     )
     team = [_fighter_summary(result, f, hp, names[id(f)])
             for f, hp in zip(result.team, last.team_hp if last else [f.hp for f in result.team])]

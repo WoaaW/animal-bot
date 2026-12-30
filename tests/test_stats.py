@@ -10,15 +10,14 @@ from support import DatabaseFileTests  # first: it sets the environment
 from bot import stats
 from bot.db import _roll_missing_stats
 from bot.models import Animal, Rescue
-from bot.stats import DINO_PROFILES, PROFILE, PROFILES, STAT, STAT_BASE, STATS, power, stat_bounds
+from bot.stats import PROFILE, STAT, STAT_BASE, STATS, power, stat_bounds
 
 AURAS = range(1, 7)
 KEYS = [s.key for s in STATS]
 
 
 def animal(profile="balanced", rarity="common", world=2, name="Test"):
-    taxa = PROFILE[profile].taxa
-    return Animal(name=name, scientific_name=name, taxa=f"|{taxa[0]}|" if taxa else "|Biota|", rarity=rarity, world=world)
+    return Animal(name=name, scientific_name=name, taxa=f"|{profile}|", rarity=rarity, world=world)
 
 
 def copy(who, appeal, end):
@@ -100,21 +99,14 @@ class PowerTests(unittest.TestCase):
 
 
 class ProfileTests(unittest.TestCase):
-    def test_each_profile_is_reached_by_its_taxa(self):
-        for profile in PROFILES:
-            for taxon in profile.taxa:
-                found = stats.profile_of(SimpleNamespace(scientific_name="x", taxa=f"|{taxon}|"))
-                self.assertEqual(found.key, profile.key, taxon)
+    def test_the_profile_is_the_one_in_the_taxa(self):
+        def of(taxa):
+            return stats.profile_of(SimpleNamespace(taxa=taxa)).key
 
-    def test_order_and_exceptions(self):
-        def of(taxa, name="x"):
-            return stats.profile_of(SimpleNamespace(scientific_name=name, taxa=taxa)).key
-
-        self.assertEqual(of("|Arthrodira|Placodermi|"), "predator")  # Dunkleosteus, not armored
-        self.assertEqual(of("|Avesuchia|"), "balanced")  # whole names only
+        for key in PROFILE:
+            self.assertEqual(of(f"|foret|croc|{key}|"), key)
+        self.assertEqual(of("|agiles|"), "balanced")  # whole names only
         self.assertEqual(of(None), "balanced")
-        for name, profile in DINO_PROFILES.items():
-            self.assertEqual(of("|Aves|", name), profile)
 
 
 class FormatTests(unittest.TestCase):

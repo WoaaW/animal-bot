@@ -16,7 +16,7 @@ from sqlalchemy import select
 
 from .combat import BACK, FRONT, simulate, team_fighter
 from .db import SessionLocal
-from .items import ITEMS_BY_RARITY
+from .items import droppable
 from .models import Animal, Rescue
 from .stats import give_stats, profile_of
 from .teams import TANKS
@@ -39,20 +39,16 @@ WINS = (0.75, 0.7, 0.7, 0.65, 0.65, 0.6, 0.45)  # wanted share of wins
 
 
 def random_team(stage, pool: dict[str, list[Animal]], rng: random.Random):
-    """A sensible team of a stage: a tank in front if it has one, two animals
-    sharing a trait from three on, items at random."""
+    """A sensible team of a stage: a tank in front if it has one, items at
+    random. The abilities (bot/bestiary.py) aren't in the fights yet."""
     size, rarities, stars, items = stage
     options = [a for r in rarities for a in pool[r]]
     animals = rng.sample(options, size)
-    if size >= 3:
-        mate = [a for a in options if a.trait == animals[0].trait and a not in animals]
-        if mate:
-            animals[1] = rng.choice(mate)
     animals.sort(key=lambda a: profile_of(a).key not in TANKS)
     held = [[] for _ in animals]
     for n, rarity in enumerate(items):
-        kinds = [k for k in ITEMS_BY_RARITY[rarity] if k.key not in [h[0] for h in held[n % size]]]
-        held[n % size].append((rng.choice(kinds).key, rng.choice(options).trait))
+        kinds = [k for k in droppable(rarity) if k.key not in [h[0] for h in held[n % size]]]
+        held[n % size].append((rng.choice(kinds).key, None))
     fighters = []
     for n, a in enumerate(animals):
         copy = Rescue(appeal=stars)

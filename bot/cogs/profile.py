@@ -124,7 +124,9 @@ class Profile(commands.Cog):
             reserve = await get_reserve_status(session, gid, target.id)
             species = await rescued_species(session, gid, target.id)
             pool = await worlds.pool(session, gid)
-        pool_size = len(pool)
+        # A boss can't be obtained: it isn't a species to find.
+        pool_size = sum(not a.boss for a in pool)
+        found = sum(not a.boss for a in species)
         owned = await _rescues(gid, target.id)
         score = sum(animal_score(animal.rarity, rescue.appeal) for rescue, animal in owned)
         rows = [row for row in owned if row[0].in_reserve]
@@ -137,7 +139,7 @@ class Profile(commands.Cog):
                 f"Score : **{format_number(score)}**\nMilestones : **{len(reached)}/{len(milestones_of(world))}**"
                 + (f" (+{milestone_bonus(len(reached))} % de {CURRENCY_NAME})" if reached else "")
                 + f"\nBadges : {badges}\n"
-                f"Espèces : **{len(species)}/{pool_size}** · collections : **{len(completed(species))}/{len(collections_of(world))}**\n"
+                f"Espèces : **{found}/{pool_size}** · collections : **{len(completed(species))}/{len(collections_of(world))}**\n"
                 f"Totems : **{reserve.used}/{reserve.max_slots}**, {format_rate(reserve.rate)} {CURRENCY_NAME}/h"
                 + format_reserve_bonus(reserve)
             ),

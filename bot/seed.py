@@ -10,14 +10,13 @@ from pathlib import Path
 from sqlalchemy import select
 
 from .db import SessionLocal, init_db
+from .bestiary import ENTRIES, seed_entry
 from .cogs.rolls import IUCN_RARITY, RARITY_ODDS
-from .combat import TRAIT
 from .models import Animal
 from .taxonomy import animal_problems, pool_problems
 
 WIKIPEDIA_API = "https://fr.wikipedia.org/w/api.php"
 WIKIDATA_SPARQL = "https://query.wikidata.org/sparql"
-WIKIDATA_API = "https://www.wikidata.org/w/api.php"
 USER_AGENT = "animal-bot/0.1 (seed-script)"
 # Fields filled from Wikipedia/Wikidata unless animals.json sets them explicitly.
 WIKI_FIELDS = ("description", "image_url", "wiki_url", "iucn_status", "taxa")
@@ -103,15 +102,9 @@ def _title(scientific_name: str) -> str:
     return scientific_name[:1].upper() + scientific_name[1:].lower()
 
 
-def fetch_wikipedia(
-    scientific_names: list[str], titles: dict[str, str] | None = None, later_worlds: set[str] = frozenset()
-) -> dict[str, dict[str, str | None]]:
+def fetch_wikipedia(scientific_names: list[str]) -> dict[str, dict[str, str | None]]:
     """Wikipedia + Wikidata fields for each binomial, batched to keep the
-    request count (and so the rate limiting) low. Names not found are absent.
-    `titles`: the article to read instead of the name's own page (an entry's
-    "wiki_title"); `later_worlds`: names of animals past world 1, extinct ones
-    with no IUCN status, whose taxa are their whole lineage (fetch_lineage)."""
-    titles = titles or {}
+    request count (and so the rate limiting) low. Names not found are absent."""
     # Look up by binomial name: unlike common names it never lands on a
     # disambiguation page, and French Wikipedia redirects it to the species
     # article (e.g. "Inia geoffrensis" -> "Boto").
@@ -119,9 +112,9 @@ def fetch_wikipedia(
     item_ids: dict[str, str] = {}
     for batch in _batches(scientific_names, WIKIPEDIA_BATCH):
         print(f"  fetching Wikipedia ({len(results)}/{len(scientific_names)} done)...")
-        pages, renames = _query_pages([titles.get(n) or _title(n) for n in batch])
+        pages, renames = _query_pages([_title(n) for n in batch])
         for name in batch:
-            title = titles.get(name) or _title(name)
+            title = _title(name)
             # Follow normalization then redirects, as the API reports them.
             title = renames.get(title, title)
             title = renames.get(title, title)
@@ -141,10 +134,9 @@ def fetch_wikipedia(
                 item_ids[name] = item
 
     print(f"  fetching IUCN statuses for {len(item_ids)} items...")
-    statuses = fetch_iucn_statuses(list({item for name, item in item_ids.items() if name not in later_worlds}))
+    statuses = fetch_iucn_statuses(list(set(item_ids.values())))
     print(f"  fetching taxonomy for {len(item_ids)} items...")
-    taxa = fetch_taxa(list({item for name, item in item_ids.items() if name not in later_worlds}))
-    taxa |= fetch_lineage(list({item for name, item in item_ids.items() if name in later_worlds}))
+    taxa = fetch_taxa(list(set(item_ids.values())))
     for name, item in item_ids.items():
         results[name]["iucn_status"] = statuses.get(item)
         results[name]["taxa"] = taxa.get(item)
@@ -221,59 +213,6 @@ def fetch_iucn_statuses(item_ids: list[str]) -> dict[str, str]:
     return statuses
 
 
-# Items per wbgetentities request (the API's maximum).
-LINEAGE_BATCH = 50
-
-
-def fetch_lineage(item_ids: list[str]) -> dict[str, str]:
-    """"|Name|Name|…|" by Wikidata item id: every ancestor's scientific name,
-    whatever its rank, for animals past world 1. Fossil taxa are mostly
-    attached to clades (Dinosauria, Synapsida, Cetacea…) rather than to a
-    family, order or class, so fetch_taxa's three ranks would miss most of
-    their groups. Walks P171 level by level with the action API, which copes
-    with a few thousand items better than SPARQL paths. Several parents
-    (competing classifications) are all followed."""
-    parents: dict[str, list[str]] = {}
-    names: dict[str, str] = {}
-    todo = list(dict.fromkeys(item_ids))
-    while todo:
-        batch, todo = todo[:LINEAGE_BATCH], todo[LINEAGE_BATCH:]
-        print(f"  walking the lineage ({len(parents)} taxa done, {len(batch) + len(todo)} to go)...")
-        query = urllib.parse.urlencode(
-            {"action": "wbgetentities", "ids": "|".join(batch), "props": "claims", "format": "json"}
-        )
-        try:
-            entities = _get_json(f"{WIKIDATA_API}?{query}")["entities"]
-        except Exception as exc:
-            print(f"  warn: couldn't fetch lineage: {exc}")
-            return {}
-        for item, entity in entities.items():
-            claims = entity.get("claims", {})
-
-            def values(prop: str) -> list:
-                return [
-                    c["mainsnak"]["datavalue"]["value"]
-                    for c in claims.get(prop, [])
-                    if c.get("rank") != "deprecated" and c["mainsnak"].get("datavalue")
-                ]
-
-            parents[item] = [v["id"] for v in values("P171")]
-            if sci := next((v.strip() for v in values("P225") if v.strip()), None):
-                names[item] = sci
-            todo += [p for p in parents[item] if p not in parents and p not in todo and p not in batch]
-    lineage: dict[str, str] = {}
-    for item in item_ids:
-        seen: set[str] = set()
-        stack = list(parents.get(item, []))
-        while stack:
-            if (taxon := stack.pop()) not in seen:
-                seen.add(taxon)
-                stack += parents.get(taxon, [])
-        if found := sorted({names[t] for t in seen if t in names}):
-            lineage[item] = "|" + "|".join(found) + "|"
-    return lineage
-
-
 def fetch_taxa(item_ids: list[str]) -> dict[str, str]:
     """"|Family|Order|Class|" by Wikidata item id. Going through the item of
     the French article means synonyms don't matter (unlike matching P225)."""
@@ -306,13 +245,11 @@ def fetch_taxa(item_ids: list[str]) -> dict[str, str]:
 async def seed() -> None:
     await init_db()
     data = json.loads((Path(__file__).parent / "data" / "animals.json").read_text())
+    data += [seed_entry(e) for e in ENTRIES]  # world 2's creatures, complete: nothing to fetch
     # A bad rarity would only blow up later inside /rescue, so fail fast here.
     bad = [e["name"] for e in data if "rarity" in e and e["rarity"] not in RARITY_ODDS]
     if bad:
         raise SystemExit(f"Unknown rarity for: {', '.join(bad)} (expected one of {list(RARITY_ODDS)})")
-    bad = [e["name"] for e in data if e.get("trait") and e["trait"] not in TRAIT]
-    if bad:
-        raise SystemExit(f"Unknown trait for: {', '.join(bad)} (expected one of {list(TRAIT)})")
     async with SessionLocal() as session:
         existing = {
             a.name: a
@@ -326,15 +263,12 @@ async def seed() -> None:
         # doesn't re-fetch.
         def needs_fetch(entry: dict) -> bool:
             current = existing.get(entry["name"])
-            # Later worlds' extinct animals have no IUCN status: don't refetch
-            # them for it on every run.
+            # World 2's creatures have no IUCN status.
             fields = WIKI_FIELDS if entry.get("world", 1) == 1 else [f for f in WIKI_FIELDS if f != "iucn_status"]
             return any(not entry.get(f) and not (current and getattr(current, f)) for f in fields)
 
         to_fetch = [e["scientific_name"] for e in data if needs_fetch(e)]
-        titles = {e["scientific_name"]: e["wiki_title"] for e in data if e.get("wiki_title")}
-        later_worlds = {e["scientific_name"] for e in data if e.get("world", 1) != 1}
-        fetched_all = fetch_wikipedia(to_fetch, titles, later_worlds) if to_fetch else {}
+        fetched_all = fetch_wikipedia(to_fetch) if to_fetch else {}
 
         for entry in data:
             name = entry["name"]
@@ -386,18 +320,11 @@ async def seed() -> None:
                 current.world = world
                 changed.append("world")
 
-            # Fights (bot/combat.py): a zone's boss (bot/zones.py), never rolled,
-            # and the species' trait.
+            # A boss of the fights (bot/zones.py), never rolled.
             boss = bool(entry.get("boss"))
             if current.boss != boss:
                 current.boss = boss
                 changed.append("boss")
-            trait = entry.get("trait")
-            if current.trait != trait:
-                current.trait = trait
-                changed.append("trait")
-            if world > 1 and not trait:
-                print(f"  warn: {name} has no trait (needed for fights)")
 
             # Taxa that would sort it wrongly (bot/taxonomy.py): a new animal
             # waits for the next run, which fetches it again.

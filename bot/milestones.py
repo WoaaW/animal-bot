@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 
+from . import bestiary
 from .models import Animal
 
 
@@ -23,8 +24,8 @@ class Milestone:
     def includes(self, animal: Animal) -> bool:
         return (
             animal.world == self.world
-            # The dinosaur tier stands apart (bot/dinosaurs.py): world 2's
-            # dinosaurs carry Dinosauria in their lineage like its birds.
+            # The dinosaur tier stands apart (bot/dinosaurs.py), world 2's
+            # zodiac included.
             and animal.rarity != "dinosaur"
             # Nor do the zones' bosses (bot/zones.py), which are never rolled.
             and not animal.boss
@@ -57,34 +58,13 @@ MILESTONES = [
 ]
 
 
-# World 2, the Prehistory. Its animals carry their whole lineage in taxa
-# (seed.fetch_lineage), so groups can be clades. Wikidata nests birds in
-# Dinosauria and Reptilia, and mammals in Synapsida, hence the exclusions.
-# Smallest group first, like world 1's.
-MARINE_REPTILES = ("Ichthyopterygia", "Hupehsuchia", "Sauropterygia", "Mosasauria", "Thalattosuchia")
-# The first four-limbed vertebrates, some of which Wikidata doesn't attach to
-# Tetrapoda (Ichthyostega, Ventastega, Elginerpeton, Hynerpeton, Tulerpeton).
-EARLY_TETRAPODS = ("Stegocephalia", "Ichthyostegidae", "Elginerpetontidae", "Tulerpetidae")
-PREHISTORY_MILESTONES = [
-    # Early tetrapods (Ichthyostega, Acanthostega…) included: every tetrapod
-    # that isn't an amniote.
-    Milestone("Amphibiens", ("Tetrapoda", *EARLY_TETRAPODS), "🐸", 2, ("Amniota", "Synapsida", "Reptilia", "Sauropsida")),
-    # Every vertebrate that isn't a tetrapod, Tiktaalik included.
-    Milestone("Poissons", ("Vertebrata",), "🐟", 2, ("Tetrapoda", *EARLY_TETRAPODS)),
-    # Birds and Archaeopteryx: Wikidata nests them in Dinosauria, the
-    # dinosaurs themselves being the dinosaur tier. Not "Oiseaux": a group
-    # name must be unique in its world (find_group), and that's a collection's.
-    Milestone("Plumes", ("Dinosauria",), "🪶", 2),
-    # Pikaia and the other non-vertebrate chordates too.
-    Milestone("Invertébrés", ("Animalia",), "🐚", 2, ("Vertebrata",)),
-    Milestone("Ancêtres des mammifères", ("Synapsida",), "🦎", 2, ("Mammalia",)),
-    Milestone("Ptérosaures", ("Pterosauria",), "🪽", 2),
-    Milestone("Reptiles marins", MARINE_REPTILES, "🦕", 2),
-    Milestone("Reptiles", ("Reptilia", "Sauropsida"), "🐊", 2, ("Dinosauria", "Pterosauria", *MARINE_REPTILES)),
-    Milestone("Mammifères", ("Mammalia",), "🦣", 2),
+# World 2: one per zone, in the order they're explored (bot/bestiary.py). A
+# creature's zone is in its taxa; the bosses and the zodiac stay out.
+BESTIARY_MILESTONES = [
+    Milestone(bestiary.ZONES[key].label, (key,), bestiary.ZONES[key].emoji, bestiary.WORLD) for key in bestiary.HABITATS
 ]
 
-MILESTONES_BY_WORLD = {1: MILESTONES, 2: PREHISTORY_MILESTONES}
+MILESTONES_BY_WORLD = {1: MILESTONES, bestiary.WORLD: BESTIARY_MILESTONES}
 ALL_MILESTONES = [m for group in MILESTONES_BY_WORLD.values() for m in group]
 
 

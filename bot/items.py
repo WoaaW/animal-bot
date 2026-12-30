@@ -187,6 +187,13 @@ ITEM_RARITIES = ("common", "uncommon", "rare", "epic", "legendary", "mythic")
 ITEMS_BY_RARITY: dict[str, list[ItemKind]] = {}
 for _kind in ITEMS:
     ITEMS_BY_RARITY.setdefault(_kind.rarity, []).append(_kind)
+# They only act on traits, which world 2's creatures no longer have: out of the
+# drops until the abilities (bot/bestiary.py) play in fights and they're reworked.
+WAITING = ("os_grave", "crane_ancetre", "pangee")
+
+
+def droppable(rarity: str) -> list[ItemKind]:
+    return [k for k in ITEMS_BY_RARITY[rarity] if k.key not in WAITING]
 
 
 async def give_item(session, scope: int, user_id: int, rarity: str | None = None, *,
@@ -196,7 +203,7 @@ async def give_item(session, scope: int, user_id: int, rarity: str | None = None
     Doesn't commit."""
     from .combat import TRAITS  # combat imports this module
 
-    chosen = ITEM[kind] if kind else random.choice(ITEMS_BY_RARITY[rarity])
+    chosen = ITEM[kind] if kind else random.choice(droppable(rarity))
     if chosen.key == "os_grave":
         trait = trait or random.choice(TRAITS).key
     else:

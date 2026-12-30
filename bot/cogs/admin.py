@@ -128,7 +128,7 @@ class Admin(commands.Cog):
             new_world = await worlds.record_key_acquisition(session, gid, target.id, found.scientific_name)
             await session.commit()
         await ctx.send(
-            f"{target.mention} reçoit **{found.name}** · {rarity_initials(found.rarity)} ({format_appeal(appeal)})."
+            f"{target.mention} reçoit **{found.name}** · {rarity_initials(found)} ({format_appeal(appeal)})."
             + (f"\n{format_stats(rescue)}" if rescue.hp else ""),
             ephemeral=True,
             allowed_mentions=discord.AllowedMentions.none(),

@@ -51,9 +51,7 @@ ENEMY_DAMAGE = {
 
 
 def animal(profile, rarity, name):
-    taxa = PROFILE[profile].taxa
-    return SimpleNamespace(name=name, scientific_name=name, rarity=rarity,
-                           taxa=f"|{taxa[0]}|" if taxa else "|Biota|", image_url=None)
+    return SimpleNamespace(name=name, scientific_name=name, rarity=rarity, taxa=f"|{profile}|", image_url=None)
 
 
 def setup_case(rarity, seed):

@@ -32,7 +32,7 @@ class GuideTests(support.DatabaseFileTests):
 
     async def test_only_on_the_first_visit(self):
         embed = (await self.enter(2)).await_args.kwargs["embed"]
-        self.assertIn("Préhistoire", embed.title)
+        self.assertIn("Les Sept Contrées", embed.title)
         self.assertIn("camp", str(embed.to_dict()))
         # Back and forth, even after a restart: never again.
         self.assertIsNone((await self.enter(1)).await_args.kwargs["embed"])
