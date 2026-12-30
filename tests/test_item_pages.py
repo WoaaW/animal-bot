@@ -8,12 +8,12 @@ from support import DatabaseFileTests  # first: it sets the environment
 
 import discord
 
-from bot import worlds
+from bot import worlds, zones
 from bot.abilities import POWERS
 from bot.cogs import fights as fights_cog
-from bot.cogs.fights import ITEMS_PER_PAGE, MAX_IDS_SHOWN, item_pages
-from bot.cogs.rolls import PAGE_CHARS, PAGE_SIZE, PaginatorView, paginate_sections
-from bot.items import ITEMS
+from bot.cogs.fights import ITEMS_PER_PAGE, MAX_IDS_SHOWN, catalogue_pages, item_pages
+from bot.cogs.rolls import PAGE_CHARS, PAGE_SIZE, RARITY_LABEL, PaginatorView, paginate_sections
+from bot.items import ITEM_RARITIES, ITEMS
 from bot.models import Animal, Item, Rescue
 
 MEMBER = SimpleNamespace(id=1, display_name="Player")
@@ -88,6 +88,35 @@ class ItemPageTests(unittest.TestCase):
         self.assertTrue(pages[-1].footer.text.startswith(f"Page {len(pages)}/{len(pages)} · "))
 
 
+class CatalogueTests(unittest.TestCase):
+    def test_every_item_with_its_effect(self):
+        owned = [item(1), item(2), item(3, "pangee", "mythic", rescue_id=9)]
+        pages = catalogue_pages(owned)
+        shown = text(pages)
+        for kind in ITEMS:
+            self.assertEqual(shown.count(f"**{kind.label}**"), 1, kind.key)
+            self.assertIn(f"*{kind.description}*", shown)
+        self.assertIn("✅ 🪨 **Pierre tranchante** ×2\n", shown)
+        self.assertIn("**Globe des origines**\n", shown)  # equipped ones count too
+        self.assertEqual(shown.count("✅"), 2)
+        self.assertIn("2/50", pages[0].title)
+        places = [shown.index(f"**{RARITY_LABEL[r].capitalize()}**") for r in ITEM_RARITIES]
+        self.assertEqual(places, sorted(places))
+        for number, page in enumerate(pages, 1):
+            self.assertLessEqual(len(page.description), 4096)
+            self.assertLessEqual(len(page), 6000)
+            self.assertTrue(page.footer.text.startswith(f"Page {number}/{len(pages)} · "))
+
+    def test_where_they_drop(self):
+        """"zones 2 à 7" must be true: no zone skipped in between."""
+        shown = text(catalogue_pages([]))
+        self.assertNotIn("✅", shown)
+        for rarity in ITEM_RARITIES:
+            found = [n for n, z in enumerate(zones.ZONES, 1) if z.drops.get(rarity)]
+            self.assertEqual(found, list(range(found[0], found[-1] + 1)), rarity)
+            self.assertRegex(shown, rf"butin des zones {found[0]} (à|et) {found[-1]}\b")
+
+
 class CommandTests(DatabaseFileTests):
     async def test_the_command_sends_pages_only_when_needed(self):
         async with self.sessions() as session:
@@ -121,6 +150,10 @@ class CommandTests(DatabaseFileTests):
             await cog.items.callback(cog, ctx)
             view = sent[-1]["view"]
             self.assertIsInstance(view, PaginatorView)
+            await cog.items_all.callback(cog, ctx)
+            everything = sent[-1]["view"]
+            self.assertIn("50/50", everything.pages[0].title)
+            everything.stop()
             self.assertGreater(len(view.pages), 1)
             self.assertEqual(view.owner_id, 1)
             view.stop()

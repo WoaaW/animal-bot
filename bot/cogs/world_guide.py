@@ -68,7 +68,8 @@ def guide_embed(world: int) -> discord.Embed | None:
     )
     embed.add_field(
         name="🎒 6. Équipe tes items",
-        value=f"Jusqu'à {ITEMS_PER_ANIMAL} par créature, et un seul item mythique actif par équipe.",
+        value=f"Jusqu'à {ITEMS_PER_ANIMAL} par créature, et un seul item mythique actif par équipe. "
+              f"Tous les items du jeu et leurs effets : `{PREFIX}items all`.",
         inline=False,
     )
     embed.add_field(

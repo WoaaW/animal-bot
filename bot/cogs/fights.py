@@ -5,6 +5,8 @@ Prefix-only and silent in the first world, like !world: a slash command
 would show up in everyone's list, even those with no second world."""
 
 
+from collections import Counter
+
 import discord
 from discord.ext import commands
 from sqlalchemy import select
@@ -18,14 +20,14 @@ from ..config import PREFIX
 from ..db import SessionLocal
 from ..economy import CURRENCY_NAME
 from ..items import (
-    ITEM_RARITIES, ITEMS_PER_ANIMAL, equip, equipped_on, format_item, item_effect, item_name, items_of, unequip,
+    ITEM, ITEM_RARITIES, ITEMS_BY_RARITY, ITEMS_PER_ANIMAL, equip, equipped_on, format_item, item_effect, item_name, items_of, unequip,
 )
 from ..models import Animal, Item, Rescue
 from ..stats import format_stats, has_stats, power, power_emoji, profile_of
 from .fight_display import Scene, round_pages, summary_embed
 from .detail_view import DetailView
 from .rolls import (
-    RARITY_LABEL, _fold, format_appeal, format_number, paginate_sections, send_pages,
+    RARITY_COLOR, RARITY_LABEL, _fold, format_appeal, format_number, paginate_sections, send_pages,
 )
 
 ITEMS_PER_PAGE = 12  # !items: lines, section headers included, each item taking two on screen
@@ -84,9 +86,32 @@ def item_pages(owned: list[Item], holders: dict[int, str], member: discord.abc.U
               "jamais deux fois le même, et un seul item mythique fonctionne par équipe.",
         inline=False,
     )
-    usage = f"{PREFIX}items equip <#n> <animal> · {PREFIX}items unequip <#n>"
+    usage = f"{PREFIX}items equip <#n> <animal> · {PREFIX}items unequip <#n> · {PREFIX}items all"
     for page in pages:
         page.set_footer(text=f"{page.footer.text} · {usage}" if page.footer.text else usage)
+    return pages
+
+
+def catalogue_pages(owned: list[Item]) -> list[discord.Embed]:
+    """Every item of the game with its effect, a page per rarity from the most
+    common, those `owned` ticked (!items all, and !camp's bag)."""
+    counts = Counter(i.kind for i in owned)
+    title = f"📜 Tous les items · {len(counts.keys() & ITEM.keys())}/{len(ITEM)} trouvés"
+    pages = []
+    for rarity in ITEM_RARITIES:
+        kinds = ITEMS_BY_RARITY[rarity]
+        found = [n for n, zone in enumerate(zones.ZONES, 1) if zone.drops.get(rarity)]
+        where = f"zones {found[0]} {'à' if len(found) > 2 else 'et'} {found[-1]}" if len(found) > 1 else f"zone {found[0]}"
+        header = (f"__**{RARITY_LABEL[rarity].capitalize()}**__ "
+                  f"({sum(k.key in counts for k in kinds)}/{len(kinds)}) · butin des {where}")
+        lines = [
+            f"{'✅' if counts[k.key] else '▫️'} {k.emoji} **{k.label}**" + (f" ×{counts[k.key]}" if counts[k.key] > 1 else "")
+            + f"\n  *{k.description}*"
+            for k in kinds
+        ]
+        pages += paginate_sections(title, [(header, lines)], RARITY_COLOR[rarity], ITEMS_PER_PAGE)
+    for number, page in enumerate(pages, 1):
+        page.set_footer(text=f"Page {number}/{len(pages)} · ✅ : tu l'as déjà")
     return pages
 
 
@@ -434,6 +459,15 @@ class Fights(commands.Cog):
                 ).all()
             }
         await send_pages(ctx, item_pages(owned, holders, ctx.author))
+
+    @items.command(name="all", aliases=["tous", "tout", "liste", "catalogue"])
+    async def items_all(self, ctx: commands.Context):
+        async with SessionLocal() as session:
+            gid = await self._scope(session, ctx)
+            if gid is None:
+                return
+            owned = await items_of(session, gid, ctx.author.id)
+        await send_pages(ctx, catalogue_pages(owned))
 
     @items.command(name="equip", aliases=["equiper", "équiper"])
     async def items_equip(self, ctx: commands.Context, item: str, *, animal: str):

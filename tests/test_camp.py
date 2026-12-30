@@ -336,6 +336,19 @@ class CampTests(support.DatabaseFileTests):
             self.assertIn("1 exemplaires", embed.title, query)
             self.assertIn(found, embed.description)
 
+    async def test_every_item_from_the_bag(self):
+        await self.view.go("items")
+        await self.view.render()
+        self.assertIn("Tous les items", self.labels())
+        await self.view.go("catalogue")
+        first = await self.view.render()
+        self.assertIn("✅ 🪨 **Pierre tranchante**", first.description)
+        self.assertIn("Retour au sac", self.labels())
+        self.view.index = 99  # an old "Suivant"
+        self.assertIn("Mythique", (await self.view.render()).description)
+        await self.view.go("items")
+        self.assertIn("Ton inventaire", (await self.view.render()).title)
+
     async def test_items_screens(self):
         self.view.selected = self.copies[0].id
         await self.view.change_team(FRONT)

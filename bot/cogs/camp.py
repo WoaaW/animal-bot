@@ -21,7 +21,7 @@ from ..emojis import plain
 from ..items import ITEM, ITEM_RARITIES, equip, equipped_on, item_effect, item_name, item_option, items_of, unequip
 from ..models import Animal, Item, Rescue
 from ..stats import STATS, format_value, has_stats, power, power_emoji, profile_of
-from .fights import boss_line, result_lines, show_fight, zone_embed
+from .fights import boss_line, catalogue_pages, result_lines, show_fight, zone_embed
 from .world_guide import guide_embed
 from .rolls import RARITY_COLOR, RARITY_LABEL, _fold, color_of, credit_of, format_appeal, format_number, label_of, species_of
 
@@ -397,6 +397,7 @@ class CampView(discord.ui.View):
             owned = [i for i in owned if needle in _fold(f"{plain(item_name(i))} {RARITY_LABEL[i.rarity]} #{i.id}")]
         shown, self.index, count = page_slice(owned, self.index)
         self.search_button()
+        self.button("Tous les items", lambda: self.go("catalogue"), emoji="📜")
         worn = sum(i.rescue_id is not None for i in owned)
         embed = discord.Embed(title=f"🎒 Ton inventaire · {len(owned)} objets",
                               description="\n".join(
@@ -414,6 +415,14 @@ class CampView(discord.ui.View):
         self.choose(options, self.open_item, "Inspecter un équipement")
         self.pagination(count)
         return embed
+
+    async def catalogue(self, session):
+        """Every item of the game, those the player has ticked."""
+        pages = catalogue_pages(await items_of(session, self.scope, self.owner_id))
+        self.index = min(max(0, self.index), len(pages) - 1)
+        self.button("Retour au sac", lambda: self.go("items"))
+        self.pagination(len(pages))
+        return pages[self.index]
 
     async def selected_item(self, session):
         item = await session.get(Item, self.selected) if self.selected is not None else None
@@ -570,7 +579,7 @@ class CampView(discord.ui.View):
         async with SessionLocal() as session:
             handler = {
                 "home": self.home, "team": self.team_page, "collection": self.collection,
-                "animal": self.animal, "items": self.items, "item": self.item,
+                "animal": self.animal, "items": self.items, "item": self.item, "catalogue": self.catalogue,
                 "equip": self.equip_page, "zones": self.zones_page, "fight": self.fight_page, "guide": self.guide,
             }[self.page]
             embed = await handler(session)
