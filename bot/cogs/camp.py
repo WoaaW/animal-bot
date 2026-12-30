@@ -18,10 +18,10 @@ from ..config import PREFIX
 from ..db import SessionLocal
 from ..economy import CURRENCY_NAME, collect_reserve, get_reserve_status, get_status
 from ..emojis import plain
-from ..items import ITEM, ITEM_RARITIES, equip, equipped_on, item_name, item_option, items_of, unequip
+from ..items import ITEM, ITEM_RARITIES, equip, equipped_on, item_effect, item_name, item_option, items_of, unequip
 from ..models import Animal, Item, Rescue
 from ..stats import STATS, format_value, has_stats, power, power_emoji, profile_of
-from .fights import result_lines, show_fight, zone_embed
+from .fights import boss_line, result_lines, show_fight, zone_embed
 from .world_guide import guide_embed
 from .rolls import RARITY_COLOR, RARITY_LABEL, _fold, color_of, credit_of, format_appeal, format_number, label_of, species_of
 
@@ -73,7 +73,7 @@ def animal_card(rescue, animal, held, expanded=False):
     if expanded:
         for stat in STATS:
             embed.add_field(name=f"{stat.emoji} {stat.label}", value=format_value(stat, getattr(rescue, stat.key)), inline=True)
-        effects = [f"**{item_name(i)}** : {ITEM[i.kind].description}" for i in held if i.kind in ITEM]
+        effects = [f"**{item_name(i)}** : {item_effect(i)}" for i in held if i.kind in ITEM]
         if effects:
             embed.add_field(name="Effets des équipements", value="\n".join(effects)[:1024], inline=False)
     embed.set_footer(text=" · ".join(filter(None, (f"Exemplaire #{rescue.id}", credit_of(animal)))))
@@ -317,6 +317,8 @@ class CampView(discord.ui.View):
                               description="\n".join(lines) or "Ton équipe est vide. Choisis un animal à ajouter.", color=COLOR)
         if len(kept) != len(team):
             embed.add_field(name="Attention", value="Certains animaux ne tiennent pas dans l'équipe de combat.", inline=False)
+        if twice := teams.repeated_warning(team):
+            embed.add_field(name="Attention", value=twice, inline=False)
         embed.set_footer(text=f"Page {self.index + 1}/{count} · Sélectionne un animal pour voir ses détails.")
         self.button("Ajouter un animal", lambda: self.go("collection"), emoji="➕")
         self.choose([copy_option(r, a) for r, a in shown], self.open_animal, "Choisir un combattant")
@@ -423,10 +425,9 @@ class CampView(discord.ui.View):
             await self.go("items")
             self.notice = "Cet objet n'est plus dans ton inventaire."
             return None
-        kind = ITEM.get(item.kind)
         holder = await self.owned(session, item.rescue_id) if item.rescue_id is not None else []
         embed = discord.Embed(title=item_name(item), description=f"**{RARITY_LABEL[item.rarity]}**\n"
-                              + (kind.description if kind else "Effet inconnu."), color=RARITY_COLOR[item.rarity])
+                              + (item_effect(item) or "Effet inconnu."), color=RARITY_COLOR[item.rarity])
         embed.add_field(name="Équipé sur", value=holder[0][1].name if holder else "Personne", inline=False)
         self.button("Retour", self.back_to_items)
         self.button("Équiper sur un combattant", self.pick_holder, style=discord.ButtonStyle.primary)
@@ -523,6 +524,8 @@ class CampView(discord.ui.View):
         main = next((e for e in enemies if e.boss), enemies[0])
         if main.image:
             embed.set_thumbnail(url=main.image)
+        if main.boss:
+            embed.add_field(name="Sa capacité", value=boss_line(main.abilities), inline=False)
         embed.add_field(name="Ton équipe", value=" · ".join(a.name for _, a in team)[:1024] or "Vide : forme-la d'abord.",
                         inline=False)
         if len(enemies) > 1:

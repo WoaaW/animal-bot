@@ -1,26 +1,22 @@
 """`python -m bot.zone_tuning`: the `hp` and `damage` of every zone fight
-(bot/zones.py), found by simulation on the current database (read-only), and
-how teams of each stage fare against them.
+(bot/zones.py), found by simulation, and how teams of each stage fare against them.
 
 Each zone is set for the teams players have when they enter it and when they
 leave it (STAGES). Its fights go from the first to the second: the n-th is
 set against a mix of both. `hp` makes the team need a given number of rounds
 to win when nothing hits it, `damage` then makes it win as often as wanted."""
 
-import asyncio
 import random
 import statistics
 import sys
 
-from sqlalchemy import select
-
+from .bestiary import ENGRAVABLE, ENTRIES, seed_entry
 from .combat import BACK, FRONT, simulate, team_fighter
-from .db import SessionLocal
-from .items import droppable
+from .items import ITEMS_BY_RARITY
 from .models import Animal, Rescue
 from .stats import give_stats, profile_of
 from .teams import TANKS
-from .zones import FIGHTS_PER_ZONE, LAST_LEVEL, ZONES, code, enemies_of, enemies_text, fight_of, is_boss, zone_animals
+from .zones import FIGHTS_PER_ZONE, LAST_LEVEL, ZONES, code, enemies_of, enemies_text, fight_of, is_boss
 
 # (animals, their rarities, stars, rarities of the items carried, one each).
 STAGES = (
@@ -39,16 +35,16 @@ WINS = (0.75, 0.7, 0.7, 0.65, 0.65, 0.6, 0.45)  # wanted share of wins
 
 
 def random_team(stage, pool: dict[str, list[Animal]], rng: random.Random):
-    """A sensible team of a stage: a tank in front if it has one, items at
-    random. The abilities (bot/bestiary.py) aren't in the fights yet."""
+    """A sensible team of a stage: a tank in front if it has one, creatures
+    and items at random."""
     size, rarities, stars, items = stage
     options = [a for r in rarities for a in pool[r]]
     animals = rng.sample(options, size)
     animals.sort(key=lambda a: profile_of(a).key not in TANKS)
     held = [[] for _ in animals]
     for n, rarity in enumerate(items):
-        kinds = [k for k in droppable(rarity) if k.key not in [h[0] for h in held[n % size]]]
-        held[n % size].append((rng.choice(kinds).key, None))
+        kinds = [k for k in ITEMS_BY_RARITY[rarity] if k.key not in [h[0] for h in held[n % size]]]
+        held[n % size].append((rng.choice(kinds).key, rng.choice(ENGRAVABLE)))
     fighters = []
     for n, a in enumerate(animals):
         copy = Rescue(appeal=stars)
@@ -94,20 +90,18 @@ def tune(level, animals, pool, count) -> tuple[float, float]:
     return float(f"{hp:.3g}"), float(f"{damage:.3g}")
 
 
-async def load():
-    async with SessionLocal() as session:
-        animals = await zone_animals(session)
-        pool: dict[str, list[Animal]] = {}
-        for a in await session.scalars(select(Animal).where(Animal.world == 2, ~Animal.boss).order_by(Animal.id)):
+def load():
+    """The zones' creatures by name, and the rollable ones by rarity."""
+    creatures = {e["name"]: Animal(**seed_entry(e)) for e in ENTRIES}
+    pool: dict[str, list[Animal]] = {}
+    for a in creatures.values():
+        if not a.boss:
             pool.setdefault(a.rarity, []).append(a)
-    return animals, pool
+    return creatures, pool
 
 
 def main() -> None:
-    animals, pool = asyncio.run(load())
-    missing = {n for z in ZONES for f in z.fights for n in f.enemies} - set(animals)
-    if missing:
-        raise SystemExit(f"Animals not in the database: {', '.join(sorted(missing))}")
+    animals, pool = load()
     wanted = [int(a) for a in sys.argv[1:]] or range(1, len(ZONES) + 1)  # zones to tune
     stages = [s for pair in STAGES for s in pair]
     for level in range(1, LAST_LEVEL + 1):

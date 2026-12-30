@@ -1,5 +1,6 @@
 """The bot's own emojis (bot/emojis.py), with a fake Discord client."""
 import asyncio
+import itertools
 import random
 import re
 import tempfile
@@ -10,9 +11,10 @@ from unittest.mock import patch
 import support  # noqa: F401  first: it sets the environment
 
 from bot import emojis
+from bot.abilities import POWERS
 from bot.cogs import fights
 from bot.cogs.fight_display import Scene, round_pages, summary_embed
-from bot.combat import BACK, FRONT, TRAIT, enemy_fighter, simulate, team_fighter
+from bot.combat import BACK, FRONT, enemy_fighter, simulate, team_fighter
 from bot.items import ITEM, ITEMS, item_name
 from bot.models import Animal, Item, Rescue
 from bot.stats import PROFILE, give_stats
@@ -60,33 +62,33 @@ class EmojiTests(unittest.TestCase):
 
     def test_uploaded_once_and_again_when_changed(self):
         client = Client()
-        self.sync(client, trait_vif=b"one")
-        self.assertRegex(TRAIT["vif"].emoji, r"^<:trait_vif_\w{6}:\d+>$")
-        first = TRAIT["vif"].emoji
+        self.sync(client, profile_agile=b"one")
+        self.assertRegex(PROFILE["agile"].emoji, r"^<:profile_agile_\w{6}:\d+>$")
+        first = PROFILE["agile"].emoji
         self.sync(client)  # a restart
-        self.assertEqual((len(client.sent), TRAIT["vif"].emoji), (1, first))
-        self.sync(client, trait_vif=b"two")
+        self.assertEqual((len(client.sent), PROFILE["agile"].emoji), (1, first))
+        self.sync(client, profile_agile=b"two")
         self.assertEqual(len(client.sent), 2)
-        self.assertNotEqual(TRAIT["vif"].emoji, first)
+        self.assertNotEqual(PROFILE["agile"].emoji, first)
 
     def test_the_rest_stays_standard(self):
         with self.assertLogs("bot", "WARNING") as logs:
-            self.sync(Client(), trait_vif=b"ok", trait_viff=b"typo", trait_precis=b"refused",
-                      item_silex=b"x" * (emojis.MAX_BYTES + 1), profile_agile=b"ok")
+            self.sync(Client(), profile_agile=b"ok", profile_agil=b"typo", profile_armored=b"refused",
+                      item_silex=b"x" * (emojis.MAX_BYTES + 1))
         self.assertEqual(len(logs.output), 3)
-        self.assertEqual((TRAIT["precis"].emoji, ITEM["silex"].emoji), ("🦅", ITEM["silex"].standard_emoji))
+        self.assertEqual((PROFILE["armored"].emoji, ITEM["silex"].emoji), ("🐢", ITEM["silex"].standard_emoji))
         self.assertIn("profile_agile", PROFILE["agile"].emoji)
 
     def test_discord_down(self):
         with self.assertLogs("bot", "WARNING"):
-            self.sync(Client(broken=True), trait_vif=b"ok")
-        self.assertEqual(TRAIT["vif"].emoji, "🏃")
+            self.sync(Client(broken=True), profile_agile=b"ok")
+        self.assertEqual(PROFILE["agile"].emoji, "🪶")
 
     def test_plain(self):
         self.everything_custom()
-        name = item_name(Item(kind="os_grave", rarity="rare", trait="vif"))
-        self.assertEqual(len(MARKUP.findall(name)), 2)
-        self.assertEqual(emojis.plain(name), f"{ITEM['os_grave'].standard_emoji} Os gravé (🏃 Vif)")
+        name = item_name(Item(kind="os_grave", rarity="rare", ability="Fangrot"))
+        self.assertEqual(len(MARKUP.findall(name)), 1)
+        self.assertEqual(emojis.plain(name), f"{ITEM['os_grave'].standard_emoji} Os gravé (Croque-cheville)")
 
     def test_power_in_info(self):
         """The longest /info stats field: every emoji custom, many copies."""
@@ -95,8 +97,8 @@ class EmojiTests(unittest.TestCase):
         from bot.cogs.rolls import add_stats_field
 
         self.everything_custom()
-        for trait in TRAIT:
-            animal = Animal(name="A", scientific_name="A", rarity="mythic", world=2, trait=trait, taxa="|Biota|")
+        for name, profile in zip(POWERS, itertools.cycle(PROFILE)):
+            animal = Animal(name=name, scientific_name=name, rarity="mythic", world=2, taxa=f"|{profile}|")
             copies = [Rescue(appeal=6) for _ in range(15)]
             for copy in copies:
                 give_stats(copy, animal)
@@ -129,22 +131,22 @@ class EmojiTests(unittest.TestCase):
 
             def animal(n):
                 profile = rng.choice(list(PROFILE.values()))
-                return Animal(name=f"Un animal au nom long {n}", scientific_name=str(n), rarity="legendary", world=2,
-                              trait=rng.choice(list(TRAIT)), taxa=f"|{profile.key}|")
+                return Animal(name=f"Un animal au nom long {n}", scientific_name=rng.choice(list(POWERS)), rarity="legendary",
+                              world=2, taxa=f"|{profile.key}|")
 
             team = []
             for n in range(5):
                 copy, who = Rescue(appeal=5), animal(n)
                 give_stats(copy, who)
-                held = [(k.key, "vif") for k in rng.sample(ITEMS, 2)]
+                held = [(k.key, "Fangrot") for k in rng.sample(ITEMS, 2)]
                 team.append(team_fighter(copy, who, FRONT if n < 3 else BACK, held))
             result = simulate(team, [enemy_fighter(animal(9 + n), 3, 3, boss=n == 0) for n in range(rng.randint(1, 4))], rng)
-            scene = Scene("Combat", fights.ZONE_COLOR, fights._traits_line(dict.fromkeys(TRAIT, 2)), ["Fin"])
+            scene = Scene("Combat", fights.ZONE_COLOR, fights.boss_line(("Leviathan",), "-# 👑 "), ["Fin"])
             for page in [*round_pages(result, scene), summary_embed(result, scene)]:
                 with self.subTest(seed=seed, page=page.title):
                     self.assertLessEqual(len(page), 6000)
                     self.assertLessEqual(len(page.description), 4096)
-                    self.assertIn("Traits : <:", page.description)
+                    self.assertIn("Déluge", page.description)
                     self.assertTrue(all(len(f.value) <= 1024 and len(f.name) <= 256 for f in page.fields))
                     for text in [page.title, page.description, *(t for f in page.fields for t in (f.name, f.value))]:
                         self.assertNotRegex(MARKUP.sub("", text), r"<a?:|:\d{5,}")  # none cut in half

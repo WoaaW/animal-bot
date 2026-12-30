@@ -1,25 +1,13 @@
 # Emojis personnalisés
 
-Dépose ici une image nommée d'après la première colonne, par exemple `trait_vif.png`.
+Dépose ici une image nommée d'après la première colonne, par exemple `profile_agile.png`.
 Le bot l'envoie à Discord à son prochain démarrage et l'utilise à la place de l'emoji
 normal. Sans image, l'emoji normal reste : tout peut se faire petit à petit.
 
 - PNG à fond transparent (ou GIF animé), carré, 128 × 128 px, 256 Ko au plus.
 - Affiché à environ 22 px : formes simples, contours épais, lisible sur fond sombre et clair.
 - Pour changer une image, remplace le fichier et redémarre le bot.
-
-## Traits
-
-| Nom du fichier | Emoji actuel | Pour |
-|---|---|---|
-| `trait_feroce` | 🔥 | Féroce |
-| `trait_robuste` | 🪨 | Robuste |
-| `trait_increvable` | 🫀 | Increvable |
-| `trait_insaisissable` | 🌫️ | Insaisissable |
-| `trait_vampirique` | 🩸 | Vampirique |
-| `trait_vif` | 🏃 | Vif |
-| `trait_precis` | 🦅 | Précis |
-| `trait_rancunier` | 🔁 | Rancunier |
+- `anciens_traits/` garde les images des traits, que les capacités ont remplacés : le bot ne les lit plus.
 
 ## Profils
 

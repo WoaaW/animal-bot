@@ -1,6 +1,6 @@
-"""The fight engine (bot/combat.py), without items (tests of their effects
-are apart). `Dice` replaces chance, so every number can be worked out by hand;
-`FuzzTests` then checks what must hold in any fight, items included."""
+"""The fight engine (bot/combat.py), without items nor abilities (tests of
+their effects are apart). `Dice` replaces chance, so every number can be worked out by hand;
+`FuzzTests` then checks what must hold in any fight, items and abilities included."""
 import itertools
 import random
 import unittest
@@ -8,10 +8,12 @@ import unittest
 import support  # noqa: F401  first: it sets the environment
 
 from bot.combat import (
-    BACK, EVENT_KINDS, FRONT, MAX_DODGE, MAX_ROUNDS, TRAITS, Fighter, enemy_fighter, simulate,
-    team_fighter, team_traits,
+    BACK, EVENT_KINDS, FRONT, MAX_DODGE, MAX_ROUNDS, Fighter, enemy_fighter, simulate,
+    team_fighter,
 )
 from bot import items as it
+from bot.abilities import POWERS
+from bot.bestiary import ENGRAVABLE
 from bot.items import ITEMS
 from bot.models import Animal, Rescue
 from bot.stats import PROFILE, STAT_BASE, give_stats
@@ -45,10 +47,6 @@ def fighter(name="Ally", hp=1000, attack=100, defense=100, dodge=0, crit=0, spee
 
 def boss(hp=10**6, attack=100, defense=100, **more):
     return fighter("Boss", hp, attack, defense, **more)
-
-
-def with_trait(trait, count, **stats):
-    return [fighter(f"Ally {n}", traits=(trait,), **stats) for n in range(count)]
 
 
 def events(result, *kinds):
@@ -178,78 +176,19 @@ class PoolTests(unittest.TestCase):
             self.assertEqual(len(events(self.fight(left), "fall")), announced, left)
 
 
-class TraitTests(unittest.TestCase):
-    def test_levels(self):
-        def levels(*members):
-            return team_traits([(name, (trait,), ()) for name, trait in members])
-
-        self.assertEqual(levels(("A", "vif")), {})
-        self.assertEqual(levels(("A", "vif"), ("A", "vif")), {})  # two of one species
-        self.assertEqual(levels(("A", "vif"), ("B", "vif")), {"vif": 1})
-        self.assertEqual(levels(("A", "vif"), ("B", "vif"), ("C", "vif")), {"vif": 2})
-        self.assertEqual(levels(*((n, "vif") for n in "ABCDE")), {"vif": 2})
-        self.assertEqual(levels(("A", "vif"), ("B", "vif"), ("C", "feroce"), ("D", "feroce")), {"vif": 1, "feroce": 1})
-        self.assertEqual(levels(("A", None), ("B", None)), {})
-
-    def fight(self, trait, count, roll=NEVER, rounds=1, **stats):
-        return simulate(with_trait(trait, count, **stats), boss(), Dice(roll), rounds)
-
-    def test_feroce(self):
-        # 115² / 215 and 130² / 230
-        self.assertEqual(hits_by(self.fight("feroce", 2), "Ally 0"), [62])
-        self.assertEqual(hits_by(self.fight("feroce", 3), "Ally 0"), [73])
-
-    def test_robuste(self):
-        # 100² / 215 and 100² / 230
-        self.assertEqual(events(self.fight("robuste", 2), "hurt")[0].amount, 47)
-        self.assertEqual(events(self.fight("robuste", 3), "hurt")[0].amount, 43)
-
-    def test_increvable(self):
-        for count, hp in ((1, 1000), (2, 1150), (3, 1300)):
-            self.assertEqual(self.fight("increvable", count).team[0].max_hp, hp)
-
-    def test_insaisissable(self):
-        for count, chance in ((2, 0.05), (3, 0.10)):
-            for roll, dodged in ((chance - 0.001, 1), (chance + 0.001, 0)):
-                self.assertEqual(len(events(self.fight("insaisissable", count, roll), "dodge")), dodged)
-
-    def test_vampirique(self):
-        for count, healed in ((2, 5), (3, 10)):
-            # Only the one the boss hit has something to heal.
-            self.assertEqual([e.amount for e in events(self.fight("vampirique", count), "heal")], [healed])
-
-    def test_vif(self):
-        first = self.fight("vif", 2)
-        self.assertEqual([e.kind for e in first.rounds[0].events], ["attack", "attack", "hurt"])
-        double = self.fight("vif", 3)
-        self.assertEqual(len(double.rounds), 2)  # the free attack comes before round 1
-        self.assertEqual([len(hits_by(double, f"Ally {n}")) for n in range(3)], [2, 2, 2])
-
-    def test_precis(self):
-        for count, chance in ((2, 0.15), (3, 0.30)):
-            for roll, crits in ((chance - 0.001, count), (chance + 0.001, 0)):
-                self.assertEqual(len(events(self.fight("precis", count, roll), "crit")), crits)
-
-    def test_rancunier(self):
-        for count, chance in ((2, 0.20), (3, 0.40)):
-            for roll, counters in ((chance - 0.001, 1), (chance + 0.001, 0)):
-                self.assertEqual(len(hits_by(self.fight("rancunier", count, roll), "Ally 0")), 1 + counters)
-
-    def test_the_fallen_do_not_counter(self):
-        result = self.fight("rancunier", 2, ALWAYS + 0.001, hp=1)
-        self.assertEqual(hits_by(result, "Ally 0"), [])
+ABILITIES = [n for n, p in POWERS.items() if not p.boss]
 
 
 def random_team(rng, rarity, size, items=True):
     team = []
     for n in range(size):
         profile = rng.choice(list(PROFILE.values()))
-        who = Animal(name=f"Ally {n}", scientific_name=f"Ally {n}", rarity=rarity, world=2,
-                     taxa=f"|{profile.key}|", trait=rng.choice(TRAITS).key)
+        who = Animal(name=f"Ally {n}", scientific_name=rng.choice(ABILITIES), rarity=rarity, world=2,
+                     taxa=f"|{profile.key}|")
         rescue = Rescue(appeal=rng.randint(1, 6))
         give_stats(rescue, who)
         kinds = rng.sample(ITEMS, rng.randint(0, 2)) if items else []
-        team.append(team_fighter(rescue, who, rng.choice((FRONT, BACK)), [(k.key, rng.choice(TRAITS).key) for k in kinds]))
+        team.append(team_fighter(rescue, who, rng.choice((FRONT, BACK)), [(k.key, rng.choice(ENGRAVABLE)) for k in kinds]))
     return team
 
 
@@ -289,9 +228,10 @@ class FuzzTests(unittest.TestCase):
                         shown = e.hp[-1]
                         if e.kind in ("attack", "crit", "effect"):
                             self.assertGreater(e.amount, 0)
-                        # The dead don't fight.
-                        if e.kind in ("attack", "crit") and previous:
-                            self.assertGreater(previous[team.index(e.actor)], 0, e.text)
+                        # The dead don't fight (but for a Bonehare's last hit).
+                        if e.kind in ("attack", "crit") and previous and "outre-tombe" not in e.text:
+                            place = next(n for n, f in enumerate(team) if f is e.actor)
+                            self.assertGreater(previous[place], 0, e.text)
                         previous = e.hp
                     self.assertEqual(round_.enemy_hp, [shown])
                 dealt = sum(e.amount for e in events(result, "attack", "crit", "effect"))
@@ -379,7 +319,7 @@ class SeveralEnemiesTests(unittest.TestCase):
         simulate([fighter(items=("machoire", "dard"))], [first, second], Dice(), 3)
         self.assertEqual((round(first.softened, 2), round(second.softened, 2)),
                          (it.MACHOIRE_STEP, 2 * it.MACHOIRE_STEP))
-        self.assertEqual([n for n, _ in second.venom.values()], [2])
+        self.assertEqual([d.stacks for d in second.venom.values()], [2])
 
     def test_the_meteorite_falls_on_the_next_enemy(self):
         result = simulate([fighter(attack=1, items=("meteorite",))], [self.foe("A", 10), self.foe("B")], Dice(), 2)

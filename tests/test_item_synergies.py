@@ -3,9 +3,9 @@ import unittest
 
 import support
 from bot import items as it
-from bot.combat import BACK, FRONT, _Fight, team_traits
+from bot.combat import BACK, _Fight
 from bot.item_synergies import active_affinities, families_of, suggestions
-from test_combat import Dice, boss, events, fighter, hits_by
+from test_combat import Dice, boss, events, hits_by
 from test_items import ally, other, fight, hit, member, HIT
 
 
@@ -135,12 +135,6 @@ class SynergyTests(unittest.TestCase):
                          round(HIT * it.METEORITE_PCT + sacrifice * it.METEORITE_SACRIFICE))
         result = fight(ally("meteorite", hp=1))
         self.assertEqual(events(result, "hurt")[0].amount, 1)
-
-    def test_pangee_increases_natural_level_by_one(self):
-        levels = team_traits([("A", ("feroce", "robuste"), ("pangee",)),
-                              ("B", ("feroce",), ()), ("C", ("feroce",), ())])
-        self.assertEqual(levels, {"feroce": 3, "robuste": 1})
-
 
     def test_report_counts_measured_effects_not_overheal(self):
         result = fight(ally("cuir_epineux", "bouclier_ecailles"),

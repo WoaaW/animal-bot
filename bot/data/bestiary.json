@@ -6,8 +6,6 @@
   "rarity": "common",
   "profile": "colossus",
   "description": "Une boule de poils blancs qui passe ses journées allongée dans la mousse, les bras grands ouverts. S'en approcher de trop près, c'est accepter le câlin.",
-  "ability": "Gros câlin",
-  "effect": "Soigne un peu l'allié le plus blessé à la fin de chaque tour.",
   "picture": "Forest Kawabun.png"
  },
  {
@@ -17,8 +15,6 @@
   "rarity": "common",
   "profile": "balanced",
   "description": "Il somnole tout en flottant, guidé par la petite lumière rouge de son antenne. Personne ne l'a jamais vu ouvrir complètement les yeux.",
-  "ability": "Petite sieste",
-  "effect": "Dort au 1er tour, puis +30 % d'Attaque jusqu'à la fin.",
   "picture": "Forest Mobun.png"
  },
  {
@@ -28,8 +24,6 @@
   "rarity": "common",
   "profile": "armored",
   "description": "Ce champignon tout rond respire par sa peau et rejette des spores quand il a peur. Il a peur de presque tout.",
-  "ability": "Spores légères",
-  "effect": "Le premier ennemi qui touche l'équipe est empoisonné.",
   "picture": "Forest Noxluff.png"
  },
  {
@@ -39,8 +33,6 @@
   "rarity": "common",
   "profile": "predator",
   "description": "Une carotte qui a refusé d'être mangée et qui mord la première. Les lapins de la forêt font un grand détour pour l'éviter.",
-  "ability": "Croque-cheville",
-  "effect": "+25 % de dégâts contre un ennemi qui a encore tous ses PV.",
   "picture": "Forest Fangrot.png"
  },
  {
@@ -50,8 +42,6 @@
   "rarity": "common",
   "profile": "colossus",
   "description": "Un slime de terre qui avale les cristaux qu'il trouve et les porte ensuite comme des bijoux. Il est lent, mais rien ne le fait bouger de son terrier.",
-  "ability": "Motte de terre",
-  "effect": "Commence avec un bouclier de 20 % de ses PV.",
   "picture": "Slime Earthiii.png"
  },
  {
@@ -61,8 +51,6 @@
   "rarity": "uncommon",
   "profile": "balanced",
   "description": "Une chenille énorme à qui des ailes ont poussé trop tôt. Elle mange son poids en feuilles chaque jour en attendant que le reste suive.",
-  "ability": "Métamorphose",
-  "effect": "Au 4e tour, sort de son cocon : PV au maximum et +40 % de Vitesse.",
   "picture": "Forest Catermoth.png"
  },
  {
@@ -72,8 +60,6 @@
   "rarity": "uncommon",
   "profile": "armored",
   "description": "La spirale au cœur de cette fleur tourne lentement et endort ceux qui la fixent. Les promeneurs se réveillent des heures plus tard, sans leurs provisions.",
-  "ability": "Parfum hypnotique",
-  "effect": "Chaque coup a 15 % de chance de faire perdre son action à l'ennemi.",
   "picture": "Forest Uzu.png"
  },
  {
@@ -83,8 +69,6 @@
   "rarity": "uncommon",
   "profile": "colossus",
   "description": "Ce cerf ne sort qu'au crépuscule, quand ses bois pâles deviennent la seule chose visible. Les petites créatures le suivent pour traverser la forêt sans danger.",
-  "ability": "Bois protecteurs",
-  "effect": "À l'avant, les alliés de l'arrière subissent 20 % de dégâts en moins.",
   "picture": "Forest Deer.png"
  },
  {
@@ -94,8 +78,6 @@
   "rarity": "uncommon",
   "profile": "agile",
   "description": "L'esprit d'un buisson arraché, qui flotte à la recherche d'un nouveau coin de terre. Il porte encore ses fruits et une fleur derrière l'oreille.",
-  "ability": "Ronces",
-  "effect": "Renvoie 20 % des dégâts qu'il subit.",
   "picture": "Earth Bush Wisp.png"
  },
  {
@@ -105,8 +87,6 @@
   "rarity": "rare",
   "profile": "armored",
   "description": "Une fleur rouge qui sent la viande et attire les mouches à des kilomètres. Son pollen fait tousser jusqu'aux arbres voisins.",
-  "ability": "Nuage toxique",
-  "effect": "Empoisonne tous les ennemis au début du combat.",
   "picture": "Forest Spora.png"
  },
  {
@@ -116,8 +96,6 @@
   "rarity": "rare",
   "profile": "colossus",
   "description": "Un panda qui a perdu un œil dans une bagarre et gagné toutes les suivantes. Il mange son arme après chaque combat, puis va en couper une autre.",
-  "ability": "Bambou contondant",
-  "effect": "Tous les 3 coups, étourdit l'ennemi touché.",
   "picture": "Forest Panda.png"
  },
  {
@@ -127,8 +105,6 @@
   "rarity": "rare",
   "profile": "predator",
   "description": "Sa crinière est un arbre fruitier où les oiseaux font leur nid. Il ne rugit jamais au printemps, pour ne pas réveiller les œufs.",
-  "ability": "Roi de la clairière",
-  "effect": "+8 % d'Attaque pour toute l'équipe par créature de la forêt qu'elle contient.",
   "picture": "Earth Lion.png"
  },
  {
@@ -138,8 +114,6 @@
   "rarity": "epic",
   "profile": "predator",
   "description": "Les autres araignées de la forêt lui apportent leur première prise du jour. Sa toile est si fine qu'on ne la voit qu'une fois dedans.",
-  "ability": "Toile impériale",
-  "effect": "Le premier ennemi n'agit pas au 1er tour, puis perd 5 % d'Attaque par tour.",
   "picture": "Forest Imperial Widow.png"
  },
  {
@@ -149,8 +123,6 @@
   "rarity": "epic",
   "profile": "armored",
   "description": "Un très vieux gardien de pierre que la forêt a fini par recouvrir. Il ne bouge qu'une fois par siècle, ou quand on coupe un arbre.",
-  "ability": "Racines profondes",
-  "effect": "Prend sur lui la moitié des dégâts destinés à l'allié le plus faible.",
   "picture": "Forest Golem.png"
  },
  {
@@ -160,8 +132,6 @@
   "rarity": "legendary",
   "profile": "agile",
   "description": "Un petit dragon aux airs de papillon, qui danse au-dessus des clairières les nuits d'été. Ses sabots laissent des étincelles roses dans l'herbe.",
-  "ability": "Danse féerique",
-  "effect": "Chaque fois qu'un allié esquive, attaque gratuitement.",
   "picture": "Forest Fairy Dragon Xinbal.png"
  },
  {
@@ -171,8 +141,6 @@
   "rarity": "legendary",
   "profile": "agile",
   "description": "La légende dit qu'une pierre précieuse dort sous sa fourrure et le rend intouchable. Il file si vite entre les branches que personne n'a pu vérifier.",
-  "ability": "Rubis vivant",
-  "effect": "Renvoie sur les ennemis le premier balayage du combat.",
   "picture": "Summon Carbuncle.png"
  },
  {
@@ -182,8 +150,6 @@
   "rarity": "mythic",
   "profile": "agile",
   "description": "Il gagne une queue tous les cent ans et n'en montre jamais neuf à la même personne deux fois. Les villages autour de la forêt lui laissent du riz pour avoir la paix.",
-  "ability": "Neuf queues",
-  "effect": "Neuf charges : chaque coup reçu en brûle une au lieu de ses PV, puis chaque queue perdue frappe un ennemi.",
   "picture": "Boss Feral Kitsune.png"
  },
  {
@@ -193,8 +159,6 @@
   "rarity": "common",
   "profile": "armored",
   "description": "Il met trois jours à gravir un col et une seconde à rentrer dans sa coquille. Les gravures de sa spirale racontent, paraît-il, l'âge de la montagne.",
-  "ability": "Rentré dans sa coquille",
-  "effect": "Sous 50 % de PV, Défense doublée mais Vitesse divisée par deux.",
   "picture": "Mountain Snail.png"
  },
  {
@@ -204,8 +168,6 @@
   "rarity": "common",
   "profile": "agile",
   "description": "Un lapin blanc à cornes qui traverse un éboulis sans faire rouler un caillou. On ne voit de lui que la poussière.",
-  "ability": "Premier bond",
-  "effect": "Attaque deux fois au 1er tour.",
   "picture": "Mountain Bunny.png"
  },
  {
@@ -215,8 +177,6 @@
   "rarity": "common",
   "profile": "armored",
   "description": "Sa laine est si épaisse que les flèches s'y perdent et que les oiseaux y passent l'hiver. Il est têtu, mais il ne garde pas rancune.",
-  "ability": "Laine épaisse",
-  "effect": "Subit 40 % de dégâts en moins des balayages.",
   "picture": "Mountain Goat.png"
  },
  {
@@ -226,8 +186,6 @@
   "rarity": "common",
   "profile": "colossus",
   "description": "Tout le monde le croyait disparu, et ça le met de très mauvaise humeur. Il refuse de reculer, même devant une avalanche.",
-  "ability": "Tête de mule",
-  "effect": "Survit une fois à un coup fatal avec 1 PV.",
   "picture": "Mountain Dodo.png"
  },
  {
@@ -237,8 +195,6 @@
   "rarity": "common",
   "profile": "agile",
   "description": "Un slime d'altitude, rempli d'air plus que d'eau. Par grand vent, il voyage d'un sommet à l'autre sans le vouloir.",
-  "ability": "Courant d'air",
-  "effect": "+8 points d'Esquive.",
   "picture": "Slime Windiii.png"
  },
  {
@@ -248,8 +204,6 @@
   "rarity": "uncommon",
   "profile": "colossus",
   "description": "Un phacochère qui fonce d'abord et regarde ensuite. Les sentiers de montagne ont été tracés par ses ancêtres, tout droit.",
-  "ability": "Charge",
-  "effect": "Plus il lui reste de PV, plus il frappe fort (jusqu'à +25 %).",
   "picture": "Mountain Warthog.png"
  },
  {
@@ -259,8 +213,6 @@
   "rarity": "uncommon",
   "profile": "predator",
   "description": "Sa queue recourbée en faux lui sert à couper les broussailles et à saluer les siens. Il chasse rarement seul et ne mange jamais le premier.",
-  "ability": "Instinct de meute",
-  "effect": "+10 % d'Attaque par autre créature à crocs dans l'équipe.",
   "picture": "Mountain Wolf.png"
  },
  {
@@ -270,8 +222,6 @@
   "rarity": "uncommon",
   "profile": "colossus",
   "description": "Ses cornes poussent toute sa vie, et les plus vieux ne peuvent plus baisser la tête. Deux d'entre eux qui se battent s'entendent de l'autre côté de la vallée.",
-  "ability": "Coup de cornes",
-  "effect": "Son tout premier coup annule la prochaine action de l'ennemi.",
   "picture": "Mountain Greathorn Goat.png"
  },
  {
@@ -281,8 +231,6 @@
   "rarity": "uncommon",
   "profile": "agile",
   "description": "Les yeux de ses plumes voient vraiment, et ils ne dorment pas tous en même temps. Rien ne traverse les Pics sans qu'il le sache.",
-  "ability": "Cent yeux",
-  "effect": "+10 points de Critique pour toute l'équipe pendant 2 tours.",
   "picture": "Mountain Peacock.png"
  },
  {
@@ -292,8 +240,6 @@
   "rarity": "rare",
   "profile": "agile",
   "description": "Une guêpe grande comme un chien, qui construit ses nids dans les falaises. Le bourdonnement s'arrête juste avant qu'elle pique.",
-  "ability": "Dard",
-  "effect": "Ses coups critiques empoisonnent.",
   "picture": "Mountain Hornette.png"
  },
  {
@@ -303,8 +249,6 @@
   "rarity": "rare",
   "profile": "predator",
   "description": "Les plumes de sa queue sont tranchantes comme des lames. Il choisit toujours la proie qui boite.",
-  "ability": "Piqué",
-  "effect": "Vise l'ennemi le plus faible au lieu du premier de la file.",
   "picture": "Megapack II Mountain Razortail Eagle.png"
  },
  {
@@ -314,8 +258,6 @@
   "rarity": "rare",
   "profile": "colossus",
   "description": "Un éléphant couvert de plumes, qui n'a jamais réussi à voler et qui essaie encore. Son barrissement ressemble à un chant d'oiseau, en beaucoup plus fort.",
-  "ability": "Barrissement",
-  "effect": "Tant qu'il est debout, +15 % de Vitesse pour l'arrière.",
   "picture": "Megapack II Avian Elephant.png"
  },
  {
@@ -325,8 +267,6 @@
   "rarity": "epic",
   "profile": "armored",
   "description": "Cet ours s'est endormi contre un filon de cristal et s'est réveillé à moitié minéral. Chaque hiver, la pierre gagne un peu de terrain.",
-  "ability": "Cristallisation",
-  "effect": "Chaque coup reçu lui donne +5 % de Défense (max. +50 %).",
   "picture": "Corrupted Stone Bear.png"
  },
  {
@@ -336,8 +276,6 @@
   "rarity": "epic",
   "profile": "balanced",
   "description": "Mi-coq, mi-serpent, il est né d'un œuf couvé par un crapaud. Il vaut mieux lui parler en regardant ses pattes.",
-  "ability": "Regard pétrifiant",
-  "effect": "L'ennemi qui l'attaque a 20 % de chance d'être étourdi.",
   "picture": "Mountain Fetero.png"
  },
  {
@@ -347,8 +285,6 @@
   "rarity": "legendary",
   "profile": "predator",
   "description": "Un lion, une chèvre et un serpent dans le même corps, qui ne sont d'accord que pour se battre. Quand une tête dort, les autres montent la garde.",
-  "ability": "Trois natures",
-  "effect": "Alterne à chaque coup : griffes (+50 %), souffle (tous les ennemis), venin (poison).",
   "picture": "Mountain Chimera.png"
  },
  {
@@ -358,8 +294,6 @@
   "rarity": "legendary",
   "profile": "predator",
   "description": "Chaque cicatrice de cet ours raconte un combat, et il n'en a perdu aucun. Il a un œil en moins et ne s'en est jamais plaint.",
-  "ability": "Vieilles cicatrices",
-  "effect": "+1 % d'Attaque pour chaque 1 % de PV perdu.",
   "picture": "MountainScarbear.png"
  },
  {
@@ -369,8 +303,6 @@
   "rarity": "mythic",
   "profile": "colossus",
   "description": "Quand il marche, les vallées tremblent et les cartes deviennent fausses. Il s'est couché si longtemps au même endroit qu'un des Pics porte son nom.",
-  "ability": "Séisme",
-  "effect": "Tous les 3 tours, frappe tous les ennemis à pleine puissance et annule leur balayage.",
   "picture": "Moutain Behemoth.png"
  },
  {
@@ -380,8 +312,6 @@
   "rarity": "common",
   "profile": "agile",
   "description": "Un tout petit poulpe qui dort en flottant, la tête en bas. Son encre sent la framboise.",
-  "ability": "Jet d'encre",
-  "effect": "La première attaque ennemie du combat rate.",
   "picture": "Sea Octi.png"
  },
  {
@@ -391,8 +321,6 @@
   "rarity": "common",
   "profile": "balanced",
   "description": "Cet hippocampe s'accroche aux algues par la queue pour ne pas être emporté par ses propres courants. Il choisit un compagnon et ne le quitte plus.",
-  "ability": "Petit courant",
-  "effect": "L'allié le plus lent gagne +15 % de Vitesse.",
   "picture": "Sea Horse.png"
  },
  {
@@ -402,8 +330,6 @@
   "rarity": "common",
   "profile": "armored",
   "description": "Il pince d'abord et réfléchit rarement ensuite. Une fois refermées, ses pinces ne s'ouvrent plus avant la marée suivante.",
-  "ability": "Pince tenace",
-  "effect": "Le prochain allié à frapper la même cible fait +10 % de dégâts.",
   "picture": "Sea Crab.png"
  },
  {
@@ -413,8 +339,6 @@
   "rarity": "common",
   "profile": "balanced",
   "description": "Son bec contient plus de poissons que son ventre, et d'autres objets dont il ne se souvient pas. On y a déjà retrouvé une botte et une carte au trésor.",
-  "ability": "Bec plein",
-  "effect": "En cas de victoire, rapporte quelques baies en plus.",
   "picture": "Sea Beach Pelican.png"
  },
  {
@@ -424,8 +348,6 @@
   "rarity": "common",
   "profile": "balanced",
   "description": "Un slime de mer transparent dans lequel nagent parfois de petits poissons. Il fait des bulles quand il est content, c'est-à-dire tout le temps.",
-  "ability": "Bulle",
-  "effect": "Une bulle absorbe un petit coup et se reforme tous les 3 tours.",
   "picture": "Slime Wateriii.png"
  },
  {
@@ -435,8 +357,6 @@
   "rarity": "uncommon",
   "profile": "predator",
   "description": "Une mâchoire avec des nageoires. Un seul est amusant ; ils ne sont jamais un seul.",
-  "ability": "Frénésie",
-  "effect": "+20 % de dégâts contre un ennemi sous 50 % de PV.",
   "picture": "Sea Piranos.png"
  },
  {
@@ -446,8 +366,6 @@
   "rarity": "uncommon",
   "profile": "balanced",
   "description": "Sa langue est deux fois plus longue que son corps et collante comme de la résine. Il goûte tout ce qui passe, rochers compris.",
-  "ability": "Langue collante",
-  "effect": "Force l'ennemi touché à l'attaquer, lui, au tour suivant.",
   "picture": "Sea Lickitoad.png"
  },
  {
@@ -457,8 +375,6 @@
   "rarity": "uncommon",
   "profile": "armored",
   "description": "Personne ne sait s'il s'agit d'une grenouille ou d'une tortue, et lui non plus. Il s'entraîne au combat chaque matin sur la plage.",
-  "ability": "Contre-prise",
-  "effect": "À l'avant, contre-attaque une fois par tour.",
   "picture": "Sea Tortoad.png"
  },
  {
@@ -468,8 +384,6 @@
   "rarity": "uncommon",
   "profile": "agile",
   "description": "Une méduse qui se laisse porter et attend qu'on la frôle. Ses filaments continuent de piquer une semaine après l'avoir quittée.",
-  "ability": "Filaments",
-  "effect": "Empoisonne tout ennemi qui le touche.",
   "picture": "Sea Jellyfish.png"
  },
  {
@@ -479,8 +393,6 @@
   "rarity": "rare",
   "profile": "balanced",
   "description": "Une bulle de gelée rose chargée d'électricité. Les marins la prennent pour une bouée, une seule fois.",
-  "ability": "Arc électrique",
-  "effect": "Ses coups rebondissent sur un 2e ennemi à 40 % de puissance.",
   "picture": "Sea Spheria.png"
  },
  {
@@ -490,8 +402,6 @@
   "rarity": "rare",
   "profile": "colossus",
   "description": "Trois têtes, trois caractères et un seul estomac pour lequel elles se disputent. Mieux vaut ne pas chercher à lui en couper une.",
-  "ability": "Trois têtes",
-  "effect": "Attaque trois fois de suite, à puissance réduite.",
   "picture": "Colossal Hydra 3.png"
  },
  {
@@ -501,8 +411,6 @@
   "rarity": "rare",
   "profile": "predator",
   "description": "Il sent une goutte de sang à l'autre bout de la baie. Il a déjà coulé des barques en croyant jouer.",
-  "ability": "Odeur du sang",
-  "effect": "+25 % d'Attaque pour chaque ennemi mis KO.",
   "picture": "Sea Shark.png"
  },
  {
@@ -512,8 +420,6 @@
   "rarity": "epic",
   "profile": "agile",
   "description": "Un poulpe des grands fonds dont les ventouses s'allument l'une après l'autre avant la décharge. Chaque bras vise sa propre cible.",
-  "ability": "Huit bras",
-  "effect": "Frappe chaque ennemi encore debout, à 60 % de puissance.",
   "picture": "Megapack II Electroctopus.png"
  },
  {
@@ -523,8 +429,6 @@
   "rarity": "epic",
   "profile": "armored",
   "description": "Dans le noir complet, sa lumière est la seule chose à regarder. Il faut très longtemps avant de remarquer les dents.",
-  "ability": "Leurre",
-  "effect": "Attire la moitié des attaques ennemies, avec une Esquive doublée.",
   "picture": "Megapack II Biofish.png"
  },
  {
@@ -534,8 +438,6 @@
   "rarity": "legendary",
   "profile": "predator",
   "description": "Le gardien des fosses, qui aiguise son trident sur la coque des épaves. Il ne remonte que lorsque quelqu'un descend trop bas.",
-  "ability": "Trident des abysses",
-  "effect": "Ses coups ignorent la moitié de la Défense.",
   "picture": "Sea Abismos.png"
  },
  {
@@ -545,8 +447,6 @@
   "rarity": "legendary",
   "profile": "predator",
   "description": "Une lamproie devenue si grande que les légendes en ont fait un dragon. Elle boit la force de ses proies sans qu'elles sentent la morsure.",
-  "ability": "Siphon",
-  "effect": "Se soigne de 30 % des dégâts qu'il inflige ; le surplus soigne l'équipe.",
   "picture": "Vampiric Creature Dragon Lamprey.png"
  },
  {
@@ -556,8 +456,6 @@
   "rarity": "mythic",
   "profile": "colossus",
   "description": "Quand elle passe sous un port, la mer se retire d'abord. Les vieux pêcheurs connaissent ce silence et courent vers les collines.",
-  "ability": "Raz-de-marée",
-  "effect": "Au 5e tour, une vague emporte 25 % des PV max de chaque ennemi (moins contre un boss).",
   "picture": "Boss Sea Calamity Urmica.png"
  },
  {
@@ -567,8 +465,6 @@
   "rarity": "common",
   "profile": "agile",
   "description": "Ce lièvre de silex fait des étincelles en courant sur les pierres. Il a mis le feu à plus d'un campement sans s'en rendre compte.",
-  "ability": "Étincelles",
-  "effect": "Ses coups critiques brûlent l'ennemi pendant 2 tours.",
   "picture": "Desert Rock Bunny.png"
  },
  {
@@ -578,8 +474,6 @@
   "rarity": "common",
   "profile": "predator",
   "description": "Il naît avec sa couronne de cristaux et se comporte comme un roi. Le jour, il règne depuis le fond de son trou.",
-  "ability": "Enfoui",
-  "effect": "Intouchable pendant le 1er tour.",
   "picture": "Desert Sand Snake.png"
  },
  {
@@ -589,8 +483,6 @@
   "rarity": "common",
   "profile": "armored",
   "description": "Un cactus d'humeur constante, c'est-à-dire mauvaise. Il garde assez d'eau pour tenir dix ans et ne la partage pas.",
-  "ability": "Réserve d'eau",
-  "effect": "Se soigne de 15 % la première fois qu'il passe sous la moitié de ses PV.",
   "picture": "Desert Feral Cactus.png"
  },
  {
@@ -600,8 +492,6 @@
   "rarity": "common",
   "profile": "armored",
   "description": "Un lézard couvert d'ardoise qu'on prend pour un rocher jusqu'à ce qu'on s'assoie dessus. Sa peau casse les lames les moins solides.",
-  "ability": "Peau d'ardoise",
-  "effect": "Ne perd jamais plus de 30 % de ses PV en un seul coup.",
   "picture": "Desert Rock Lizard.png"
  },
  {
@@ -611,8 +501,6 @@
   "rarity": "common",
   "profile": "agile",
   "description": "Un slime d'orage né d'un éclair tombé sur le sable. Il ne faut le caresser qu'avec des gants.",
-  "ability": "Électricité statique",
-  "effect": "Tous les 3 coups, lance une étincelle gratuite.",
   "picture": "Slime Thunderiii.png"
  },
  {
@@ -622,8 +510,6 @@
   "rarity": "uncommon",
   "profile": "armored",
   "description": "Trois frères sur la même racine, qui commentent tout ce qui passe. Le plus petit est aussi le plus insolent.",
-  "ability": "Volée d'épines",
-  "effect": "Quand il est touché, pique tous les ennemis à la fois.",
   "picture": "Desert Cactus Triple.png"
  },
  {
@@ -633,8 +519,6 @@
   "rarity": "uncommon",
   "profile": "predator",
   "description": "Il creuse un entonnoir dans le sable et attend au fond, la gueule ouverte. Plus on se débat, plus on glisse.",
-  "ability": "Piège de sable",
-  "effect": "L'ennemi qu'il touche ne peut plus esquiver.",
   "picture": "Insects Ant Lion.png"
  },
  {
@@ -644,8 +528,6 @@
   "rarity": "uncommon",
   "profile": "colossus",
   "description": "On ne voit que ses tentacules, et personne n'a jamais creusé pour voir le reste. Les caravanes jettent un sac de dattes en passant près de lui.",
-  "ability": "Étreinte",
-  "effect": "Tant qu'il est debout, le chef ennemi balaie un tour plus tard.",
   "picture": "Desert Sand Tentacle.png"
  },
  {
@@ -655,8 +537,6 @@
   "rarity": "uncommon",
   "profile": "predator",
   "description": "Elle reste des heures immobile, les faux levées, puis tout est déjà fini. Elle s'incline toujours devant ses adversaires.",
-  "ability": "Exécution",
-  "effect": "Achève les ennemis sous 10 % de PV (sauf les boss).",
   "picture": "Insects Sickle Mantis.png"
  },
  {
@@ -666,8 +546,6 @@
   "rarity": "rare",
   "profile": "armored",
   "description": "Chaque matin, il pousse sa boule de sable vers l'horizon, persuadé que c'est lui qui fait lever le soleil. Aucun jour ne lui a encore donné tort.",
-  "ability": "Boule solaire",
-  "effect": "Stocke une part des dégâts subis par l'équipe et la rend au 5e tour.",
   "picture": "Insects Scarab.png"
  },
  {
@@ -677,8 +555,6 @@
   "rarity": "rare",
   "profile": "predator",
   "description": "Ce cobra veillait sur les rois et n'a jamais quitté son poste après leur départ. Il crache avant de poser des questions.",
-  "ability": "Crachat royal",
-  "effect": "Chaque coup retire 5 % d'Attaque à l'ennemi (max. -25 %).",
   "picture": "Egypt Cobra.png"
  },
  {
@@ -688,8 +564,6 @@
   "rarity": "rare",
   "profile": "colossus",
   "description": "On lui a offert de l'or et des bijoux pendant des siècles, et il s'est habitué. Il porte encore la couronne du dernier temple.",
-  "ability": "Crocodile sacré",
-  "effect": "Chaque allié KO lui donne +20 % d'Attaque et le soigne.",
   "picture": "Egypt Crocodile.png"
  },
  {
@@ -699,8 +573,6 @@
   "rarity": "epic",
   "profile": "armored",
   "description": "Un scorpion couleur de nuit, qui ne chasse que lorsqu'il n'y a pas de lune. Son ombre bouge parfois avant lui.",
-  "ability": "Dard de minuit",
-  "effect": "Son poison s'aggrave à chaque tour au lieu de rester égal.",
   "picture": "Mountain Scorpion Scopus.png"
  },
  {
@@ -710,8 +582,6 @@
   "rarity": "epic",
   "profile": "agile",
   "description": "Un mille-pattes sacré, long comme une caravane. Il lui faut un moment pour démarrer, et bien plus pour s'arrêter.",
-  "ability": "Cent pattes",
-  "effect": "Gagne de la Vitesse à chaque tour.",
   "picture": "Insects Giant Bug Centipede.png"
  },
  {
@@ -721,8 +591,6 @@
   "rarity": "legendary",
   "profile": "balanced",
   "description": "Un corps de lion, une tête de faucon et une question à laquelle personne n'a répondu. Il laisse passer ceux qui avouent qu'ils ne savent pas.",
-  "ability": "Énigme",
-  "effect": "Tant qu'il est debout, l'ennemi le plus fort fait 30 % de dégâts en moins.",
   "picture": "Egypt Hieracosphinx.png"
  },
  {
@@ -732,8 +600,6 @@
   "rarity": "legendary",
   "profile": "colossus",
   "description": "Le sol tremble, le sable se creuse, et la caravane compte un chameau de moins. Ses mâchoires poussent en spirale jusqu'au fond de sa gorge.",
-  "ability": "Engloutir",
-  "effect": "Une fois par combat, avale un ennemi ordinaire (gros dégâts contre un boss).",
   "picture": "Insects Giant Bug Death Worm B.png"
  },
  {
@@ -743,8 +609,6 @@
   "rarity": "mythic",
   "profile": "predator",
   "description": "Le plus grand insecte des Dunes, au sommet de tout ce qui se mange. Les autres superprédateurs changent de vallée quand ils sentent sa trace.",
-  "ability": "Superprédateur",
-  "effect": "Prend la capacité de chaque ennemi qu'il achève, jusqu'à la fin du combat.",
   "picture": "Boss Zeograth.png"
  },
  {
@@ -754,8 +618,6 @@
   "rarity": "common",
   "profile": "balanced",
   "description": "Trois boules de neige inséparables qui font tout ensemble, surtout des bêtises. Chacune a son humeur, et elles en changent souvent.",
-  "ability": "Tous pour un",
-  "effect": "Attaque en trois petits coups, qui peuvent chacun être critiques.",
   "picture": "Ice Snobros.png"
  },
  {
@@ -765,8 +627,6 @@
   "rarity": "common",
   "profile": "agile",
   "description": "Un éclat de glacier qui s'est mis à flotter un soir d'aurore. Là où il passe, le souffle devient visible.",
-  "ability": "Souffle froid",
-  "effect": "-5 % d'Attaque pour tous les ennemis pendant 3 tours.",
   "picture": "Ice Whisp.png"
  },
  {
@@ -776,8 +636,6 @@
   "rarity": "common",
   "profile": "balanced",
   "description": "Un manchot frileux qui ne quitte jamais son écharpe ni ses cache-oreilles. Il se déplace sur le ventre dès que ça descend.",
-  "ability": "Glissade",
-  "effect": "Évite toujours le premier balayage.",
   "picture": "Xmas Penguin.png"
  },
  {
@@ -787,8 +645,6 @@
   "rarity": "common",
   "profile": "agile",
   "description": "Cette chauve-souris dort la tête en bas dans les grottes de glace, et ses cris font tinter les stalactites. Elle suit les voyageurs pour leur chaleur.",
-  "ability": "Écho",
-  "effect": "+5 points d'Esquive pour toute la ligne arrière.",
   "picture": "Ice Cave Bat.png"
  },
  {
@@ -798,8 +654,6 @@
   "rarity": "common",
   "profile": "armored",
   "description": "Un slime gelé jusqu'au cœur, qui grandit d'un flocon par nuit. Y poser la langue est une très mauvaise idée.",
-  "ability": "Givre",
-  "effect": "L'ennemi qui le touche perd 3 % d'Attaque (max. -15 %).",
   "picture": "Slime Iceiii.png"
  },
  {
@@ -809,8 +663,6 @@
   "rarity": "uncommon",
   "profile": "colossus",
   "description": "Un ours blanc énorme et très doux, qui a tricoté lui-même son écharpe. Il en a toujours une de rechange pour les égarés.",
-  "ability": "Écharpe chaude",
-  "effect": "Donne un bouclier à l'allié le plus fragile au début du combat.",
   "picture": "Xmas Bear.png"
  },
  {
@@ -820,8 +672,6 @@
   "rarity": "uncommon",
   "profile": "agile",
   "description": "Ses plumes sont des lames de glace qui repoussent à chaque tempête. En plein vol, on dirait un morceau de ciel qui se détache.",
-  "ability": "Aiguilles de glace",
-  "effect": "À l'arrière, son bonus de dégâts est doublé.",
   "picture": "Ice Avian.png"
  },
  {
@@ -831,8 +681,6 @@
   "rarity": "uncommon",
   "profile": "balanced",
   "description": "Un bonhomme de neige très poli, avec un chapeau et des griffes de glace. Il déteste le printemps et n'en parle qu'à voix basse.",
-  "ability": "Fonte",
-  "effect": "+40 % à toutes ses stats au début, puis -8 % par tour.",
   "picture": "Ice Snowman.png"
  },
  {
@@ -842,8 +690,6 @@
   "rarity": "uncommon",
   "profile": "predator",
   "description": "Dans la neige, on ne voit de lui que deux yeux rouges. Quand la meute hurle, la toundra entière se tait.",
-  "ability": "Chasse blanche",
-  "effect": "+15 points de Critique contre une cible déjà frappée ce tour-ci.",
   "picture": "Mountain Winter Wolf.png"
  },
  {
@@ -853,8 +699,6 @@
   "rarity": "rare",
   "profile": "armored",
   "description": "Des pics de glace poussent sur sa carapace depuis des siècles. Des familles entières de manchots voyagent sur son dos.",
-  "ability": "Mur de glace",
-  "effect": "Encaisse à lui seul le premier balayage, à la place de l'équipe.",
   "picture": "Ice Turtle.png"
  },
  {
@@ -864,8 +708,6 @@
   "rarity": "rare",
   "profile": "predator",
   "description": "Ses faux sont si froides qu'on ne sent la première coupure qu'après la seconde. Elle se confond avec le givre au lever du jour.",
-  "ability": "Double faux",
-  "effect": "Frappe deux fois ; le 2e coup ignore la Défense.",
   "picture": "Corrupted Ice Mantis B.png"
  },
  {
@@ -875,8 +717,6 @@
   "rarity": "rare",
   "profile": "colossus",
   "description": "Un taureau né dans un glacier, qui le traverse au lieu d'en faire le tour. Derrière lui, la glace garde la forme de sa charge.",
-  "ability": "Charge gelée",
-  "effect": "Ses coups critiques étourdissent.",
   "picture": "Ice Bull.png"
  },
  {
@@ -886,8 +726,6 @@
   "rarity": "epic",
   "profile": "predator",
   "description": "Sa crinière tinte au vent comme du cristal. Quand il rugit, l'eau des lacs gèle en cercles autour de lui.",
-  "ability": "Rugissement polaire",
-  "effect": "Tous les 4 tours, tous les ennemis perdent 20 % d'Attaque pendant 2 tours.",
   "picture": "Ice Lion.png"
  },
  {
@@ -897,8 +735,6 @@
   "rarity": "epic",
   "profile": "colossus",
   "description": "On connaît surtout ses empreintes, et une seule photo floue. Il est bien plus large que ce qu'on raconte.",
-  "ability": "Avalanche",
-  "effect": "+10 % de dégâts à chaque coup d'affilée sur la même cible.",
   "picture": "Ice Yeti.png"
  },
  {
@@ -908,8 +744,6 @@
   "rarity": "legendary",
   "profile": "armored",
   "description": "Un chien taillé dans le diamant, dont le pelage découpe la lumière. Il obéit au doigt et à l'œil, mais seulement aux siens.",
-  "ability": "Éclat pur",
-  "effect": "Invulnérable un tour sur trois.",
   "picture": "Megapack II Diamond Dog.png"
  },
  {
@@ -919,8 +753,6 @@
   "rarity": "legendary",
   "profile": "agile",
   "description": "L'esprit du dernier hiver, celui qui n'a jamais vraiment fini. Elle danse au-dessus de la neige sans y laisser de trace.",
-  "ability": "Dernier hiver",
-  "effect": "En tombant, gèle tous les ennemis pendant un tour.",
   "picture": "Elemental Ice Spirit Helida.png"
  },
  {
@@ -930,8 +762,6 @@
   "rarity": "mythic",
   "profile": "balanced",
   "description": "Il n'apparaît qu'à ceux qui ont tout perdu, et repart au matin. Là où il se pose, des fleurs percent la neige.",
-  "ability": "Miracle",
-  "effect": "Une fois par combat, relève tous les alliés KO à 40 % de PV.",
   "picture": "Summon Alicorn.png"
  },
  {
@@ -941,8 +771,6 @@
   "rarity": "common",
   "profile": "armored",
   "description": "Un petit volcan sur pattes, très fier de sa première fumée. Il entre en éruption quand on lui dit qu'il est mignon.",
-  "ability": "Petite éruption",
-  "effect": "Explose quand il tombe et blesse l'ennemi en face.",
   "picture": "Fire Minivolcano.png"
  },
  {
@@ -952,8 +780,6 @@
   "rarity": "common",
   "profile": "armored",
   "description": "Sa toison est en pierre ponce, et son dos fume quand il digère. Les bergers de la Forge le tondent au burin.",
-  "ability": "Toison de pierre",
-  "effect": "Le premier coup reçu est réduit de moitié.",
   "picture": "Fire Pumice Sheep.png"
  },
  {
@@ -963,8 +789,6 @@
   "rarity": "common",
   "profile": "predator",
   "description": "Une chauve-souris de braise qui laisse une traînée rouge dans la nuit. Elle dort dans les cheminées encore chaudes.",
-  "ability": "Morsure chaude",
-  "effect": "Se soigne de 15 % des dégâts qu'il inflige.",
   "picture": "Fire Elemental Bat.png"
  },
  {
@@ -974,8 +798,6 @@
   "rarity": "common",
   "profile": "colossus",
   "description": "Il passe ses journées dans la lave, à fumer par les narines avec l'air de ne penser à rien. Tout ce qui tombe à sa portée est un repas.",
-  "ability": "Gobe-braises",
-  "effect": "Se soigne chaque fois qu'un ennemi tombe.",
   "picture": "FIre Toad.png"
  },
  {
@@ -985,8 +807,6 @@
   "rarity": "common",
   "profile": "balanced",
   "description": "Un slime de feu toujours prêt à se battre, les poings déjà allumés. Il s'éteint un peu quand il est triste.",
-  "ability": "Flammèche",
-  "effect": "Ses coups brûlent l'ennemi.",
   "picture": "Slime Fireiii.png"
  },
  {
@@ -996,8 +816,6 @@
   "rarity": "uncommon",
   "profile": "predator",
   "description": "Il plane dans la fumée des volcans et attend que les autres aient fini. Il n'est jamais pressé, puisqu'il n'est jamais en retard.",
-  "ability": "Charognard",
-  "effect": "Quand un ennemi tombe, attaque aussitôt le suivant.",
   "picture": "Fire Vulture.png"
  },
  {
@@ -1007,8 +825,6 @@
   "rarity": "uncommon",
   "profile": "armored",
   "description": "Sa carapace refroidit la nuit et refond au matin, chaque jour d'une forme différente. Elle porte son propre petit volcan sans se plaindre.",
-  "ability": "Rempart de lave",
-  "effect": "À l'avant, +10 % de Défense pour toute l'équipe.",
   "picture": "Fire Turtle.png"
  },
  {
@@ -1018,8 +834,6 @@
   "rarity": "uncommon",
   "profile": "agile",
   "description": "Un singe de flammes qui jongle avec des braises et vise très bien. Il rit quand on esquive, et encore plus quand on n'esquive pas.",
-  "ability": "Lancer de braises",
-  "effect": "Au début du combat, brûle chaque ennemi.",
   "picture": "Megapack II Flame Monkey.png"
  },
  {
@@ -1029,8 +843,6 @@
   "rarity": "uncommon",
   "profile": "colossus",
   "description": "Ses sabots font fondre la roche quand il s'énerve, et un rien l'énerve. Le rouge n'arrange rien.",
-  "ability": "Rage rouge",
-  "effect": "Chaque coup reçu lui donne +8 % d'Attaque (max. +40 %).",
   "picture": "Fire Bull.png"
  },
  {
@@ -1040,8 +852,6 @@
   "rarity": "rare",
   "profile": "predator",
   "description": "Elle tisse des fils de lave qui durcissent en refroidissant. Sa toile éclaire la grotte entière.",
-  "ability": "Toile ardente",
-  "effect": "Les ennemis qui brûlent subissent 15 % de dégâts en plus.",
   "picture": "Special Spiders Fire Spider.png"
  },
  {
@@ -1051,8 +861,6 @@
   "rarity": "rare",
   "profile": "predator",
   "description": "Ses crocs sont rouges d'avoir trempé dans la lave. Il les y laisse toute la nuit pour qu'ils soient prêts au matin.",
-  "ability": "Crocs chauffés",
-  "effect": "Ses coups critiques font ×2 au lieu de ×1,5.",
   "picture": "Fire Sabretooth.png"
  },
  {
@@ -1062,8 +870,6 @@
   "rarity": "rare",
   "profile": "armored",
   "description": "Il casse la roche à coups de queue pour en lécher le métal. Une mine entière lui sert de garde-manger.",
-  "ability": "Démolition",
-  "effect": "Chaque coup casse 8 % de la Défense de l'ennemi (max. -40 %).",
   "picture": "Megapack II Rocktail Demolisher.png"
  },
  {
@@ -1073,8 +879,6 @@
   "rarity": "epic",
   "profile": "predator",
   "description": "Sa crinière brûle pour de bon, et elle le consume un peu chaque nuit. Il hurle à la lune sans savoir s'il a mal ou s'il chante.",
-  "ability": "Crinière d'enfer",
-  "effect": "+12 % d'Attaque par tour, mais perd 4 % de ses PV par tour.",
   "picture": "Corrupted Fire Wolf.png"
  },
  {
@@ -1084,8 +888,6 @@
   "rarity": "epic",
   "profile": "armored",
   "description": "Un bloc de basalte qui s'est levé un jour, le cœur encore liquide. On voit la lave battre entre ses plaques.",
-  "ability": "Noyau instable",
-  "effect": "Touché par un balayage, il riposte sur tous les ennemis.",
   "picture": "Fire Volcanic Golem.png"
  },
  {
@@ -1095,8 +897,6 @@
   "rarity": "legendary",
   "profile": "predator",
   "description": "L'éclaireur des meutes infernales, avec des yeux tout autour du crâne. S'il est seul, c'est que les autres sont derrière toi.",
-  "ability": "Meute infernale",
-  "effect": "Chaque coup critique lui donne une attaque de plus (2 par tour au maximum).",
   "picture": "Megapack III Hellhound Inferni.png"
  },
  {
@@ -1106,8 +906,6 @@
   "rarity": "legendary",
   "profile": "agile",
   "description": "Un dragon sans pattes arrière qui nage dans l'air chaud des cratères. Ses ailes d'insecte vibrent trop vite pour qu'on les voie.",
-  "ability": "Souffle écarlate",
-  "effect": "Un tour sur deux, crache du feu sur tous les ennemis et les brûle.",
   "picture": "Dragons Scarlet Wyrm.png"
  },
  {
@@ -1117,8 +915,6 @@
   "rarity": "mythic",
   "profile": "agile",
   "description": "Il meurt au coucher du soleil le plus long de l'année et renaît avant la nuit. Ses cendres gardent la Forge allumée.",
-  "ability": "Renaissance",
-  "effect": "Renaît une fois avec tous ses PV, en brûlant tous les ennemis.",
   "picture": "Garuda Garunix.png"
  },
  {
@@ -1128,8 +924,6 @@
   "rarity": "common",
   "profile": "agile",
   "description": "Le squelette d'un lapin qui n'a pas remarqué qu'il était mort. Il bondit toujours aussi bien, avec un petit bruit de dés.",
-  "ability": "Déjà mort",
-  "effect": "Une fois KO, attaque encore une dernière fois.",
   "picture": "Skeleton Hare.png"
  },
  {
@@ -1139,8 +933,6 @@
   "rarity": "common",
   "profile": "balanced",
   "description": "Il a emprunté un drap rouge et un vieux crâne pour faire plus peur. Il répète ses entrées pendant des heures devant un miroir vide.",
-  "ability": "Frayeur",
-  "effect": "Chaque ennemi perd 15 % d'Attaque la première fois qu'il le vise.",
   "picture": "Ghost Ghostus.png"
  },
  {
@@ -1150,8 +942,6 @@
   "rarity": "common",
   "profile": "balanced",
   "description": "Un feu follet farceur dont on a surtout retenu la langue. Elle est froide, mouillée, et elle arrive toujours par derrière.",
-  "ability": "Coup de langue",
-  "effect": "10 % de chance d'étourdir l'ennemi... de dégoût.",
   "picture": "Halloween Lick O Wisp.png"
  },
  {
@@ -1161,8 +951,6 @@
   "rarity": "common",
   "profile": "predator",
   "description": "Il traverse la route exprès, plusieurs fois s'il le faut. Les miroirs se fendent sur son passage, et il en a l'air très content.",
-  "ability": "Malchance",
-  "effect": "L'ennemi touché a 15 % de chance de rater sa prochaine attaque.",
   "picture": "Halloween Black Cat.png"
  },
  {
@@ -1172,8 +960,6 @@
   "rarity": "common",
   "profile": "balanced",
   "description": "Un slime fait de l'ombre des autres, qu'il grignote par les bords. Quand il vous suit, la vôtre rétrécit.",
-  "ability": "Ombre collante",
-  "effect": "Vole un peu d'Attaque à l'ennemi à chaque coup.",
   "picture": "Slime Darkiii.png"
  },
  {
@@ -1183,8 +969,6 @@
   "rarity": "uncommon",
   "profile": "agile",
   "description": "Un œil ailé, entouré d'yeux plus petits qui apprennent le métier. Il ne cligne jamais, il n'a pas de paupières.",
-  "ability": "Œil grand ouvert",
-  "effect": "Pendant 3 tours, les ennemis ne peuvent plus esquiver.",
   "picture": "Gazers Eyewing.png"
  },
  {
@@ -1194,8 +978,6 @@
   "rarity": "uncommon",
   "profile": "balanced",
   "description": "Il touche à tout avec ses tentacules, par simple curiosité. Son regard reste collé sur vous bien après qu'il est parti.",
-  "ability": "Tentacules curieux",
-  "effect": "Attaque une 2e fois si la cible est empoisonnée ou brûlée.",
   "picture": "Gazers Tenteye.png"
  },
  {
@@ -1205,8 +987,6 @@
   "rarity": "uncommon",
   "profile": "armored",
   "description": "Un coffre abandonné au milieu d'un couloir, sans serrure et sans poussière. C'était trop beau.",
-  "ability": "Surprise !",
-  "effect": "Ignoré par les ennemis pendant 2 tours, puis sa première morsure fait ×2,5.",
   "picture": "Mimic.png"
  },
  {
@@ -1216,8 +996,6 @@
   "rarity": "uncommon",
   "profile": "agile",
   "description": "On le voit toujours la veille des mauvaises nouvelles, jamais après. Il a l'âge des premières batailles.",
-  "ability": "Mauvais présage",
-  "effect": "Les ennemis sous 25 % de PV subissent 25 % de dégâts en plus.",
   "picture": "Undead Gigaraven.png"
  },
  {
@@ -1227,8 +1005,6 @@
   "rarity": "rare",
   "profile": "agile",
   "description": "Une araignée fantôme qui tisse avec la lumière des disparus. Ses fils relient des choses qui ne se sont jamais rencontrées.",
-  "ability": "Fil spectral",
-  "effect": "Relie deux ennemis : 30 % des dégâts de l'un blessent aussi l'autre.",
   "picture": "Special Spiders Ghost Spider.png"
  },
  {
@@ -1238,8 +1014,6 @@
   "rarity": "rare",
   "profile": "balanced",
   "description": "Une gargouille descendue de sa cathédrale il y a mille ans, les ailes en flammes violettes. Le jour, elle reprend la pose par habitude.",
-  "ability": "Statue",
-  "effect": "Sous 30 % de PV, se change en pierre : insensible pendant 2 tours, une fois.",
   "picture": "Darkness Gargoyle Atrox.png"
  },
  {
@@ -1249,8 +1023,6 @@
   "rarity": "rare",
   "profile": "predator",
   "description": "Un loup mort de faim qui ne s'en est pas remis. On lui voit les côtes, et ce qu'il a mangé hier.",
-  "ability": "Faim sans fin",
-  "effect": "Chaque KO, allié ou ennemi, le soigne de 20 %.",
   "picture": "Undead Wolf.png"
  },
  {
@@ -1260,8 +1032,6 @@
   "rarity": "epic",
   "profile": "balanced",
   "description": "Un amas d'yeux qui regardent chacun une époque différente. Celui du milieu vous voit déjà partir en courant.",
-  "ability": "Triple rayon",
-  "effect": "Tire sur trois ennemis ; s'il n'en reste qu'un, il prend tout.",
   "picture": "Eldritch Gazer Velz.png"
  },
  {
@@ -1271,8 +1041,6 @@
   "rarity": "epic",
   "profile": "armored",
   "description": "Sous sa coque se cache un œil qui n'a pas de fond. Les objets qu'il fixe trop longtemps finissent par ne plus être là.",
-  "ability": "Regard du vide",
-  "effect": "Annule la capacité du boss pendant les 3 premiers tours.",
   "picture": "Eldritch Gazer Merem.png"
  },
  {
@@ -1282,8 +1050,6 @@
   "rarity": "legendary",
   "profile": "predator",
   "description": "Six ailes, un château vide et une soif de plusieurs siècles. Il n'entre que si on l'invite, mais il insiste beaucoup.",
-  "ability": "Nuit de sang",
-  "effect": "Toute l'équipe se soigne de 10 % des dégâts qu'elle inflige.",
   "picture": "Darkness Drakenvamp.png"
  },
  {
@@ -1293,8 +1059,6 @@
   "rarity": "legendary",
   "profile": "colossus",
   "description": "Le squelette d'un dragon qui défend encore son trésor, dispersé depuis longtemps. Il compte ses os chaque soir.",
-  "ability": "Armée des os",
-  "effect": "Chaque allié KO se relève en squelette pendant 2 tours.",
   "picture": "Skeleton Dragon.png"
  },
  {
@@ -1304,8 +1068,6 @@
   "rarity": "mythic",
   "profile": "predator",
   "description": "Trois têtes pour garder une seule porte, et une qui dort à tour de rôle. Il laisse entrer tout le monde ; c'est à la sortie qu'il est strict.",
-  "ability": "Gardien des enfers",
-  "effect": "Tant qu'il est debout, aucun allié ne peut tomber pendant les 3 premiers tours.",
   "picture": "Cerberus Ptolemaios.png"
  },
  {
@@ -1315,8 +1077,6 @@
   "rarity": "dinosaur",
   "profile": "predator",
   "description": "Le premier signe, parti avant que les autres soient prêts. Ses cornes de feu ouvrent l'année, et tout ce qui se trouve devant lui.",
-  "ability": "Bélier de feu",
-  "effect": "Frappe toujours en premier ; si sa cible tombe, il charge la suivante.",
   "picture": "Zodiac Aries B.png"
  },
  {
@@ -1326,8 +1086,6 @@
   "rarity": "dinosaur",
   "profile": "predator",
   "description": "Un lion doré autour duquel les étoiles se rangent d'elles-mêmes. Il n'a jamais demandé à être roi, il a seulement remarqué qu'il l'était.",
-  "ability": "Roi des étoiles",
-  "effect": "+15 % d'Attaque pour toute l'équipe, +30 % tant qu'il est à l'avant et debout.",
   "picture": "Zodiac Leo B.png"
  },
  {
@@ -1337,8 +1095,6 @@
   "rarity": "dinosaur",
   "profile": "agile",
   "description": "Un archer ailé qui tire sur des cibles qu'on ne voit pas encore. Ses flèches retombent parfois des années plus tard, toujours au bon endroit.",
-  "ability": "Flèche céleste",
-  "effect": "À l'arrière, ses coups ignorent la Défense et l'Esquive.",
   "picture": "Zodiac Creatures Saggitarius.png"
  },
  {
@@ -1348,8 +1104,6 @@
   "rarity": "dinosaur",
   "profile": "colossus",
   "description": "Un taureau noir masqué d'or, que rien n'a jamais fait reculer d'un pas. Il attend, et c'est généralement l'autre qui cède.",
-  "ability": "Force tranquille",
-  "effect": "Gagne un bouclier à chaque tour et ne peut pas être étourdi.",
   "picture": "Zodiac Taurus.png"
  },
  {
@@ -1359,8 +1113,6 @@
   "rarity": "dinosaur",
   "profile": "armored",
   "description": "Une armure immense penchée sur une minuscule flamme blanche, qu'elle protège du vent. Personne ne sait ce qui se passerait si elle s'éteignait.",
-  "ability": "Moisson",
-  "effect": "Soigne toute l'équipe à chaque tour ; le surplus devient un bouclier.",
   "picture": "Zodiac Virgo B.png"
  },
  {
@@ -1370,8 +1122,6 @@
   "rarity": "dinosaur",
   "profile": "balanced",
   "description": "Il a grimpé la plus haute montagne du monde, puis il a continué dans le ciel. Sa queue de poisson lui rappelle qu'il est parti du fond de la mer.",
-  "ability": "Ascension",
-  "effect": "+8 % à toutes ses stats à chaque tour, sans limite.",
   "picture": "Zodiac Capricorn.png"
  },
  {
@@ -1381,8 +1131,6 @@
   "rarity": "dinosaur",
   "profile": "agile",
   "description": "Deux sœurs nées de la même étoile, qui finissent les phrases l'une de l'autre. Aucune des deux ne veut dire laquelle est l'aînée.",
-  "ability": "Dédoublement",
-  "effect": "Son jumeau combat aussi, avec la moitié de ses stats.",
   "picture": "Zodiac Gemini.png"
  },
  {
@@ -1392,8 +1140,6 @@
   "rarity": "dinosaur",
   "profile": "balanced",
   "description": "Elle pèse les âmes avec un feu bleu et un feu rouge. Sa balance n'a été immobile qu'une fois, et on en parle encore.",
-  "ability": "Équilibre",
-  "effect": "À chaque tour, répartit les PV de l'équipe à parts égales et en rend un peu.",
   "picture": "Zodiac Creatures Libra.png"
  },
  {
@@ -1403,8 +1149,6 @@
   "rarity": "dinosaur",
   "profile": "balanced",
   "description": "Elle verse sa jarre depuis le début du monde et n'en a jamais vu le fond. Les fleuves viennent d'elle, disent les fleuves.",
-  "ability": "Jarre sans fond",
-  "effect": "Tous les 3 tours, recharge les capacités « une fois par combat » de l'équipe.",
   "picture": "Zodiac Aquarius B.png"
  },
  {
@@ -1414,8 +1158,6 @@
   "rarity": "dinosaur",
   "profile": "armored",
   "description": "Un crabe qui porte un casque d'or et un coquillage plein d'étoiles. Il marche de côté pour ne tourner le dos à personne.",
-  "ability": "Carapace stellaire",
-  "effect": "Aucun allié ne perd plus de 35 % de ses PV en un coup.",
   "picture": "Zodiac Creatures Cancer.png"
  },
  {
@@ -1425,8 +1167,6 @@
   "rarity": "dinosaur",
   "profile": "predator",
   "description": "Un scorpion à l'armure d'or dont le dard contient une étoile morte. Il n'a piqué qu'un héros, et cela a suffi à sa réputation.",
-  "ability": "Venin d'étoile",
-  "effect": "Son poison se cumule sans limite.",
   "picture": "Zodiac Creatures Scorpion.png"
  },
  {
@@ -1436,8 +1176,6 @@
   "rarity": "dinosaur",
   "profile": "balanced",
   "description": "Deux poissons liés par le même courant, qui nagent dans des sens opposés depuis toujours. C'est de là que viennent les marées.",
-  "ability": "Flux et reflux",
-  "effect": "Tours impairs : +50 % d'Attaque. Tours pairs : soigne toute l'équipe.",
   "picture": "Zodiac Creatures Pisces.png"
  },
  {
@@ -1447,8 +1185,6 @@
   "rarity": "dinosaur",
   "profile": "colossus",
   "description": "Le treizième signe, que les douze autres ont rayé du ciel. Le serpent attend son retour, et sa gardienne ne s'est jamais éloignée de lui.",
-  "ability": "Treizième signe",
-  "effect": "Possède en même temps les capacités de tous les signes de ton équipe.",
   "picture": "Zodiac Creatures Ophichus.png"
  },
  {
@@ -1458,8 +1194,6 @@
   "rarity": "uncommon",
   "profile": "colossus",
   "description": "Un arbre qui a poussé sur un champ de bataille et y a pris goût. Ses feuilles sont rouges toute l'année.",
-  "ability": "Sève de sang",
-  "effect": "Se soigne d'une part des dégâts qu'il inflige.",
   "picture": "Boss Jubokko.png",
   "boss": true
  },
@@ -1470,8 +1204,6 @@
   "rarity": "rare",
   "profile": "colossus",
   "description": "Ce géant a creusé des lacs en posant le pied et bâti des montagnes en vidant ses sandales. Les Pics Brisés portent bien leur nom depuis qu'il y habite.",
-  "ability": "Pas de géant",
-  "effect": "Ses balayages frappent à pleine puissance.",
   "picture": "Boss Daidarabotchi.png",
   "boss": true
  },
@@ -1482,8 +1214,6 @@
   "rarity": "epic",
   "profile": "colossus",
   "description": "Le serpent qui fait le tour de la mer et qui se mord parfois la queue. Les tempêtes sont sa façon de se retourner.",
-  "ability": "Déluge",
-  "effect": "Attaque aussi la ligne arrière.",
   "picture": "Boss Sea Dragon Leviathan.png",
   "boss": true
  },
@@ -1494,8 +1224,6 @@
   "rarity": "epic",
   "profile": "predator",
   "description": "Les Dunes bougent parce qu'il voyage en dessous. Ses faux ressortent les premières, puis le reste, puis plus rien.",
-  "ability": "Sous le sable",
-  "effect": "S'enterre un tour sur trois : intouchable, puis il surgit.",
   "picture": "Boss Earth Dragon.png",
   "boss": true
  },
@@ -1506,8 +1234,6 @@
   "rarity": "legendary",
   "profile": "colossus",
   "description": "Un gorille de glace aussi vieux que le premier hiver. On raconte que la toundra est née de son souffle, et qu'elle finira avec lui.",
-  "ability": "Blizzard",
-  "effect": "Tous les 3 tours, gèle une de tes créatures.",
   "picture": "Megapack II Frost Gorilla.png",
   "boss": true
  },
@@ -1518,8 +1244,6 @@
   "rarity": "mythic",
   "profile": "predator",
   "description": "Il couve ses petits dans un cratère de lave rose et n'accepte aucune visite. La Forge entière est son nid.",
-  "ability": "Couvée",
-  "effect": "Appelle un petit tous les 3 tours.",
   "picture": "Boss The Horde.png",
   "boss": true
  },
@@ -1530,8 +1254,6 @@
   "rarity": "mythic",
   "profile": "balanced",
   "description": "Son nom ne se prononce pas : c'est lui qui vous prononce. Ceux qui l'ont vu ne sont pas d'accord sur le nombre de ses bouches.",
-  "ability": "Folie",
-  "effect": "À chaque tour, une de tes créatures peut frapper un allié.",
   "picture": "Boss Eldritch God Shaccad'Yoggoth.png",
   "boss": true
  },

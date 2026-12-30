@@ -10,14 +10,16 @@ from discord.ext import commands
 from sqlalchemy import select
 
 from .. import teams, worlds, zones
-from ..bestiary import ability_of, ability_text
+from ..bestiary import ABILITIES, ability_of, ability_text
 from ..combat import (
-    BACK, FRONT, MAX_BACK, MAX_ROUNDS, ROW_LABEL, TRAIT, team_slots, working_items,
+    BACK, FRONT, MAX_BACK, MAX_ROUNDS, ROW_LABEL, team_slots, working_items,
 )
 from ..config import PREFIX
 from ..db import SessionLocal
 from ..economy import CURRENCY_NAME
-from ..items import ITEM, ITEM_RARITIES, ITEMS_PER_ANIMAL, equip, equipped_on, format_item, item_name, items_of, unequip
+from ..items import (
+    ITEM_RARITIES, ITEMS_PER_ANIMAL, equip, equipped_on, format_item, item_effect, item_name, items_of, unequip,
+)
 from ..models import Animal, Item, Rescue
 from ..stats import format_stats, has_stats, power, power_emoji, profile_of
 from .fight_display import Scene, round_pages, summary_embed
@@ -30,17 +32,6 @@ ITEMS_PER_PAGE = 12  # !items: lines, section headers included, each item taking
 MAX_IDS_SHOWN = 5    # numbers listed for identical items
 ZONE_COLOR = discord.Color.dark_green()
 ROW_WORDS = {"avant": FRONT, "front": FRONT, "arriere": BACK, "back": BACK}
-
-
-def _strength(value: float) -> str:
-    """" ×2", " ×1,5"…: how strong an active trait is (nothing at 1)."""
-    return "" if value == 1 else f" ×{value:g}".replace(".", ",")
-
-
-def _traits_line(levels: dict[str, float]) -> str:
-    """The fight's active traits, "" without any: the creatures have an
-    ability instead, only a few items still bring traits."""
-    return " · ".join(f"{TRAIT[k].emoji} {TRAIT[k].label}{_strength(n)}" for k, n in levels.items())
 
 
 def _chance(pct: float) -> str:
@@ -57,10 +48,9 @@ def item_pages(owned: list[Item], holders: dict[int, str], member: discord.abc.U
     """!items' pages: what's equipped, by holder (`holders`: rescue id →
     name), then the bag, rarest first, identical items on one line."""
     def entry(item: Item, ids: str, count: int = 1, holder: str = "") -> str:
-        kind = ITEM.get(item.kind)
         return (
             f"{ids} {item_name(item)}" + (f" ×{count}" if count > 1 else "") + holder
-            + (f"\n  *{kind.description}*" if kind else "")
+            + (f"\n  *{item_effect(item)}*" if item_effect(item) else "")
         )
 
     worn = sorted((i for i in owned if i.rescue_id), key=lambda i: (holders.get(i.rescue_id, "?"), i.rescue_id, i.id))
@@ -73,7 +63,7 @@ def item_pages(owned: list[Item], holders: dict[int, str], member: discord.abc.U
     bag: dict[str, dict[tuple, list[Item]]] = {}
     for item in owned:
         if not item.rescue_id:
-            bag.setdefault(item.rarity, {}).setdefault((item.kind, item.trait), []).append(item)
+            bag.setdefault(item.rarity, {}).setdefault((item.kind, item.ability), []).append(item)
     for rarity in reversed(ITEM_RARITIES):
         if rarity in bag:
             lines = []
@@ -160,7 +150,7 @@ async def show_fight(ctx: commands.Context, outcome: zones.FightOutcome) -> None
     scene = Scene(
         title=f"{zones.zone_of(level).emoji} {ctx.author.display_name} · Combat {zones.code(level)}",
         color=discord.Color.gold() if result.won else discord.Color.dark_grey(),
-        traits=_traits_line(result.traits),
+        note=boss_line(result.boss.abilities, "-# 👑 ") if result.boss.boss else "",
         result=lines,
         headline=2 if outcome.items else 1,  # with the loot
     )
@@ -168,12 +158,18 @@ async def show_fight(ctx: commands.Context, outcome: zones.FightOutcome) -> None
     view.message = await ctx.send(embed=view.embed, view=view)
 
 
+def boss_line(abilities: tuple[str, ...], start: str = "") -> str:
+    """A boss's ability, the only one the enemies use; "" without any."""
+    ability = ABILITIES.get(abilities[0]) if abilities else None
+    return f"{start}{ability_text(ability)}" if ability else ""
+
+
 def result_lines(outcome: zones.FightOutcome) -> list[str]:
     """What a fight's end tells: the result, what it pays and what comes next."""
     result, level = outcome.result, outcome.level
     if not result.won:
-        left = sum(result.rounds[-1].enemy_hp) if result.rounds else 1
-        share = max(1, round(100 * left / sum(e.max_hp for e in result.enemies)))
+        left = sum(hp for hp in result.rounds[-1].enemy_hp if hp > 0) if result.rounds else 1
+        share = max(1, round(100 * left / sum(e.max_hp for e in result.enemies if not e.absent)))
         why = (
             "Tous tes animaux sont tombés." if not any(f.alive for f in result.team)
             else f"Les {MAX_ROUNDS} tours sont passés."
@@ -224,8 +220,10 @@ def zone_embed(number: int, won: int, replays: int, animals: dict[str, Animal]) 
         inline=False,
     )
     boss = animals.get(zone.boss)
-    if boss is not None and boss.image_url:
-        embed.set_thumbnail(url=boss.image_url)
+    if boss is not None:
+        embed.insert_field_at(0, name=f"👑 {boss.name}", value=boss_line((boss.scientific_name,)), inline=False)
+        if boss.image_url:
+            embed.set_thumbnail(url=boss.image_url)
     return embed
 
 
@@ -297,6 +295,8 @@ class Fights(commands.Cog):
         warnings = []
         if idle_mythics:
             warnings.append("Un seul item mythique fonctionne par équipe : le premier (avant d'abord).")
+        if twice := teams.repeated_warning(team):
+            warnings.append(twice)
         if len(kept) != len(team):
             warnings.append("Certains animaux ne tiennent pas dans l’équipe de combat.")
         if warnings:

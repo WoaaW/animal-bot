@@ -21,7 +21,8 @@ from ..economy import (
     reset_player,
     roll_appeal,
 )
-from ..combat import TRAITS
+from ..abilities import POWERS
+from ..bestiary import ENGRAVABLE
 from ..items import ITEMS, format_item, give_item
 from ..models import Animal, Rescue
 from ..stats import format_stats, give_stats, has_stats
@@ -161,10 +162,10 @@ class Admin(commands.Cog):
     @app_commands.describe(
         item="L'item à donner",
         member="Le joueur (toi par défaut)",
-        trait="Le trait de l'Os gravé (au hasard par défaut)",
+        ability="La capacité de l'Os gravé (au hasard par défaut)",
     )
     async def give_item_cmd(
-        self, ctx: commands.Context, item: str, member: discord.Member | None = None, trait: str | None = None,
+        self, ctx: commands.Context, item: str, member: discord.Member | None = None, ability: str | None = None,
     ):
         if ctx.guild is None:
             await ctx.send("Utilise cette commande dans un serveur.", ephemeral=True)
@@ -177,17 +178,17 @@ class Admin(commands.Cog):
         if kind is None:
             await ctx.send(f"Aucun item ne s'appelle « {item} ».", ephemeral=True)
             return
-        trait_key = None
-        if trait:
-            trait_key = next((t.key for t in TRAITS if _fold(trait) in (_fold(t.label), t.key)), None)
-            if trait_key is None:
-                await ctx.send(f"Aucun trait ne s'appelle « {trait} ».", ephemeral=True)
+        engraved = None
+        if ability:
+            engraved = next((n for n in ENGRAVABLE if _fold(ability) in (_fold(POWERS[n].label), _fold(n))), None)
+            if engraved is None:
+                await ctx.send(f"L'Os gravé ne peut pas porter « {ability} ».", ephemeral=True)
                 return
         async with SessionLocal() as session:
             if not has_stats(await worlds.world_of(session, gid)):
                 await ctx.send("Ce joueur est dans un monde sans combats.", ephemeral=True)
                 return
-            given = await give_item(session, gid, target.id, kind=kind.key, trait=trait_key)
+            given = await give_item(session, gid, target.id, kind=kind.key, ability=engraved)
             await session.commit()
             label = format_item(given, RARITY_LABEL, effect=True)
         await ctx.send(
@@ -202,10 +203,11 @@ class Admin(commands.Cog):
             for k in ITEMS if needle in _fold(k.label)
         ][:25]
 
-    @give_item_cmd.autocomplete("trait")
-    async def give_item_trait_autocomplete(self, interaction: discord.Interaction, current: str):
+    @give_item_cmd.autocomplete("ability")
+    async def give_item_ability_autocomplete(self, interaction: discord.Interaction, current: str):
         needle = _fold(current)
-        return [app_commands.Choice(name=t.label, value=t.label) for t in TRAITS if needle in _fold(t.label)][:25]
+        found = [(f"{POWERS[n].label} ({n})", n) for n in ENGRAVABLE]
+        return [app_commands.Choice(name=label, value=n) for label, n in found if needle in _fold(label)][:25]
 
     @admin.command(name="zone", description="Place un joueur devant un combat des zones (debug).")
     @app_commands.describe(level="Le combat à débloquer, comme 3-7", member="Le joueur (toi par défaut)")

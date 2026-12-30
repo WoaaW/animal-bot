@@ -4,8 +4,8 @@ copy at most, never twice the same on one copy. Their effects are played by
 the fight engine (bot/combat.py), which reads the numbers below; only one
 mythic item works per team (the first, front row first).
 
-Each kind has its rarity (each zone has its chances for them, `Zone.drops`). The Os gravé carries a trait, drawn when it drops
-(`Item.trait`)."""
+Each kind has its rarity (each zone has its chances for them, `Zone.drops`). The Os gravé carries a creature's ability
+(bot/abilities.py), drawn when it drops (`Item.ability`)."""
 
 import random
 from dataclasses import dataclass
@@ -14,6 +14,8 @@ from sqlalchemy import exists, func, select, update
 from sqlalchemy.orm import aliased
 
 from . import emojis
+from .abilities import POWERS
+from .bestiary import ENGRAVABLE
 from .models import Item, Rescue
 
 ITEMS_PER_ANIMAL = 2
@@ -52,7 +54,6 @@ MACHOIRE_STEP, MACHOIRE_MAX = 0.06, 0.40  # the enemy's defense, per hit, whole 
 HURLEMENT_ATK, HURLEMENT_ROUNDS = 0.20, 3
 FOUGERE_HEAL = 0.05           # every ally, start of every round
 ORBE_DMG, ORBE_COST = 1.5, 0.05
-CRANE_BOOST = 2.0
 VOLCAN_DMG = 2.0
 SANG_FROID_ROUNDS = 5
 HORDE_STEP = 0.15           # attack and defense per standing ally
@@ -62,7 +63,6 @@ LAZARE_REVIVE = 0.40
 CARBONIFERE_MULT = 1.8
 CHAINE_PCT, CHAINE_CAP = 0.15, 1.5  # of the other allies' damage, as attack; of its own attack at most
 GEANT_ATK, GEANT_ROUNDS = 3.0, 3
-PANGEE_LEVEL = 1  # one extra level, capped at three before ancestor multiplier
 METEORITE_PCT, METEORITE_SACRIFICE = 0.10, 0.05        # of the damage the team took
 PLUME_SPEED = 1.5
 REFLET_DODGE, REFLET_DMG = 150, 2.0
@@ -114,7 +114,7 @@ ITEMS = (
              f"chaque coup réduit l'Attaque de l'ennemi touché de {_pct(AMBRE_STEP)}, ou {_pct(AMBRE_POISON_STEP)} s'il est déjà empoisonné (max. -{_pct(AMBRE_MAX)})"),
     ItemKind("empreinte", "Empreinte", "🐾", "uncommon", f"+{_pct(EMPREINTE_ATK)} d'Attaque à l'arrière ; si un autre allié attaque normalement deux fois dans le tour, +{_pct(EMPREINTE_RELAY)} de dégâts au prochain coup normal réussi (une fois par tour)"),
     # Rare: builds.
-    ItemKind("os_grave", "Os gravé", "🏷️", "rare", "donne un 2ᵉ trait au porteur"),
+    ItemKind("os_grave", "Os gravé", "🏷️", "rare", "donne en plus à son porteur la capacité gravée dessus, celle d'une créature commune ou peu commune"),
     ItemKind("resine", "Résine de conifère", "🌲", "rare",
              f"à chaque coup réussi, soigne l'allié le plus blessé de {_pct(RESINE_HEAL)} de ses PV max"),
     ItemKind("pierre_aiguiser", "Pierre à aiguiser", "🔪", "rare",
@@ -149,7 +149,7 @@ ITEMS = (
              f"+{_pct(ORBE_DMG - 1)} de dégâts, mais sacrifie {_pct(ORBE_COST)} de ses PV max par coup réussi (ne descend jamais sous 1 PV)"),
     # Legendary: very strong.
     ItemKind("crane_ancetre", "Crâne de l'ancêtre", "💀", "legendary",
-             f"son trait compte double (actif à lui seul), et ses bonus sont ×{_pts(CRANE_BOOST * 10)}"),
+             "la capacité de son porteur compte double"),
     ItemKind("fulgurite", "Fulgurite", "⚡", "legendary",
              f"le premier critique normal de l'équipe à chaque tour fait frapper gratuitement "
              f"{FULGURITE_STRIKES} autres alliés"),
@@ -171,13 +171,13 @@ ITEMS = (
              f"un clone du boss (sinon du premier ennemi), à {_pct(CLONE_PCT)} de ses forces, combat à tes côtés sans déclencher de relais ni d'attaques gratuites"),
     ItemKind("lazare", "Taxon Lazare", "🐟", "mythic", f"chaque allié qui tombe revient une fois à {_pct(LAZARE_REVIVE)} de PV"),
     ItemKind("pangee", "Pangée", "🌍", "mythic",
-             "active les traits isolés au niveau 1 et renforce les traits déjà actifs d'un niveau"),
+             "les capacités de toute l'équipe comptent double"),
     ItemKind("ere_glaciaire", "Ère glaciaire", "🧊", "mythic", "les ennemis n'agissent qu'un tour sur deux"),
     ItemKind("carbonifere", "Atmosphère du Carbonifère", "🫁", "mythic",
              f"gigantisme : PV, Attaque et Défense ×{_pts(CARBONIFERE_MULT * 10)}, mais il occupe deux places d'équipe"),
     ItemKind("chaine_alimentaire", "Chaîne alimentaire", "🍖", "mythic",
              f"gagne en Attaque {_pct(CHAINE_PCT)} des dégâts des autres alliés (max. +{_pct(CHAINE_CAP)} de son Attaque de base)"),
-    ItemKind("cambrien", "Explosion cambrienne", "💥", "mythic", "à chaque tour, l'équipe gagne un trait au hasard, doublé"),
+    ItemKind("cambrien", "Explosion cambrienne", "💥", "mythic", "à chaque tour, un allié au hasard gagne en plus la capacité d'une autre créature, jusqu'à la fin du combat"),
     ItemKind("dernier_geant", "Dernier des géants", "🦕", "mythic",
              f"après un KO définitif, s'il reste seul : PV au maximum, Attaque ×{_pts(GEANT_ATK * 10)} et intouchable pendant "
              f"{GEANT_ROUNDS} tours"),
@@ -187,28 +187,14 @@ ITEM_RARITIES = ("common", "uncommon", "rare", "epic", "legendary", "mythic")
 ITEMS_BY_RARITY: dict[str, list[ItemKind]] = {}
 for _kind in ITEMS:
     ITEMS_BY_RARITY.setdefault(_kind.rarity, []).append(_kind)
-# They only act on traits, which world 2's creatures no longer have: out of the
-# drops until the abilities (bot/bestiary.py) play in fights and they're reworked.
-WAITING = ("os_grave", "crane_ancetre", "pangee")
-
-
-def droppable(rarity: str) -> list[ItemKind]:
-    return [k for k in ITEMS_BY_RARITY[rarity] if k.key not in WAITING]
-
-
 async def give_item(session, scope: int, user_id: int, rarity: str | None = None, *,
-                    kind: str | None = None, trait: str | None = None) -> Item:
+                    kind: str | None = None, ability: str | None = None) -> Item:
     """A new item in the player's bag: of that rarity and a random kind, or
-    of that kind (/admin item). The Os gravé's trait is drawn unless given.
+    of that kind (/admin item). The Os gravé's ability is drawn unless given.
     Doesn't commit."""
-    from .combat import TRAITS  # combat imports this module
-
-    chosen = ITEM[kind] if kind else random.choice(droppable(rarity))
-    if chosen.key == "os_grave":
-        trait = trait or random.choice(TRAITS).key
-    else:
-        trait = None
-    item = Item(guild_id=scope, user_id=user_id, kind=chosen.key, rarity=chosen.rarity, trait=trait)
+    chosen = ITEM[kind] if kind else random.choice(ITEMS_BY_RARITY[rarity])
+    ability = (ability or random.choice(ENGRAVABLE)) if chosen.key == "os_grave" else None
+    item = Item(guild_id=scope, user_id=user_id, kind=chosen.key, rarity=chosen.rarity, ability=ability)
     session.add(item)
     await session.flush()
     return item
@@ -279,29 +265,34 @@ def unequip_rescue(rescue_id):
     )
 
 
-def item_name(item: Item) -> str:
-    """"🏷️ Os gravé (🔥 Féroce)"."""
-    from .combat import TRAIT
+def _engraved(item: Item) -> str:
+    """" (Croque-cheville)", the Os gravé's ability."""
+    return f" ({POWERS[item.ability].label})" if item.ability in POWERS else ""
 
+
+def item_name(item: Item) -> str:
+    """"🏷️ Os gravé (Croque-cheville)"."""
     kind = ITEM.get(item.kind)
-    name = f"{kind.emoji} {kind.label}" if kind else item.kind
-    trait = TRAIT.get(item.trait)
-    return f"{name} ({trait.emoji} {trait.label})" if trait else name
+    return (f"{kind.emoji} {kind.label}" if kind else item.kind) + _engraved(item)
+
+
+def item_effect(item: Item) -> str:
+    """What it does; for an Os gravé, what its ability does."""
+    kind = ITEM.get(item.kind)
+    if item.ability in POWERS:
+        return f"donne en plus la capacité de {item.ability} : {POWERS[item.ability].effect()}"
+    return kind.description if kind else ""
 
 
 def item_option(item: Item) -> tuple[str, str | None]:
     """The label and icon of an item in a select menu, whose labels can't
-    show custom emojis: ("Os gravé (Féroce)", its emoji)."""
-    from .combat import TRAIT
-
+    show custom emojis: ("Os gravé (Croque-cheville)", its emoji)."""
     kind = ITEM.get(item.kind)
-    trait = TRAIT.get(item.trait)
-    label = (kind.label if kind else item.kind) + (f" ({trait.label})" if trait else "")
+    label = (kind.label if kind else item.kind) + _engraved(item)
     return label[:100], kind.emoji if kind else None
 
 
 def format_item(item: Item, rarity_label: dict[str, str], *, effect: bool = False) -> str:
-    kind = ITEM.get(item.kind)
     line = f"`#{item.id}` {item_name(item)} · {rarity_label.get(item.rarity, item.rarity)}"
-    return f"{line}\n  *{kind.description}*" if effect and kind else line
+    return f"{line}\n  *{item_effect(item)}*" if effect else line
 

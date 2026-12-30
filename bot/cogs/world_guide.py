@@ -41,6 +41,14 @@ def guide_embed(world: int) -> discord.Embed | None:
         inline=False,
     )
     embed.add_field(
+        name="✨ Les capacités",
+        value="Une capacité agit tant que sa créature est debout, et une seule fois par équipe si tu as la créature en double. "
+              "Un ennemi **empoisonné** perd des PV à chaque tour jusqu'à la fin, un ennemi qui **brûle** pendant quelques "
+              "tours. **Étourdi** ou **gelé**, il perd son prochain tour, puis y résiste deux tours. "
+              "En face, seuls les **boss** utilisent la leur : lis-la avant de les affronter.",
+        inline=False,
+    )
+    embed.add_field(
         name="⚔️ 3. Traverse les zones",
         value=f"{len(ZONES)} zones de {FIGHTS_PER_ZONE} combats, avec un boss au bout de chacune. Perdre ne coûte rien : "
               "change ton équipe et réessaie. Chaque combat gagné rapporte des baies et un item, "

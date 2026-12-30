@@ -37,8 +37,10 @@ MEMBER = type("Member", (), {"display_name": "Kim"})()
 class DataTests(unittest.TestCase):
     def test_complete_and_all_different(self):
         self.assertEqual(len(ENTRIES), 150)
-        for field in ("name", "ability", "effect", "picture", "description"):
-            values = [e[field] for e in ENTRIES]
+        self.assertEqual(set(ABILITIES), {e["name"] for e in ENTRIES})
+        labels, effects = zip(*((a.label, a.effect) for a in ABILITIES.values()))
+        columns = {f: [e[f] for e in ENTRIES] for f in ("name", "picture", "description")}
+        for field, values in {**columns, "ability": labels, "effect": effects}.items():
             self.assertTrue(all(values), field)
             self.assertEqual(len(set(values)), 150, field)
         self.assertEqual(len({bestiary.picture_name(e["name"]) for e in ENTRIES}), 150)

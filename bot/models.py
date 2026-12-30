@@ -28,10 +28,8 @@ class Animal(Base):
     # The world it belongs to (bot/worlds.py): it's only rolled, listed or
     # counted there.
     world: Mapped[int] = mapped_column(default=1, server_default="1")
-    # Fights (bot/combat.py), in worlds past the first: the species' trait
-    # (a key of combat.TRAITS), and whether it's a zone's boss (bot/zones.py),
-    # which can't be rolled or obtained.
-    trait: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # In worlds past the first, whether it's a zone's boss (bot/zones.py), which
+    # can't be rolled or obtained. (An old unused `trait` column may linger.)
     boss: Mapped[bool] = mapped_column(default=False, server_default="0")
 
 
@@ -273,7 +271,8 @@ class Item(Base):
     user_id: Mapped[int] = mapped_column(BigInteger)
     kind: Mapped[str] = mapped_column(String(20))  # a key of items.ITEMS
     rarity: Mapped[str] = mapped_column(String(20))  # the kind's (items.ITEMS)
-    # The Os gravé's trait (a key of combat.TRAITS), drawn when it drops.
-    trait: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # The Os gravé's ability (a creature's name, a key of abilities.POWERS),
+    # drawn when it drops. (An old unused `trait` column may linger.)
+    ability: Mapped[str | None] = mapped_column(String(40), nullable=True)
     rescue_id: Mapped[int | None] = mapped_column(ForeignKey("rescues.id"), nullable=True, index=True)
     obtained_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

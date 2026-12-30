@@ -7,6 +7,7 @@ and what was read then stays true until the commit, whatever other commands
 or trades run meanwhile. Commit or roll back before sending anything to
 Discord: every other write of the bot waits for that lock."""
 
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -62,6 +63,18 @@ def fitting(team: Team, held: dict[int, list[Item]], size: int) -> Team:
             used += need
             back += r.team == BACK
     return kept
+
+
+def repeated(team: Team) -> list[str]:
+    """The creatures there in several copies: only the first one's ability
+    works (combat.working_abilities)."""
+    counts = Counter(a.name for _, a in team)
+    return [name for name, count in counts.items() if count > 1]
+
+
+def repeated_warning(team: Team) -> str | None:
+    names = repeated(team)
+    return f"Un seul exemplaire de chaque créature utilise sa capacité : {', '.join(names)}." if names else None
 
 
 @dataclass

@@ -7,7 +7,8 @@ animals, nothing comes from Wikipedia. The seed turns each into an `Animal`
 milestones (zones), collections (families) and profiles (bot/stats.py) match
 them like anything else. A creature's `scientific_name` is its name.
 
-Its ability isn't in the database: `ability_of` reads it here, by name."""
+Its ability isn't in the database: `ability_of` reads it by name in
+bot/abilities.py, or here for the raids' bosses, whose fights don't exist yet."""
 
 import json
 import re
@@ -15,14 +16,14 @@ import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
+from .abilities import POWERS
+
 DATA = Path(__file__).parent / "data" / "bestiary.json"
 WORLD = 2
 # The artist's terms ask for a credit and a link to their website: every
 # card's title is that link, and its footer CREDIT.
 ARTIST_URL = "http://www.akashics.moe/"
 CREDIT = "Illustration : Ækashics"
-# Abilities play no part in fights yet: every place explaining one says so.
-ABILITIES_ACTIVE = False
 
 
 @dataclass(frozen=True)
@@ -73,10 +74,17 @@ class Ability:
     """What makes a creature unlike any other: no two share one."""
     label: str
     effect: str
+    playable: bool = True  # in the fights
 
 
 ENTRIES: list[dict] = json.loads(DATA.read_text())
-ABILITIES = {e["name"]: Ability(e["ability"], e["effect"]) for e in ENTRIES}
+ABILITIES = {
+    e["name"]: Ability(POWERS[e["name"]].label, POWERS[e["name"]].effect()) if e["name"] in POWERS
+    else Ability(e["ability"], e["effect"], playable=False)
+    for e in ENTRIES
+}
+# What an Os gravé may give: the abilities of the common and uncommon creatures.
+ENGRAVABLE = tuple(e["name"] for e in ENTRIES if e["rarity"] in ("common", "uncommon") and not e.get("boss"))
 
 
 def ability_of(animal) -> Ability | None:
@@ -87,7 +95,7 @@ def ability_of(animal) -> Ability | None:
 def ability_text(ability: Ability) -> str:
     """"✨ **Rubis vivant** : Renvoie sur les ennemis…"."""
     text = f"✨ **{ability.label}** : {ability.effect}"
-    return text if ABILITIES_ACTIVE else f"{text} *(pas encore active en combat)*"
+    return text if ability.playable else f"{text} *(pour les futurs raids)*"
 
 
 def tags(animal) -> list[str]:

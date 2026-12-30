@@ -16,7 +16,7 @@ from test_combat import Dice, boss, fighter
 
 
 def scene(**more):
-    return Scene("Combat", discord.Color.red(), "Aucun", ["Gagné", "Butin", "Suite"], **more)
+    return Scene("Combat", discord.Color.red(), result=["Gagné", "Butin", "Suite"], **more)
 
 
 def value(embed, prefix):
@@ -54,7 +54,7 @@ class RoundTests(unittest.TestCase):
     def test_a_long_round_takes_several_pages(self):
         a, enemy = fighter("A"), boss()
         events = [Event("attack", f"💥 A attaque Boss : -{n} (" + "x" * 80 + ")", a, enemy, n) for n in range(1, 61)]
-        result = FightResult(False, 1830, [a], [enemy], {}, [Round("**Tour 1**", events, [900], [790], [1000])], [1000])
+        result = FightResult(False, 1830, [a], [enemy], [Round("**Tour 1**", events, [900], [790], [1000])], [1000])
         pages = round_pages(result, scene())
         self.assertGreater(len(pages), 1)
         self.assertIn(f"Tour 1 (1/{len(pages)})", pages[0].description)
@@ -64,14 +64,14 @@ class RoundTests(unittest.TestCase):
 
     def test_annotations_are_kept(self):
         a, enemy = fighter("A"), boss()
-        names = fighter_names(FightResult(False, 0, [a], [enemy], {}))
+        names = fighter_names(FightResult(False, 0, [a], [enemy]))
         line = action_line(Event("crit", "🎯 A riposte sur Boss : -80 (🩸 +5)", a, enemy, 80), names)
         self.assertEqual(line, "🎯 **A → Boss** : 80 dégâts · critique · riposte (🩸 +5)")
         self.assertEqual(action_line(Event("ko", "", enemy, a), names), "")
 
     def test_hit_points_of_the_round(self):
         a, enemy = fighter("A", hp=1200), boss(hp=100)
-        result = FightResult(True, 0, [a], [enemy], {}, [Round("**Tour 1**", [], [900], [0], [1000])], [1000])
+        result = FightResult(True, 0, [a], [enemy], [Round("**Tour 1**", [], [900], [0], [1000])], [1000])
         [page] = round_pages(result, scene())
         self.assertIn("900/1 000", flat(value(page, "🛡️")))  # the maximum at that moment
         self.assertIn("Aucune action", page.description)
@@ -89,10 +89,23 @@ class SummaryTests(unittest.TestCase):
         mine = flat(value(embed, "🐾"))
         for name in "AB":
             self.assertIn(f"⚔️ {hits[name]:,}".replace(",", " "), mine)
-        self.assertIn(f"Venin et autres effets d'équipe · ⚔️ {venom}", mine)
+        self.assertIn(f"Venin, brûlures et autres effets d'équipe · ⚔️ {venom}", mine)
         self.assertIn(f"{result.damage} dégâts infligés", flat(embed.description))
         self.assertIn("Dard venimeux", value(embed, "🎒"))
         self.assertIn("☠️ KO (Tour ", value(embed, "⚔️"))
+
+    def test_abilities(self):
+        """What they did, a young of Moltenbrood's before and after it comes."""
+        result = simulate([fighter("Spora", abilities=("Spora",))],
+                          [fighter("Moltenbrood", 10**6, abilities=("Moltenbrood",), boss=True)], Dice(), 3)
+        pages = round_pages(result, scene(note="-# 👑 Couvée"))
+        self.assertEqual([f.name for f in pages[0].fields], ["👑 Boss", "🛡️ Avant"])
+        self.assertNotIn("Petit", str(pages[0].to_dict()))
+        self.assertIn("Petit de Moltenbrood", value(pages[2], "⚔️ Adversaires"))
+        self.assertTrue(all("-# 👑 Couvée" in p.description for p in pages))
+        told = value(summary_embed(result, scene()), "✨")
+        self.assertIn("**Spora · Nuage toxique** : ", told)
+        self.assertIn("dégâts directs", told)
 
     def test_without_items(self):
         embed = summary_embed(simulate([fighter()], boss(), Dice(), 1), scene())

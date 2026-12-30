@@ -27,13 +27,9 @@ class Scene:
     """What every page shares."""
     title: str
     color: discord.Color
-    traits: str  # the active ones, "" without any
+    note: str = ""  # the boss's ability, small on every page
     result: list[str] = field(default_factory=list)  # result, loot and what comes next
     headline: int = 1  # how many of these lines every round's page repeats
-
-
-def _traits(scene: Scene) -> list[str]:
-    return [f"-# Traits : {scene.traits}"] if scene.traits else []
 
 
 def fighter_names(result: FightResult) -> dict[int, str]:
@@ -85,8 +81,9 @@ def _add_lines(embed: discord.Embed, name: str, lines: list[str]) -> None:
         embed.add_field(name=name if i == 0 else "\u200b", value=text, inline=False)
 
 
-def _enemies_title(result: FightResult) -> str:
-    return "👑 Boss" if result.boss.boss and len(result.enemies) == 1 else "⚔️ Adversaire" + "s" * (len(result.enemies) > 1)
+def _enemies_title(result: FightResult, enemy_hp: list[int]) -> str:
+    count = sum(hp >= 0 for hp in enemy_hp)  # -1: not arrived yet
+    return "👑 Boss" if result.boss.boss and count == 1 else "⚔️ Adversaire" + "s" * (count > 1)
 
 
 def _picture(embed: discord.Embed, result: FightResult) -> None:
@@ -101,12 +98,12 @@ def _round_embed(result: FightResult, scene: Scene, rnd: Round, header: str, log
     names = fighter_names(result)
     embed = discord.Embed(
         title=scene.title, color=scene.color,
-        description="\n".join([*scene.result[:scene.headline], "", f"__**{header}**__", log, *_traits(scene)]),
+        description="\n".join([*scene.result[:scene.headline], "", f"__**{header}**__", log, *filter(None, [scene.note])]),
     )
-    embed.add_field(name=_enemies_title(result), inline=False, value="\n".join(
+    embed.add_field(name=_enemies_title(result, rnd.enemy_hp), inline=False, value="\n".join(
         f"{'👑 ' if f.boss else ''}{f.emoji} **{names[id(f)]}** · "
         + (f"{bar(min(hp, f.max_hp), f.max_hp)} {format_number(hp)}/{format_number(f.max_hp)} PV" if hp > 0 else "☠️ KO")
-        for f, hp in zip(result.enemies, rnd.enemy_hp)
+        for f, hp in zip(result.enemies, rnd.enemy_hp) if hp >= 0
     ))
     caps = rnd.team_max_hp or [f.max_hp for f in result.team]
     for row in (FRONT, BACK):
@@ -179,26 +176,31 @@ def summary_embed(result: FightResult, scene: Scene) -> discord.Embed:
     ]
     embed = discord.Embed(
         title=f"{scene.title} · Récap", color=scene.color,
-        description="\n".join([*scene.result, "", " · ".join(totals), *_traits(scene)]),
+        description="\n".join([*scene.result, "", " · ".join(totals), *filter(None, [scene.note])]),
     )
     team = [_fighter_summary(result, f, hp, names[id(f)])
             for f, hp in zip(result.team, last.team_hp if last else [f.hp for f in result.team])]
     shared = sum(e.amount for e in dealt if e.actor is None)
     if shared:
-        team.append(f"✨ Venin et autres effets d'équipe · ⚔️ {format_number(shared)}")
+        team.append(f"🦂 Venin, brûlures et autres effets d'équipe · ⚔️ {format_number(shared)}")
     _add_lines(embed, "🐾 Ton équipe", team)
-    _add_lines(embed, _enemies_title(result), [
-        _fighter_summary(result, f, hp, names[id(f)])
-        for f, hp in zip(result.enemies, last.enemy_hp if last else [f.hp for f in result.enemies])
+    enemy_hp = last.enemy_hp if last else [f.hp for f in result.enemies]
+    _add_lines(embed, _enemies_title(result, enemy_hp), [
+        _fighter_summary(result, f, hp, names[id(f)]) for f, hp in zip(result.enemies, enemy_hp) if hp >= 0
     ])
+    def told(metrics: dict[str, int]) -> str:
+        return " · ".join(f"{format_number(value)} {label}" for label, value in metrics.items())
+
+    abilities = [f"**{key}** : {told(metrics)}" for key, metrics in result.ability_stats.items()]
+    if abilities:
+        _add_lines(embed, "✨ Effets des capacités", abilities)
     items = [
-        (f"{ITEM[key].emoji} **{ITEM[key].label}**" if key in ITEM else key) + " : "
-        + " · ".join(f"{format_number(value)} {label}" for label, value in metrics.items())
+        (f"{ITEM[key].emoji} **{ITEM[key].label}**" if key in ITEM else key) + f" : {told(metrics)}"
         for key, metrics in result.item_stats.items()
     ]
     if items:
         _add_lines(embed, "🎒 Effets des items", items)
     embed.set_footer(text="⚔️ infligés · 💥 subis · 🎯 critiques · 💨 esquives"
-                          + (" · Les simples bonus de stats des items ne sont pas comptés." if items else ""))
+                          + (" · Les simples bonus de stats ne sont pas comptés." if items or abilities else ""))
     _picture(embed, result)
     return embed

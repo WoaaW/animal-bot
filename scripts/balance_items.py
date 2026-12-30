@@ -3,7 +3,7 @@
     python -m scripts.balance_items --samples 300
 
 No Discord, database or production work. Four equally rare three-star
-fighters (two front, two back), same profiles/stats/traits/boss for each
+fighters (two front, two back), same profiles/stats/boss for each
 paired comparison. Control equipment is drawn at the same rarity per slot
 as the build (no Carboniferous in these four-slot comparisons).
 """
@@ -18,7 +18,8 @@ from unittest.mock import patch
 
 from bot import items as it
 
-from bot.combat import BACK, FRONT, TRAITS, Fighter, enemy_fighter, simulate
+from bot.bestiary import ENGRAVABLE
+from bot.combat import BACK, FRONT, Fighter, enemy_fighter, simulate
 from bot.items import ITEM, ITEMS_BY_RARITY
 from bot.stats import PROFILE, STAT_BASE, STATS, stat_bounds
 
@@ -62,7 +63,7 @@ def setup_case(rarity, seed):
         v = {s.key: rng.randint(*stat_bounds(who, 3, s)) for s in STATS}
         team.append(Fighter(who.name, PROFILE[profile].emoji, v["hp"], v["attack"],
                             v["defense"], v["dodge"], v["crit"], v["attack_speed"],
-                            FRONT if i < 2 else BACK, (rng.choice(TRAITS).key,)))
+                            FRONT if i < 2 else BACK))
     enemy = enemy_fighter(animal(rng.choice(tuple(PROFILE)), rarity, "Boss"), damage_mult=ENEMY_DAMAGE[rarity])
     enemy.max_hp = POOL
     return team, enemy
@@ -84,11 +85,10 @@ def play(team, enemy, loadout, seed):
     rng = random.Random(seed)
     copies = []
     for f, kinds in zip(team, loadout):
-        traits = f.traits
-        if "os_grave" in kinds:
-            traits = traits + (rng.choice(TRAITS).key,)
-        copies.append(replace(f, items=kinds, traits=traits))
-    # A separate RNG keeps the paired initial draw independent of item traits.
+        # Abstract fighters, without an ability of their own (scripts/balance_abilities.py measures those).
+        abilities = ("", rng.choice(ENGRAVABLE)) if "os_grave" in kinds else ()
+        copies.append(replace(f, items=kinds, abilities=abilities))
+    # A separate RNG keeps the paired initial draw independent of the abilities drawn.
     result = simulate(copies, replace(enemy), random.Random(seed), pool=POOL)
     rounds = sum(r.header.startswith("**Tour") for r in result.rounds)
     alive = sum(f.alive and not f.summoned for f in result.team)

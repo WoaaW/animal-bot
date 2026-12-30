@@ -9,6 +9,7 @@ from support import DatabaseFileTests  # first: it sets the environment
 import discord
 
 from bot import worlds
+from bot.abilities import POWERS
 from bot.cogs import fights as fights_cog
 from bot.cogs.fights import ITEMS_PER_PAGE, MAX_IDS_SHOWN, item_pages
 from bot.cogs.rolls import PAGE_CHARS, PAGE_SIZE, PaginatorView, paginate_sections
@@ -18,8 +19,8 @@ from bot.models import Animal, Item, Rescue
 MEMBER = SimpleNamespace(id=1, display_name="Player")
 
 
-def item(number, kind="silex", rarity="common", rescue_id=None, trait=None):
-    return Item(id=number, guild_id=-1, user_id=1, kind=kind, rarity=rarity, rescue_id=rescue_id, trait=trait)
+def item(number, kind="silex", rarity="common", rescue_id=None, ability=None):
+    return Item(id=number, guild_id=-1, user_id=1, kind=kind, rarity=rarity, rescue_id=rescue_id, ability=ability)
 
 
 def text(pages):
@@ -60,11 +61,13 @@ class ItemPageTests(unittest.TestCase):
         self.assertIn("Silex taillé ×2", shown)
         self.assertNotIn("Duvet ×", shown)
 
-    def test_engraved_bones_are_grouped_by_trait(self):
-        owned = [item(n, "os_grave", "rare", trait=t) for n, t in ((1, "vif"), (2, "feroce"), (3, "vif"))]
+    def test_engraved_bones_are_grouped_by_ability(self):
+        owned = [item(n, "os_grave", "rare", ability=a) for n, a in ((1, "Fangrot"), (2, "Loamy"), (3, "Fangrot"))]
         shown = text(item_pages(owned, {}, MEMBER))
         self.assertIn("`#1` `#3`", shown)
         self.assertEqual(shown.count("Os gravé"), 2)
+        self.assertIn("Os gravé (Croque-cheville)", shown)
+        self.assertIn(POWERS["Fangrot"].effect(), shown)
 
     def test_many_identical_items(self):
         shown = text(item_pages([item(n) for n in range(1, 201)], {}, MEMBER))

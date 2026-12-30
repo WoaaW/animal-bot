@@ -3,7 +3,7 @@ emojis (usable on every server, 2 000 at most) when it starts. Each Discord
 application, live or test, gets its own copies, found again by name.
 
 An image is named after what it stands for, a key of `known_keys`
-(trait_vif.png); whatever has no image keeps its standard emoji. The uploaded
+(profile_agile.png); whatever has no image keeps its standard emoji. The uploaded
 name ends with a hash of the file, so a changed image is uploaded again; the
 former one stays at Discord, since older messages still show it.
 
@@ -42,11 +42,10 @@ def plain(text: str) -> str:
 
 
 def known_keys() -> list[str]:
-    from .combat import TRAITS
     from .items import ITEMS
     from .stats import PROFILE
 
-    return ([f"trait_{t.key}" for t in TRAITS] + [f"profile_{p.key}" for p in PROFILE.values()]
+    return ([f"profile_{p.key}" for p in PROFILE.values()]
             + [f"item_{i.key}" for i in ITEMS] + ["stat_puissance_patte"])
 
 
