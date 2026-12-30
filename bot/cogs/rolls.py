@@ -43,7 +43,7 @@ from ..models import Animal, CollectionWish, Rescue, Roll, Wish
 from ..settings import get_settings, settings_of
 from ..ranks import RankPlan, progress_text, rank_plans
 from ..stats import (
-    STATS, format_stats, format_value, give_stats, has_stats, power, power_emoji, profile_of, rank_of, stat_bounds,
+    STATS, ability_level, format_stats, format_value, has_stats, power, power_emoji, power_value, profile_of, rank_of, stat_value,
 )
 from .detail_view import DetailView
 from .portal import announce_rescue
@@ -361,8 +361,8 @@ def add_stats_field(embed: discord.Embed, animal: Animal, rescues: list[Rescue])
     profile = profile_of(animal)
     lowest, highest = min(APPEAL), max(APPEAL)
     ranges = " · ".join(
-        f"{s.emoji} {format_value(s, stat_bounds(animal, lowest, s)[0])}-"
-        f"{format_value(s, stat_bounds(animal, highest, s)[1])}"
+        f"{s.emoji} {format_value(s, stat_value(animal, lowest, s.key))}-"
+        f"{format_value(s, stat_value(animal, highest, s.key))}"
         for s in STATS
     )
     # The power's icon only here: a custom emoji on every copy's line would
@@ -373,12 +373,15 @@ def add_stats_field(embed: discord.Embed, animal: Animal, rescues: list[Rescue])
         lines.append(bestiary.ability_text(ability))
     if animal.boss:
         lines.append(f"{ARENA_BADGE} Boss d'une zone : ne se roll pas.")
-    lines += [legend, f"Possibles : {ranges}"]
-    ranked = sorted((r for r in rescues if r.hp), key=lambda r: power(r, animal), reverse=True)
+    lines += [legend, f"Selon l'aura : {ranges}"]
+    # Same aura and rank, same stats: one line for all of them.
+    alike: dict[tuple[int, int], list[Rescue]] = {}
+    for r in sorted(rescues, key=lambda r: power(r, animal), reverse=True):
+        alike.setdefault((r.appeal, rank_of(r, animal)), []).append(r)
     copies = [
-        f"{format_appeal(r.appeal)}" + (f" · rang {rank}" if (rank := rank_of(r, animal)) > 1 else "")
-        + f" · **{power(r, animal)}** · {format_stats(r, animal)}"
-        for r in ranked
+        format_appeal(appeal) + (f" ×{len(same)}" if len(same) > 1 else "") + (f" · rang {rank}" if rank > 1 else "")
+        + f" · **{power(same[0], animal)}** · {format_stats(same[0], animal)}"
+        for (appeal, rank), same in alike.items()
     ]
     shown = copies[:MAX_STAT_COPIES]
     while True:  # whole lines only, never an emoji cut in half
@@ -524,8 +527,6 @@ class RescueView(discord.ui.View):
                 animal_id=self.animal.id,
                 appeal=self.appeal,
             )
-            # Combat stats, in the worlds that have them (bot/stats.py).
-            give_stats(rescue, self.animal)
             session.add(rescue)
             # Cuirassés 1/3: a species already owned pays a share of the
             # player's hourly totem income, by its rarity (read before the
@@ -572,8 +573,8 @@ class RescueView(discord.ui.View):
             f"{interaction.user.mention} a sauvé **{self.animal.name}** · "
             f"{rarity_initials(self.animal)} ({format_appeal(self.appeal)}) !"
         )
-        if rescue.hp:
-            message += f"\n{format_stats(rescue, self.animal)}"
+        if has_stats(self.animal.world):
+            message += f"\n{power_emoji()} **{power(rescue, self.animal)}** · {format_stats(rescue, self.animal)}"
         if rank_plan and (rank_plan.have or rank_plan.rank > 1):
             message += f"\n{progress_text(rank_plan)}"
         for collection in unlocked:
@@ -697,7 +698,8 @@ def roll_embed(roll: RolledAnimal, species: list[Animal], *, compact: bool = Fal
     embed.add_field(
         name="Aura",
         value=f"{format_appeal(roll.appeal)} · {reserve_income(animal.rarity, roll.appeal)} {CURRENCY_NAME}/h"
-        + ("" if compact else " comme animal-totem"),
+        + ("" if compact else " comme animal-totem")
+        + (f"\n{power_emoji()} **{power_value(animal, roll.appeal)}** de puissance au rang 1" if has_stats(animal.world) else ""),
         inline=False,
     )
     # The collection groups this animal counts for, with the roller's
@@ -775,7 +777,9 @@ def multi_roll_embed(rolled: list[RolledAnimal], roller: discord.abc.User) -> di
             badge = f"{NEW_MARK} {badge}"
         line = (
             f"**{index}.** {badge}**{roll.animal.name}** · {rarity_initials(roll.animal)}"
-            f" · {format_appeal(roll.appeal)} · +{roll.points} {CURRENCY_NAME}"
+            f" · {format_appeal(roll.appeal)}"
+            + (f" · {power_emoji()} {power_value(roll.animal, roll.appeal)}" if has_stats(roll.animal.world) else "")
+            + f" · +{roll.points} {CURRENCY_NAME}"
         )
         if roll.owned:
             line += f" · déjà ×{len(roll.owned)}"
@@ -1844,9 +1848,9 @@ class Rolls(commands.Cog):
                 summary.set_thumbnail(url=found.image_url)
             profile = profile_of(found)
             lines = [f"{profile.emoji} {profile.label}"]
-            if ability := bestiary.ability_of(found):
-                lines.append(bestiary.ability_text(ability))
-            ranked = sorted((r for r in stat_copies if r.hp), key=lambda r: power(r, found), reverse=True)
+            ranked = sorted(stat_copies, key=lambda r: power(r, found), reverse=True)
+            if ability := bestiary.ability_of(found):  # as the best copy's rank makes it
+                lines.append(bestiary.ability_text(ability, ability_level(ranked[0], found) if ranked else 0))
             lines.append(f"{len(copies)} exemplaire(s) dans ta réserve")
             if ranked:
                 lines.append(f"Meilleur : {format_appeal(ranked[0].appeal)} · {power_emoji()} {power(ranked[0], found)}")

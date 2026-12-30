@@ -2,15 +2,13 @@
 profiles and power, checked on every rarity, profile and aura."""
 import itertools
 import unittest
-from collections import Counter
 from types import SimpleNamespace
 
-from support import DatabaseFileTests  # first: it sets the environment
+import support  # noqa: F401  first: it sets the environment
 
 from bot import stats
-from bot.db import _roll_missing_stats
 from bot.models import Animal, Rescue
-from bot.stats import PROFILE, STAT, STAT_BASE, STATS, power, stat_bounds
+from bot.stats import PROFILE, STAT_BASE, STATS, power, power_value, stat_of, stat_value
 
 AURAS = range(1, 7)
 KEYS = [s.key for s in STATS]
@@ -20,82 +18,61 @@ def animal(profile="balanced", rarity="common", world=2, name="Test"):
     return Animal(name=name, scientific_name=name, taxa=f"|{profile}|", rarity=rarity, world=world)
 
 
-def copy(who, appeal, end):
-    """The weakest (end 0) or strongest (end 1) copy of that aura."""
-    return SimpleNamespace(absorbed=0, **{s.key: stat_bounds(who, appeal, s)[end] for s in STATS})
-
-
 EVERY = [(p, r) for p in PROFILE for r in STAT_BASE]
 
 
-class BoundsTests(unittest.TestCase):
+class StatTests(unittest.TestCase):
+    def test_two_copies_alike_are_exactly_the_same(self):
+        who = animal("predator", "rare")
+        for appeal in AURAS:
+            one, two = Rescue(id=1, appeal=appeal), Rescue(id=2, appeal=appeal)
+            self.assertEqual([stat_of(one, who, k) for k in KEYS], [stat_of(two, who, k) for k in KEYS])
+            self.assertEqual(power(one, who), power(two, who))
+
     def test_a_better_aura_is_better_stat_by_stat(self):
         for (profile, rarity), stat in itertools.product(EVERY, STATS):
-            who = animal(profile, rarity)
-            for low, high in itertools.pairwise(AURAS):
-                with self.subTest(profile=profile, rarity=rarity, stat=stat.key, aura=low):
-                    self.assertLess(stat_bounds(who, low, stat)[1], stat_bounds(who, high, stat)[0])
-
-    def test_bounds_are_ordered_and_positive(self):
-        for (profile, rarity), stat, aura in itertools.product(EVERY, STATS, AURAS):
-            low, high = stat_bounds(animal(profile, rarity), aura, stat)
-            self.assertTrue(1 <= low <= high, (profile, rarity, stat.key, aura))
+            values = [stat_value(animal(profile, rarity), aura, stat.key) for aura in AURAS]
+            self.assertEqual(values, sorted(set(values)), (profile, rarity, stat.key))
+            self.assertGreaterEqual(values[0], 1)
 
     def test_a_known_animal(self):
-        # Epic (44) balanced ★★★: from 1.0 to 1.2 times the base, upper end out.
-        expected = {"hp": (440, 527), "attack": (44, 52), "defense": (44, 52), "dodge": (66, 79),
-                    "crit": (66, 79), "attack_speed": (100, 119)}
-        self.assertEqual({s.key: stat_bounds(animal(rarity="epic"), 3, s) for s in STATS}, expected)
+        # Epic (44) balanced ★★★: 1.1 times the base.
+        self.assertEqual({k: stat_value(animal(rarity="epic"), 3, k) for k in KEYS},
+                         {"hp": 484, "attack": 48, "defense": 48, "dodge": 73, "crit": 73, "attack_speed": 110})
 
     def test_speed_ignores_the_rarity(self):
         for profile in PROFILE:
-            bounds = {stat_bounds(animal(profile, r), 3, STAT["attack_speed"]) for r in STAT_BASE}
-            self.assertEqual(len(bounds), 1, profile)
+            self.assertEqual(len({stat_value(animal(profile, r), 3, "attack_speed") for r in STAT_BASE}), 1, profile)
 
     def test_the_other_stats_grow_with_the_rarity(self):
         for profile, stat in itertools.product(PROFILE, STATS):
             if not stat.flat:
-                lows = [stat_bounds(animal(profile, r), 3, stat)[0] for r in STAT_BASE]
-                self.assertEqual(lows, sorted(set(lows)), (profile, stat.key))
-
-
-class RollTests(unittest.TestCase):
-    def test_rolls_cover_their_whole_range_and_nothing_else(self):
-        who = animal("predator", "common")
-        seen = [stats.roll_stats(who, 1) for _ in range(3000)]
-        for stat in STATS:
-            low, high = stat_bounds(who, 1, stat)
-            values = {s[stat.key] for s in seen}
-            self.assertEqual((min(values), max(values)), (low, high), stat.key)
-
-    def test_only_the_stats_asked_for(self):
-        self.assertEqual(set(stats.roll_stats(animal(), 3, ("crit", "attack_speed"))), {"crit", "attack_speed"})
-
-    def test_no_stats_in_the_first_world(self):
-        rescue = Rescue(appeal=3)
-        stats.give_stats(rescue, animal(world=1))
-        self.assertIsNone(rescue.hp)
-        stats.give_stats(rescue, animal(world=2))
-        self.assertTrue(all(getattr(rescue, k) > 0 for k in KEYS))
+                values = [stat_value(animal(profile, r), 3, stat.key) for r in STAT_BASE]
+                self.assertEqual(values, sorted(set(values)), (profile, stat.key))
 
 
 class PowerTests(unittest.TestCase):
-    def test_power_ranks_by_aura_whatever_the_animal(self):
+    def test_it_only_depends_on_the_rarity_the_aura_and_the_rank(self):
+        for rarity, aura, rank in itertools.product(STAT_BASE, AURAS, range(1, 6)):
+            self.assertEqual(len({power_value(animal(p, rarity), aura, rank) for p in PROFILE}), 1)
+
+    def test_known_values(self):
+        self.assertEqual([power_value(animal(), aura) for aura in AURAS], [70, 90, 110, 130, 150, 170])
+        self.assertEqual(power_value(animal(rarity="dinosaur"), 6), 850)
+        self.assertEqual(power_value(animal(), 3, 5), 132)
+
+    def test_it_is_the_average_of_the_stats(self):
+        """What the power says is what the stats are, profile by profile."""
         for (profile, rarity), aura in itertools.product(EVERY, AURAS):
             who = animal(profile, rarity)
-            for end in (0, 1):
-                value = power(copy(who, aura, end), who)
-                scale = STAT_BASE[rarity] / STAT_BASE["common"]
-                self.assertTrue((40 + 20 * aura) * scale - 1 < value < (60 + 20 * aura) * scale,
-                                (profile, rarity, aura, end, value))
+            shares = [stat_value(who, aura, s.key) / float((1 if s.flat else STAT_BASE[rarity]) * s.scale) for s in STATS]
+            found = sum(shares) / len(shares) * 100 * STAT_BASE[rarity] / STAT_BASE["common"]
+            self.assertAlmostEqual(found / power_value(who, aura), 1, delta=0.03)
 
-    def test_power_counts_the_rarity(self):
-        """The same aura is worth more on a rarer animal, whatever the profiles."""
+    def test_the_rarity_and_the_aura_count(self):
         for aura in AURAS:
-            for low, high in itertools.pairwise(STAT_BASE):
-                averages = [sum(power(copy(who, aura, end), who) for end in (0, 1)) / 2
-                            for who in (animal("balanced", low), animal("balanced", high))]
-                self.assertLess(*averages)
+            values = [power_value(animal(rarity=r), aura) for r in STAT_BASE]
+            self.assertEqual(values, sorted(set(values)))
 
 
 class ProfileTests(unittest.TestCase):
@@ -111,52 +88,9 @@ class ProfileTests(unittest.TestCase):
 
 class FormatTests(unittest.TestCase):
     def test_format(self):
-        rescue = SimpleNamespace(hp=240, attack=28, defense=16, dodge=24, crit=131, attack_speed=92, absorbed=0)
-        self.assertEqual(stats.format_stats(rescue, animal("balanced")), "❤️ 240 · ⚔️ 28 · 🛡️ 16 · 🌀 2,4 % · 🎯 13,1 % · ⚡ 0,92")
-        self.assertEqual(stats.format_stats(SimpleNamespace(hp=0), animal("balanced")), "")
-
-
-class BackfillTests(DatabaseFileTests):
-    async def test_missing_stats_are_drawn_at_start_up_and_kept_after(self):
-        full = dict(hp=1, attack=2, defense=3, dodge=4, crit=5, attack_speed=6)
-        async with self.sessions() as session:
-            old, new = animal(world=1, name="Old"), animal(name="New")
-            session.add_all([old, new])
-            await session.flush()
-            copies = {
-                "world 1": Rescue(animal_id=old.id),
-                "none": Rescue(animal_id=new.id),
-                "complete": Rescue(animal_id=new.id, **full),
-                "before speed": Rescue(animal_id=new.id, **{**full, "crit": 0, "attack_speed": 0}),
-                "before dodge": Rescue(animal_id=new.id, **{**full, "dodge": 0}),
-            }
-            for rescue in copies.values():
-                rescue.guild_id, rescue.user_id, rescue.appeal = -1, 1, 3
-            session.add_all(copies.values())
-            await session.commit()
-            ids = {name: r.id for name, r in copies.items()}
-
-        async def load():
-            async with self.sessions() as session:
-                found = {n: await session.get(Rescue, i) for n, i in ids.items()}
-                return {n: {k: getattr(r, k) for k in KEYS} for n, r in found.items()}
-
-        async def start():
-            async with self.engine.begin() as conn:
-                await conn.run_sync(_roll_missing_stats)
-            return await load()
-
-        def drawn(values, keys):
-            return all(b[0] <= values[k] <= b[1] for k in keys for b in [stat_bounds(new, 3, STAT[k])])
-
-        after = await start()
-        self.assertEqual(set(after["world 1"].values()), {0})
-        self.assertTrue(drawn(after["none"], KEYS))
-        self.assertTrue(drawn(after["before dodge"], KEYS))
-        self.assertEqual(after["complete"], full)
-        self.assertTrue(drawn(after["before speed"], ("crit", "attack_speed")))
-        self.assertEqual(Counter(after["before speed"][k] == full[k] for k in ("hp", "attack", "defense", "dodge")), {True: 4})
-        self.assertEqual(await start(), after)  # a restart changes nothing
+        who = animal("balanced", "epic")
+        self.assertEqual(stats.format_stats(Rescue(appeal=3), who), "❤️ 484 · ⚔️ 48 · 🛡️ 48 · 🌀 7,3 % · 🎯 7,3 % · ⚡ 1,10")
+        self.assertEqual(stats.format_stats(Rescue(appeal=3), animal(world=1)), "")
 
 
 if __name__ == "__main__":

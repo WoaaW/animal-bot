@@ -1,11 +1,10 @@
-from sqlalchemy import UniqueConstraint, func, inspect, or_, select, update
+from sqlalchemy import UniqueConstraint, func, inspect, select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from .config import DATABASE_URL
 from .dinosaurs import FOSSIL_PRICE
 from .economy import MAX_APPEAL_LEVEL, UPGRADES, roll_appeal, upgrade_price
-from .models import Animal, Base, PlayerState, Rescue
-from .stats import STATS_WORLD, roll_stats
+from .models import Base, PlayerState, Rescue
 
 # What the multi-roll cost when it was a shop unlock (refunded, it's free now).
 MULTI_ROLL_REFUND = 50000
@@ -67,30 +66,6 @@ def _roll_missing_appeal(conn) -> None:
     # now, with the same odds as a fresh roll.
     for rescue_id in conn.execute(select(Rescue.id).where(Rescue.appeal == 0)).scalars().all():
         conn.execute(update(Rescue).where(Rescue.id == rescue_id).values(appeal=roll_appeal()))
-
-
-def _roll_missing_stats(conn) -> None:
-    # Copies of worlds with combat stats (bot/stats.py) made before them, or
-    # before their appeal was rolled, have none (hp 0); dodge 0 means stats
-    # from before dodge replaced speed. Draw them all now. After
-    # _roll_missing_appeal, since they depend on the appeal.
-    rows = conn.execute(
-        select(Rescue.id, Rescue.appeal, Animal.rarity, Animal.scientific_name, Animal.taxa, Animal.world)
-        .join(Animal, Animal.id == Rescue.animal_id)
-        .where(or_(Rescue.hp == 0, Rescue.dodge == 0), Animal.world >= STATS_WORLD)
-    ).all()
-    for row in rows:
-        conn.execute(update(Rescue).where(Rescue.id == row.id).values(**roll_stats(row, row.appeal)))
-    # Crit and speed came later: draw just those, the others stay.
-    rows = conn.execute(
-        select(Rescue.id, Rescue.appeal, Animal.rarity, Animal.scientific_name, Animal.taxa, Animal.world)
-        .join(Animal, Animal.id == Rescue.animal_id)
-        .where(Rescue.attack_speed == 0, Animal.world >= STATS_WORLD)
-    ).all()
-    for row in rows:
-        conn.execute(
-            update(Rescue).where(Rescue.id == row.id).values(**roll_stats(row, row.appeal, ("crit", "attack_speed")))
-        )
 
 
 def _refund_multi_roll(conn) -> None:
@@ -156,7 +131,6 @@ async def init_db() -> None:
         await conn.run_sync(_add_missing_columns)
         await conn.run_sync(_update_indexes)
         await conn.run_sync(_roll_missing_appeal)
-        await conn.run_sync(_roll_missing_stats)
         await conn.run_sync(_refund_multi_roll)
         await conn.run_sync(_refund_appeal_over_cap)
         await conn.run_sync(_backfill_total_earned)

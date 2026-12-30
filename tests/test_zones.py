@@ -17,7 +17,7 @@ from bot.cogs.fight_display import Scene, round_pages, summary_embed
 from bot.combat import FRONT, simulate, team_fighter
 from bot.economy import get_status
 from bot.models import Animal, Item, Rescue
-from bot.stats import STAT_BASE, give_stats
+from bot.stats import STAT_BASE
 
 GUILD = 100
 POOL = {e["name"]: e for e in ENTRIES}
@@ -88,7 +88,6 @@ class ProgressTests(DatabaseFileTests):
             await session.flush()
             for scope, user in ((self.scope, 1), (self.scope, 2), (self.other, 1)):
                 copy = Rescue(guild_id=scope, user_id=user, animal_id=mine.id, appeal=3, team=FRONT)
-                give_stats(copy, mine)
                 session.add(copy)
             await session.commit()
 
@@ -233,7 +232,6 @@ class DisplayTests(unittest.TestCase):
             team = []
             for name in list(animals)[level * 5:level * 5 + 5]:
                 copy = Rescue(appeal=6)
-                give_stats(copy, animals[name])
                 team.append(team_fighter(copy, animals[name], FRONT))
             result = simulate(team, zones.enemies_of(level, animals))
             scene = Scene("Combat", fights_cog.ZONE_COLOR, "Aucun",

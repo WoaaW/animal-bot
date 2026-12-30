@@ -145,8 +145,11 @@ class ItemTests(unittest.TestCase):
     def test_os_grave(self):
         def copy(name, items=()):
             who = Animal(name=name, scientific_name=name, taxa="|foret|", rarity="rare", world=2)
-            return team_fighter(
-                Rescue(appeal=3, hp=1000, attack=100, defense=100, dodge=0, crit=0, attack_speed=100), who, FRONT, items)
+            made = team_fighter(Rescue(appeal=3), who, FRONT, items)
+            made.hp = made.max_hp = 1000
+            made.attack = made.defense = made.speed = 100
+            made.dodge = made.crit = 0
+            return made
 
         fangrot = 1 + POWERS["Fangrot"].dmg
         self.assertEqual(hits_by(fight(copy("Loamy", [("os_grave", "Fangrot")])), "Loamy"), [hit(mult=fangrot)])

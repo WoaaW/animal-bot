@@ -21,7 +21,7 @@ from bot import items as it
 from bot.bestiary import ENGRAVABLE
 from bot.combat import BACK, FRONT, Fighter, enemy_fighter, simulate
 from bot.items import ITEM, ITEMS_BY_RARITY
-from bot.stats import PROFILE, STAT_BASE, STATS, stat_bounds
+from bot.stats import PROFILE, STAT_BASE, STATS, stat_value
 
 BUILDS = {
     "predation": (("galet", "racine"), ("eclat_carapace", "baies"),
@@ -60,7 +60,7 @@ def setup_case(rarity, seed):
     team = []
     for i, profile in enumerate(PROFILES):
         who = animal(profile, rarity, f"Fighter {i + 1}")
-        v = {s.key: rng.randint(*stat_bounds(who, 3, s)) for s in STATS}
+        v = {s.key: stat_value(who, 3, s.key) for s in STATS}
         team.append(Fighter(who.name, PROFILE[profile].emoji, v["hp"], v["attack"],
                             v["defense"], v["dodge"], v["crit"], v["attack_speed"],
                             FRONT if i < 2 else BACK))

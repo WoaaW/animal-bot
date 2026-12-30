@@ -16,7 +16,7 @@ from bot.abilities import POWERS
 from bot.bestiary import ENGRAVABLE
 from bot.items import ITEMS
 from bot.models import Animal, Rescue
-from bot.stats import PROFILE, STAT_BASE, give_stats
+from bot.stats import PROFILE, STAT_BASE
 
 NEVER, ALWAYS = 0.999999, 0.0
 
@@ -186,7 +186,6 @@ def random_team(rng, rarity, size, items=True):
         who = Animal(name=f"Ally {n}", scientific_name=rng.choice(ABILITIES), rarity=rarity, world=2,
                      taxa=f"|{profile.key}|")
         rescue = Rescue(appeal=rng.randint(1, 6))
-        give_stats(rescue, who)
         kinds = rng.sample(ITEMS, rng.randint(0, 2)) if items else []
         team.append(team_fighter(rescue, who, rng.choice((FRONT, BACK)), [(k.key, rng.choice(ENGRAVABLE)) for k in kinds]))
     return team
@@ -205,7 +204,6 @@ class FuzzTests(unittest.TestCase):
     def fights(self, count):
         for seed in range(count):
             rng = random.Random(seed)
-            random.seed(seed)  # the stats
             rarity = rng.choice(list(STAT_BASE))
             team = random_team(rng, rarity, rng.randint(1, 6))
             max_hp = rng.choice((200, 2000, 10**6))
@@ -331,12 +329,12 @@ class SeveralEnemiesTests(unittest.TestCase):
 
 
 class EnemyTests(unittest.TestCase):
-    def test_built_from_the_middle_of_three_stars(self):
+    def test_built_as_a_three_star_copy(self):
         who = Animal(name="Boss", scientific_name="Boss", rarity="epic", world=2, taxa="|Biota|")
         plain, made = enemy_fighter(who), enemy_fighter(who, 2, 3, name="Boss 1", boss=True)
         self.assertEqual((made.max_hp, made.body_hp), (made.hp, plain.hp))
         self.assertAlmostEqual(made.hp, 2 * plain.hp, delta=1)
-        self.assertEqual((made.attack, made.defense, made.dodge), (48, 48, 72))
+        self.assertEqual((made.attack, made.defense, made.dodge), (48, 48, 73))
         self.assertEqual((made.damage_mult, made.crit, made.speed), (3, 0, 100))
         self.assertEqual((made.name, made.boss, plain.name, plain.boss), ("Boss 1", True, "Boss", False))
 

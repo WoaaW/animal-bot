@@ -13,7 +13,7 @@ from bot.cogs.fights import show_fight
 from bot.cogs.detail_view import DetailView
 from bot.combat import FRONT, simulate
 from bot.models import Animal, Item, PlayerState, PlayerWorld, Rescue, WorldScope
-from bot.stats import STATS, give_stats, power, profile_of
+from bot.stats import STATS, power, profile_of
 import discord
 
 
@@ -47,7 +47,6 @@ class CampTests(support.DatabaseFileTests):
             await session.flush()
             copies = [Rescue(guild_id=-1, user_id=1, animal_id=animal.id, appeal=3) for _ in range(2)]
             for copy in copies:
-                give_stats(copy, animal)
                 session.add(copy)
             item = Item(guild_id=-1, user_id=1, kind="silex", rarity="common")
             session.add(item)
@@ -283,7 +282,6 @@ class CampTests(support.DatabaseFileTests):
                 session.add(animal)
                 await session.flush()
                 copy = Rescue(guild_id=-1, user_id=1, animal_id=animal.id, appeal=3)
-                give_stats(copy, animal)
                 session.add(copy)
                 await session.flush()
                 pairs.append((copy, animal))
@@ -315,17 +313,15 @@ class CampTests(support.DatabaseFileTests):
         self.assertEqual(len(powers), 5)
         self.assertEqual(powers, sorted(powers, reverse=True))
 
-    async def test_twins_strongest_first(self):
+    async def test_a_better_aura_or_rank_comes_first(self):
         async with self.sessions() as session:
-            for copy, attack in zip(self.copies, (1, 9)):
+            for copy, appeal, absorbed in zip(self.copies, (2, 3), (0, 2)):
                 rescue = await session.get(Rescue, copy.id)
-                for stat in STATS:  # the others equal: only the attack tells them apart
-                    setattr(rescue, stat.key, 10)
-                rescue.attack = attack
+                rescue.appeal, rescue.absorbed = appeal, absorbed
+            session.add(Rescue(guild_id=-1, user_id=1, animal_id=self.animal.id, appeal=3))
             await session.commit()
             rows = await self.view.owned(session)
-        self.assertEqual([r.attack for r, _ in rows], [9, 1])
-        self.assertGreater(power(*rows[0]), power(*rows[1]))
+        self.assertEqual([(r.appeal, r.absorbed) for r, _ in rows], [(3, 2), (3, 0), (2, 0)])
 
     async def test_search_by_ability_and_family(self):
         await self.add_species("Fetero", "Mobun")
@@ -353,7 +349,6 @@ class CampTests(support.DatabaseFileTests):
         async with self.sessions() as session:
             for _ in range(count):
                 copy = Rescue(guild_id=-1, user_id=1, animal_id=self.animal.id, **{"appeal": 1, **more})
-                give_stats(copy, self.animal)
                 session.add(copy)
             await session.commit()
 

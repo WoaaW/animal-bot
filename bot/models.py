@@ -53,15 +53,8 @@ class Rescue(Base):
     # When it last changed owner by trade (naive UTC), None if never. A
     # dinosaur received by trade gives its perks DINO_TRADE_DELAY later.
     traded_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    # Combat stats (bot/stats.py), drawn with the copy in worlds past the first
-    # from its rarity and appeal; 0 for none (world 1, or not drawn yet).
-    hp: Mapped[int] = mapped_column(default=0, server_default="0")
-    attack: Mapped[int] = mapped_column(default=0, server_default="0")
-    defense: Mapped[int] = mapped_column(default=0, server_default="0")
-    # Tenths of a percent. (An old unused "speed" column may linger in existing DBs.)
-    dodge: Mapped[int] = mapped_column(default=0, server_default="0")
-    crit: Mapped[int] = mapped_column(default=0, server_default="0")  # tenths of a percent
-    attack_speed: Mapped[int] = mapped_column(default=0, server_default="0")  # hundredths of an attack a round
+    # (Combat stats are computed, bot/stats.py: the old unused columns hp, attack, defense,
+    # dodge, crit, speed and attack_speed may linger in existing DBs.)
     # Fight team (bot/combat.py): 0 not in it, 1 front row, 2 back row.
     team: Mapped[int] = mapped_column(default=0, server_default="0")
     # Copies of the same creature it has absorbed (bot/ranks.py), which give

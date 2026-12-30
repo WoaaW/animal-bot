@@ -22,7 +22,7 @@ from bot.abilities import GROWTH
 from bot.bestiary import ENTRIES, seed_entry
 from bot.combat import BACK, FRONT, enemy_fighter, simulate, team_fighter
 from bot.models import Animal, Rescue
-from bot.stats import RANK_COSTS, give_stats, profile_of
+from bot.stats import RANK_COSTS, profile_of
 from bot.teams import TANKS
 
 RARITIES = ("common", "uncommon", "rare", "epic", "legendary", "mythic", "dinosaur")
@@ -51,7 +51,6 @@ def case(animal, row, enemies, hp, damage, seed, able=True, level=0):
     """One fight's score: the share of the enemies' hit points taken, plus
     what the team has left after a win."""
     rng = random.Random(f"{animal.name}:{row}:{enemies}:{seed}")
-    random.seed(rng.random())  # the stats
     pool = allies_of(group(animal))
     others = rng.sample([a for a in pool if a is not animal], SIZE - 1)
     others.sort(key=lambda a: profile_of(a).key not in TANKS)
@@ -59,7 +58,6 @@ def case(animal, row, enemies, hp, damage, seed, able=True, level=0):
     team = []
     for a, r in [(animal, row), *((a, FRONT if i < front else BACK) for i, a in enumerate(others))]:
         copy = Rescue(appeal=3)
-        give_stats(copy, a)
         team.append(team_fighter(copy, a, r))
     if not able:
         team[0] = replace(team[0], abilities=())

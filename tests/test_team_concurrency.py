@@ -17,7 +17,6 @@ from bot.combat import BACK, FRONT, MAX_BACK
 from bot.economy import _give_rescue, add_points
 from bot.items import equip
 from bot.models import Animal, Item, PlayerState, Rescue
-from bot.stats import give_stats
 
 GUILD = 100
 
@@ -49,7 +48,6 @@ class TeamConcurrencyTests(DatabaseFileTests):
     async def copy(self, animal, user: int = 1, team: int = 0) -> int:
         async with self.sessions() as session:
             rescue = Rescue(guild_id=self.scope, user_id=user, animal_id=animal.id, appeal=3, team=team)
-            give_stats(rescue, animal)
             session.add(rescue)
             await session.commit()
             return rescue.id

@@ -32,8 +32,8 @@ def guide_embed(world: int) -> discord.Embed | None:
     )
     embed.add_field(
         name="🎲 1. Sauve des créatures",
-        value=f"Avec `{PREFIX}rc`, comme avant. Chaque exemplaire a ses propres stats de combat : plus son aura est haute, "
-              "plus il est fort.",
+        value=f"Avec `{PREFIX}rc`, comme avant. Chaque créature a ses stats de combat, résumées par sa puissance 💪 : "
+              "plus elle est rare et plus son aura est haute, plus elle est forte.",
         inline=False,
     )
     embed.add_field(

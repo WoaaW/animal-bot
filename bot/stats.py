@@ -1,19 +1,14 @@
-"""Combat stats: in worlds past the first (bot/worlds.py), every rescued copy
-gets stats, for the fights to come. Aura has two uses there: the totem
-income, as everywhere, and the stats.
+"""Combat stats: in worlds past the first (bot/worlds.py), every copy has
+stats, for the fights. Nothing is drawn nor stored: they come from the animal,
+its aura and its rank alone, so two copies of a creature with the same aura
+and rank are exactly alike.
 
-Each stat is drawn when the copy is created (rescue, fossils, /admin animal),
-uniformly between two bounds: the rarity gives a base, the animal's profile
-(predator, armored…) shifts it stat by stat, and the aura picks a band of it.
-The bands of two auras don't overlap, so a copy is better than any copy of
-the same rarity with less aura, stat by stat for the same animal and in
-`power` (rarity and aura; the profiles average out) for any two animals;
-within its band, two copies still differ. Stored on the Rescue, so a trade carries them over; 0
-means none (world 1, or not drawn yet: init_db draws the missing ones).
+The rarity gives a base, the animal's profile (predator, armored…) shifts it
+stat by stat, and the aura multiplies it. The profiles average out, so two
+animals of the same rarity, aura and rank have the same `power`.
 """
 
 import math
-import random
 from dataclasses import dataclass
 from fractions import Fraction
 
@@ -25,11 +20,11 @@ STATS_WORLD = 2
 
 @dataclass(frozen=True)
 class Stat:
-    key: str  # Rescue column
+    key: str
     label: str
     emoji: str
     # Multiplies the base: hit points run on a bigger scale, dodge and crit
-    # are stored in tenths of a percent (the chance to dodge a hit, to land
+    # are counted in tenths of a percent (the chance to dodge a hit, to land
     # a critical one), speed in hundredths of an attack per round.
     scale: float
     # Shown divided by this, with this many decimals and this suffix.
@@ -63,17 +58,14 @@ STAT_BASE = {
     "dinosaur": 100,
 }
 
-# The aura's band, as fractions of the base: ★ 0.6 to 0.8, then 0.2 higher a
-# star, up to ★★★★★★ 1.6 to 1.8. Lower bound included, upper excluded. Exact
-# fractions: with floats, one band's top and the next one's bottom could round
-# to different integers and let two auras share a value.
-BAND_LOW = Fraction(6, 10)
-BAND_STEP = Fraction(2, 10)
+# What the aura makes of the base: ★ 0.7, then 0.2 more a star, up to
+# ★★★★★★ 1.7. Exact fractions, so that no rounding depends on a float.
+AURA_BASE = Fraction(5, 10)
+AURA_STEP = Fraction(2, 10)
 
 
-def band(appeal: int) -> tuple[Fraction, Fraction]:
-    low = BAND_LOW + BAND_STEP * (max(appeal, 1) - 1)
-    return low, low + BAND_STEP
+def aura_factor(appeal: int) -> Fraction:
+    return AURA_BASE + AURA_STEP * max(appeal, 1)
 
 
 @dataclass(frozen=True)
@@ -82,7 +74,7 @@ class Profile:
     label: str
     standard_emoji: str
     # Multiplier of each stat (by key). They average to 1, so no profile is
-    # stronger than another overall (see power).
+    # stronger than another overall (see power_value).
     weights: dict[str, float]
 
     @property
@@ -114,11 +106,11 @@ PROFILE = {p.key: p for p in (*PROFILES, BALANCED)}
 for _profile in PROFILE.values():
     assert set(_profile.weights) == {s.key for s in STATS}, f"{_profile.key}: one weight per stat"
     assert math.isclose(sum(_profile.weights.values()), len(STATS)), f"{_profile.key}: weights must average 1"
-# Every band must hold at least one value of every stat, or two auras could share one.
+# A star must always show, on every stat, once rounded.
 assert all(
-    (1 if s.flat else STAT_BASE[r]) * s.scale * p.weights[s.key] * BAND_STEP >= 1
+    (1 if s.flat else STAT_BASE[r]) * s.scale * p.weights[s.key] * AURA_STEP >= 1
     for r in STAT_BASE for s in STATS for p in PROFILE.values()
-), "a stat's base is too small for its aura bands"
+), "a stat's base is too small for its aura steps"
 
 
 def profile_of(animal) -> Profile:
@@ -150,7 +142,7 @@ RANK_COSTS = {
 }
 MAX_RANK = 5
 assert all(len(costs) == MAX_RANK - 1 for costs in RANK_COSTS.values())
-# Each rank past the first adds this to these stats. `power` counts it whole:
+# Each rank past the first adds this to these stats. The power counts it whole:
 # with the ability's growth, a rank is worth about that much of an aura star.
 RANK_BONUS = Fraction(5, 100)
 RANKED_STATS = ("hp", "attack", "defense")
@@ -182,48 +174,37 @@ def ability_level(rescue, animal) -> int:
     return RANK_ABILITY[rank_of(rescue, animal) - 1]
 
 
+def _round(value: Fraction) -> int:
+    """Halves up, exactly."""
+    return math.floor(value + Fraction(1, 2))
+
+
+def _rank_factor(rank: int) -> Fraction:
+    return 1 + RANK_BONUS * (rank - 1)
+
+
+def stat_value(animal, appeal: int, key: str, rank: int = 1) -> int:
+    """A stat for this animal, aura and rank."""
+    value = _base(animal, STAT[key]) * aura_factor(appeal)
+    return _round(value * _rank_factor(rank) if key in RANKED_STATS else value)
+
+
 def stat_of(rescue, animal, key: str, rank: int | None = None) -> int:
     """A copy's stat with its rank (or another one)."""
-    value = getattr(rescue, key)
-    if key not in RANKED_STATS:
-        return value
-    return math.floor(value * (1 + RANK_BONUS * ((rank or rank_of(rescue, animal)) - 1)) + Fraction(1, 2))
+    return stat_value(animal, rescue.appeal, key, rank or rank_of(rescue, animal))
 
 
-def stat_bounds(animal, appeal: int, stat: Stat) -> tuple[int, int]:
-    """The lowest and highest value `stat` can take for this animal and aura.
-    Rounded up at both ends of the band (the top one then minus 1), so a
-    value's fraction of the base is always inside its aura's band."""
-    low, high = band(appeal)
-    base = _base(animal, stat)
-    return math.ceil(base * low), max(math.ceil(base * low), math.ceil(base * high) - 1)
-
-
-def roll_stats(animal, appeal: int, keys: tuple[str, ...] | None = None) -> dict[str, int]:
-    """One value per stat (or per stat of `keys`), each drawn uniformly
-    within its bounds."""
-    return {s.key: random.randint(*stat_bounds(animal, appeal, s)) for s in STATS if keys is None or s.key in keys}
-
-
-def give_stats(rescue, animal) -> None:
-    """Draw a new copy's stats, if its animal's world has them. `rescue`'s
-    appeal must be set."""
-    if has_stats(animal.world):
-        for key, value in roll_stats(animal, rescue.appeal).items():
-            setattr(rescue, key, value)
+def power_value(animal, appeal: int, rank: int = 1) -> int:
+    """Overall strength, comparable between any two animals: the rarity's
+    base times the aura's factor, 100 being a common animal's between ★★ and
+    ★★★, plus RANK_BONUS per rank. The profile doesn't count, its weights
+    averaging 1. It follows their real strength in fights closely."""
+    return _round(Fraction(100 * STAT_BASE[animal.rarity], STAT_BASE["common"]) * aura_factor(appeal) * _rank_factor(rank))
 
 
 def power(rescue, animal, rank: int | None = None) -> int:
-    """Overall strength, comparable between any two animals: each stat's
-    fraction of its base, averaged (the aura: ★ 0.6-0.8 … ★★★★★★ 1.6-1.8),
-    times the rarity's base, 100 being an average common animal's, plus
-    RANK_BONUS per rank (the copy's, or another one). Among copies of a
-    rarity and rank it ranks by aura first, whatever the profiles. It
-    follows their real strength in fights closely (rank correlation 0.9)."""
-    fractions = [getattr(rescue, s.key) / _base(animal, s) for s in STATS]
-    scale = Fraction(100 * STAT_BASE[animal.rarity], STAT_BASE["common"])
-    scale *= 1 + RANK_BONUS * ((rank or rank_of(rescue, animal)) - 1)
-    return math.floor(scale * sum(fractions) / len(fractions))  # exact: Fractions
+    """A copy's strength with its rank (or another one)."""
+    return power_value(animal, rescue.appeal, rank or rank_of(rescue, animal))
 
 
 def power_emoji() -> str:
@@ -237,7 +218,7 @@ def format_value(stat: Stat, value: int) -> str:
 
 
 def format_stats(rescue, animal) -> str:
-    """"❤️ 240 · ⚔️ 28 · 🛡️ 16 · 🌀 2,4 % · 🎯 3,1 % · ⚡ 0,92", rank included, empty for a copy without stats."""
-    if not rescue.hp:
+    """"❤️ 240 · ⚔️ 28 · 🛡️ 16 · 🌀 2,4 % · 🎯 3,1 % · ⚡ 0,92", rank included, empty in a world without stats."""
+    if not has_stats(animal.world):
         return ""
     return " · ".join(f"{s.emoji} {format_value(s, stat_of(rescue, animal, s.key))}" for s in STATS)

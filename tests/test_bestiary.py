@@ -26,7 +26,7 @@ from bot.cogs.rolls import (
 from bot.economy import BASE_ROLLS, get_status, hatch_fossils
 from bot.milestones import milestones_of
 from bot.models import Animal, PlayerState, PlayerWorld, Rescue, WorldScope
-from bot.stats import PROFILE, give_stats
+from bot.stats import PROFILE
 from bot.species_collections import collections_of, completed
 
 
@@ -135,7 +135,6 @@ class ShownTests(unittest.TestCase):
 
     def test_camp(self):
         copy, animal = Rescue(id=1, appeal=3), POOL["Carbuncle"]
-        give_stats(copy, animal)
         self.assertIn("Rubis vivant", copy_line(copy, animal))
         self.assertTrue(copy_option(copy, animal).description.startswith("Rubis vivant · Agile · légendaire"))
         card = animal_card(copy, animal, [], expanded=True)
@@ -198,7 +197,6 @@ class ZodiacTests(DatabaseFileTests):
             for name in ("Leo", "Kitsune", "Jubokko"):
                 animal = POOL[name]
                 copy = Rescue(guild_id=-1, user_id=1, animal_id=animal.id, appeal=3)
-                give_stats(copy, animal)
                 session.add(copy)
             await session.commit()
         ctx = SimpleNamespace(guild=SimpleNamespace(id=100), send=AsyncMock(), defer=AsyncMock(), interaction=None,

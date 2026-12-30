@@ -17,7 +17,7 @@ from bot.cogs.fight_display import Scene, round_pages, summary_embed
 from bot.combat import BACK, FRONT, enemy_fighter, simulate, team_fighter
 from bot.items import ITEM, ITEMS, item_name
 from bot.models import Animal, Item, Rescue
-from bot.stats import PROFILE, give_stats
+from bot.stats import PROFILE
 
 MARKUP = re.compile(r"<a?:\w+:\d+>")
 
@@ -99,9 +99,7 @@ class EmojiTests(unittest.TestCase):
         self.everything_custom()
         for name, profile in zip(POWERS, itertools.cycle(PROFILE)):
             animal = Animal(name=name, scientific_name=name, rarity="mythic", world=2, taxa=f"|{profile}|")
-            copies = [Rescue(appeal=6) for _ in range(15)]
-            for copy in copies:
-                give_stats(copy, animal)
+            copies = [Rescue(appeal=aura, absorbed=n) for aura in (6, 5, 4) for n in (10, 6, 3, 1, 0)]  # all different
             embed = discord.Embed()
             add_stats_field(embed, animal, copies)
             text = embed.fields[0].value
@@ -137,7 +135,6 @@ class EmojiTests(unittest.TestCase):
             team = []
             for n in range(5):
                 copy, who = Rescue(appeal=5), animal(n)
-                give_stats(copy, who)
                 held = [(k.key, "Fangrot") for k in rng.sample(ITEMS, 2)]
                 team.append(team_fighter(copy, who, FRONT if n < 3 else BACK, held))
             result = simulate(team, [enemy_fighter(animal(9 + n), 3, 3, boss=n == 0) for n in range(rng.randint(1, 4))], rng)

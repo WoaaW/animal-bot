@@ -14,7 +14,7 @@ from .bestiary import ENGRAVABLE, ENTRIES, seed_entry
 from .combat import BACK, FRONT, simulate, team_fighter
 from .items import ITEMS_BY_RARITY
 from .models import Animal, Rescue
-from .stats import give_stats, profile_of, rank_costs
+from .stats import profile_of, rank_costs
 from .teams import TANKS
 from .zones import FIGHTS_PER_ZONE, LAST_LEVEL, ZONES, code, enemies_of, enemies_text, fight_of, is_boss
 
@@ -48,7 +48,6 @@ def random_team(stage, pool: dict[str, list[Animal]], rng: random.Random):
     fighters = []
     for n, a in enumerate(animals):
         copy = Rescue(appeal=stars, absorbed=sum(rank_costs(a)[:rank - 1]))
-        give_stats(copy, a)
         fighters.append(team_fighter(copy, a, FRONT if n < (size + 1) // 2 else BACK, held[n]))
     return fighters
 
@@ -58,7 +57,6 @@ def play(level, animals, pool, stages, hp, damage, count, seed=0):
     own = fight_of(level)
     for n in range(count):
         rng = random.Random(f"{seed}:{n}")
-        random.seed(f"{seed}:{n}")  # the stats
         enemies = enemies_of(level, animals)
         for e in enemies:
             e.max_hp = e.hp = max(1, round(e.max_hp / own.hp * hp))

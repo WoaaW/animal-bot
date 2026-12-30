@@ -26,7 +26,7 @@ from ..abilities import POWERS
 from ..bestiary import ENGRAVABLE
 from ..items import ITEMS, format_item, give_item
 from ..models import Animal, Rescue
-from ..stats import format_stats, give_stats, has_stats
+from ..stats import format_stats, has_stats
 from .rolls import RARITY_LABEL, _fold, format_appeal, format_number, rarity_initials
 
 
@@ -128,7 +128,6 @@ class Admin(commands.Cog):
             given = []
             for _ in range(copies):
                 rescue = Rescue(guild_id=gid, user_id=target.id, animal_id=found.id, appeal=aura or roll_appeal())
-                give_stats(rescue, found)
                 session.add(rescue)
                 given.append(rescue)
             new_world = await worlds.record_key_acquisition(session, gid, target.id, found.scientific_name)
@@ -136,7 +135,7 @@ class Admin(commands.Cog):
         auras = sorted(Counter(r.appeal for r in given).items(), reverse=True)
         await ctx.send(
             f"{target.mention} reçoit **{found.name}** · {rarity_initials(found)} ({', '.join(f'{format_appeal(appeal)} ×{n}' if n > 1 else format_appeal(appeal) for appeal, n in auras)})."
-            + (f"\n{format_stats(rescue, found)}" if rescue.hp and copies == 1 else ""),
+            + (f"\n{format_stats(rescue, found)}" if has_stats(found.world) and copies == 1 else ""),
             ephemeral=True,
             allowed_mentions=discord.AllowedMentions.none(),
         )

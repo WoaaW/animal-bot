@@ -23,7 +23,7 @@ from bot.economy import TradeSide, animal_score, execute_trade
 from bot.models import Animal, Item, Rescue
 from bot.ranks import plan_rank, progress_text, raise_rank, rank_plans
 from bot.stats import (
-    MAX_RANK, RANK_ABILITY, RANK_BONUS, RANK_COSTS, STATS, ability_level, give_stats, power, rank_costs, rank_of,
+    MAX_RANK, RANK_ABILITY, RANK_BONUS, RANK_COSTS, ability_level, power, rank_costs, rank_of,
     rank_progress, stat_of,
 )
 from test_abilities import boss, fighter, play
@@ -40,7 +40,6 @@ def animal(name):
 def copy(who, number=1, appeal=3, absorbed=0, **more):
     rescue = Rescue(id=number, appeal=appeal, absorbed=absorbed, absorbed_score=0,
                     **{"team": 0, "in_reserve": False, **more})
-    give_stats(rescue, who)
     return rescue
 
 
@@ -67,23 +66,20 @@ class RuleTests(unittest.TestCase):
     def test_a_copy_not_saved_yet_is_at_rank_one(self):
         who = animal("Kitsune")
         fresh = Rescue(appeal=3)  # the default only comes with the flush
-        give_stats(fresh, who)
         self.assertEqual(rank_of(fresh, who), 1)
-        self.assertEqual(team_fighter(fresh, who, FRONT).max_hp, fresh.hp)
+        self.assertEqual(team_fighter(fresh, who, FRONT).max_hp, stat_of(fresh, who, "hp"))
 
     def test_what_a_rank_gives(self):
         who = animal("Kitsune")
         base, top = copy(who), None
         for rank in range(1, MAX_RANK + 1):
             ranked = copy(who, absorbed=sum(rank_costs(who)[:rank - 1]))
-            for s in STATS:
-                setattr(ranked, s.key, getattr(base, s.key))
             hero = team_fighter(ranked, who, FRONT)
             bonus = 1 + float(RANK_BONUS) * (rank - 1)
             for key, value in (("hp", hero.max_hp), ("attack", hero.attack), ("defense", hero.defense)):
-                self.assertAlmostEqual(value, getattr(base, key) * bonus, delta=0.51)
+                self.assertAlmostEqual(value, stat_of(base, who, key) * bonus, delta=1)
                 self.assertEqual(value, stat_of(base, who, key, rank))
-            self.assertEqual((hero.dodge, hero.crit, hero.speed), (base.dodge, base.crit, base.attack_speed))
+            self.assertEqual((hero.dodge, hero.crit, hero.speed), tuple(stat_of(base, who, k) for k in ("dodge", "crit", "attack_speed")))
             self.assertEqual(hero.level, RANK_ABILITY[rank - 1])
             self.assertEqual(ability_level(ranked, who), hero.level)
             self.assertGreater(power(ranked, who), top or 0)
@@ -119,9 +115,7 @@ class PlanTests(unittest.TestCase):
 
     def test_among_equals_the_one_in_use_goes_up(self):
         for more, equipped in (({"team": 1}, ()), ({"in_reserve": True}, ()), ({}, (2,)), ({"absorbed": 1}, ())):
-            strong = copy(self.who, 1)
-            strong.hp *= 2
-            self.assertEqual(self.plan(strong, copy(self.who, 2, **more), equipped=equipped).target.id, 2, more)
+            self.assertEqual(self.plan(copy(self.who, 1), copy(self.who, 2, **more), equipped=equipped).target.id, 2, more)
 
     def test_a_ranked_copy_hands_its_ranks_over(self):
         plan = self.plan(copy(self.who, 1, 5), copy(self.who, 2, 2, absorbed=6), copy(self.who, 3, 1))
@@ -224,7 +218,6 @@ class ServiceTests(support.DatabaseFileTests):
             rows = []
             for _ in range(count):
                 rescue = Rescue(guild_id=SCOPE, user_id=user, animal_id=who.id, **{"appeal": 3, **more})
-                give_stats(rescue, who)
                 session.add(rescue)
                 rows.append(rescue)
             await session.commit()
@@ -376,6 +369,11 @@ class ServiceTests(support.DatabaseFileTests):
         who = animal("Kitsune")
         plan = plan_rank(who, [copy(who, 1, 5, absorbed=1), copy(who, 2, 1)], set())
         roll = RolledAnimal(who, 3, 10, owned=[5, 1], rank=plan)
+        self.assertIn("💪 **396** de puissance au rang 1", str(roll_embed(roll, []).to_dict()))  # mythic ★★★
+        self.assertIn("💪 **396** de puissance au rang 1", str(roll_embed(roll, [], compact=True).to_dict()))
+        self.assertIn("💪 396", multi_roll_embed([roll], SimpleNamespace(id=USER, display_name="Test")).description)
+        lion = Animal(id=1, name="Lion", scientific_name="Panthera leo", world=1, rarity="rare", taxa="", description="")
+        self.assertNotIn("💪", str(roll_embed(RolledAnimal(lion, 3, 10), []).to_dict()))
         self.assertIn("🎖️ Rang 2 · 1/2 exemplaires pour le rang 3", str(roll_embed(roll, []).to_dict()))
         member = SimpleNamespace(id=USER, display_name="Test", display_avatar=SimpleNamespace(url="https://x.y/z.png"))
         self.assertIn("🎖️ 1/2", multi_roll_embed([roll], member).description)

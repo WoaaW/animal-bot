@@ -16,7 +16,7 @@ from . import teams
 from .config import PREFIX
 from .economy import animal_score
 from .models import Animal, Item, Rescue
-from .stats import MAX_RANK, power, rank_costs, rank_progress
+from .stats import MAX_RANK, rank_costs, rank_progress
 
 
 @dataclass
@@ -53,7 +53,7 @@ def plan_rank(animal: Animal, copies: Iterable[Rescue], equipped: set[int], targ
     copies, costs = list(copies), rank_costs(animal)
     if target_id is None:
         target = max(copies, default=None, key=lambda r: (
-            r.appeal, r.absorbed, r.team > 0, r.id in equipped, r.in_reserve, power(r, animal)))
+            r.appeal, r.absorbed, r.team > 0, r.id in equipped, r.in_reserve, -r.id))
     else:
         target = next((r for r in copies if r.id == target_id), None)
     if not costs or target is None:
@@ -75,7 +75,7 @@ def plan_rank(animal: Animal, copies: Iterable[Rescue], equipped: set[int], targ
     # ranked one that holds more than the target can still take, last.
     room = sum(costs) - target.absorbed
     free.sort(key=lambda r: (
-        0 if 0 < r.absorbed < room else 2 if r.absorbed else 1, -r.absorbed, power(r, animal), r.id))
+        0 if 0 < r.absorbed < room else 2 if r.absorbed else 1, -r.absorbed, r.appeal, r.id))
     for copy in free:
         if left >= plan.need:
             break

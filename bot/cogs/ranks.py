@@ -39,11 +39,10 @@ def rank_embed(plan: RankPlan, notice: str = "") -> discord.Embed:
     )
     if animal.image_url:
         embed.set_thumbnail(url=animal.image_url)
-    if copy.hp:
-        embed.add_field(name="Stats", inline=False, value=" · ".join(
-            f"{STAT[k].emoji} " + change(*(format_value(STAT[k], stat_of(copy, animal, k, r)) for r in (rank, after)))
-            for k in RANKED_STATS
-        ))
+    embed.add_field(name="Stats", inline=False, value=" · ".join(
+        f"{STAT[k].emoji} " + change(*(format_value(STAT[k], stat_of(copy, animal, k, r)) for r in (rank, after)))
+        for k in RANKED_STATS
+    ))
     if (ability := ability_of(animal)) and animal.scientific_name in POWERS:
         cls = POWERS[animal.scientific_name]
         step, then = RANK_ABILITY[rank - 1], RANK_ABILITY[after - 1]

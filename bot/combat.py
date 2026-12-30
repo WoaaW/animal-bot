@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from . import items as it
 from .abilities import HOOKS, POWERS, Power
 from .items import ITEM
-from .stats import STATS, ability_level, profile_of, stat_bounds, stat_of
+from .stats import STATS, ability_level, profile_of, stat_of, stat_value
 
 CRIT_MULT = 1.5
 # What the Scarabée du chaos may give: every ability but the zodiac's and the bosses'.
@@ -184,8 +184,7 @@ def team_fighter(rescue, animal, row: int, items=()) -> Fighter:
     engraved = (name for k, name in pairs if k == "os_grave" and name in POWERS)
     return Fighter(
         animal.name, profile_of(animal).emoji,
-        *(stat_of(rescue, animal, key) for key in ("hp", "attack", "defense", "dodge", "crit")),
-        rescue.attack_speed or 100, row, tuple(k for k, _ in pairs), (animal.scientific_name, *engraved),
+        *(stat_of(rescue, animal, key) for key in ("hp", "attack", "defense", "dodge", "crit", "attack_speed")), row, tuple(k for k, _ in pairs), (animal.scientific_name, *engraved),
         ability_level(rescue, animal), tuple((animal.taxa or "").strip("|").split("|")), image=animal.image_url,
     )
 
@@ -193,11 +192,11 @@ def team_fighter(rescue, animal, row: int, items=()) -> Fighter:
 def enemy_fighter(animal, hp_mult: float = 1.0, damage_mult: float = 1.0, *, name: str | None = None,
                   boss: bool = False) -> Fighter:
     """An animal as an enemy. It acts once a round, and never lands critical hits."""
-    mid = {s.key: sum(stat_bounds(animal, ENEMY_LEVEL, s)) / 2 for s in STATS}
+    own = {s.key: stat_value(animal, ENEMY_LEVEL, s.key) for s in STATS}
     return Fighter(
-        name or animal.name, profile_of(animal).emoji, max(1, round(mid["hp"] * hp_mult)),
-        round(mid["attack"]), round(mid["defense"]), round(mid["dodge"]), abilities=(animal.scientific_name,),
-        body_hp=round(mid["hp"]), damage_mult=damage_mult, boss=boss, image=animal.image_url,
+        name or animal.name, profile_of(animal).emoji, max(1, round(own["hp"] * hp_mult)),
+        own["attack"], own["defense"], own["dodge"], abilities=(animal.scientific_name,),
+        body_hp=own["hp"], damage_mult=damage_mult, boss=boss, image=animal.image_url,
     )
 
 
