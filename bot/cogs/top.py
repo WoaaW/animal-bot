@@ -96,9 +96,10 @@ class Top(commands.Cog):
             world = await worlds.world_of(session, gid)
             rows = (
                 await session.execute(
-                    select(Rescue.user_id, Rescue.animal_id, Rescue.appeal, Rescue.in_reserve, Rescue.traded_at).where(
-                        Rescue.guild_id == gid
-                    )
+                    select(
+                        Rescue.user_id, Rescue.animal_id, Rescue.appeal, Rescue.in_reserve, Rescue.traded_at,
+                        Rescue.absorbed_score,
+                    ).where(Rescue.guild_id == gid)
                 )
             ).all()
             earned = dict(
@@ -117,9 +118,9 @@ class Top(commands.Cog):
         others: dict[int, int] = defaultdict(int)  # income of non-totem copies, for the herd
         species: dict[int, set[int]] = defaultdict(set)
         dino_species: dict[int, set[int]] = defaultdict(set)  # active ones (is_active)
-        for user_id, animal_id, appeal, in_reserve, traded_at in rows:
+        for user_id, animal_id, appeal, in_reserve, traded_at, absorbed_score in rows:
             animal = animals[animal_id]
-            score[user_id] += animal_score(animal.rarity, appeal)
+            score[user_id] += animal_score(animal.rarity, appeal) + absorbed_score
             species[user_id].add(animal_id)
             if animal.rarity == DINO_TIER and is_active(traded_at):
                 dino_species[user_id].add(animal_id)

@@ -20,8 +20,10 @@ from ..economy import CURRENCY_NAME, collect_reserve, get_reserve_status, get_st
 from ..emojis import plain
 from ..items import ITEM, ITEM_RARITIES, equip, equipped_on, item_effect, item_name, item_option, items_of, unequip
 from ..models import Animal, Item, Rescue
-from ..stats import STATS, format_value, has_stats, power, power_emoji, profile_of
+from ..ranks import progress_text, raise_rank, rank_plans
+from ..stats import STATS, ability_level, format_value, has_stats, power, power_emoji, profile_of, rank_of, stat_of
 from .fights import boss_line, catalogue_pages, result_lines, show_fight, zone_embed
+from .ranks import CHANGED, rank_embed
 from .world_guide import guide_embed
 from .rolls import RARITY_COLOR, RARITY_LABEL, _fold, color_of, credit_of, format_appeal, format_number, label_of, species_of
 
@@ -42,6 +44,7 @@ def copy_line(rescue, animal):
         f"{profile_of(animal).emoji} **{animal.name}** · {power_emoji()} {power(rescue, animal)}"
         f" · {label_of(animal)}"
         + (f" · ✨ {ability.label}" if ability else "")
+        + (f" · rang {rank}" if (rank := rank_of(rescue, animal)) > 1 else "")
         + (f" · {ROW_LABEL[rescue.team]}" if rescue.team in ROW_LABEL else "")
     )
 
@@ -50,12 +53,13 @@ def copy_option(rescue, animal):
     """A copy in a select menu: its profile as the icon, its ability first
     below the name (phones cut the end)."""
     profile, ability = profile_of(animal), ability_of(animal)
-    details = [ability and ability.label, profile.label, label_of(animal)]
+    rank = rank_of(rescue, animal)
+    details = [f"Rang {rank}" if rank > 1 else None, ability and ability.label, profile.label, label_of(animal)]
     return discord.SelectOption(label=f"{animal.name} · {plain(power_emoji())} {power(rescue, animal)}"[:100], value=str(rescue.id),
                                 emoji=profile.emoji, description=" · ".join(filter(None, details))[:100])
 
 
-def animal_card(rescue, animal, held, expanded=False):
+def animal_card(rescue, animal, held, expanded=False, plan=None):
     """One exact copy, with raw statistics only on demand."""
     profile = profile_of(animal)
     embed = discord.Embed(
@@ -67,12 +71,14 @@ def animal_card(rescue, animal, held, expanded=False):
     if animal.image_url:
         embed.set_thumbnail(url=animal.image_url)
     embed.add_field(name="Équipe", value=ROW_LABEL.get(rescue.team, "Hors équipe"), inline=True)
+    if plan:
+        embed.add_field(name="Rang", value=progress_text(plan, command=False), inline=True)
     if ability := ability_of(animal):
-        embed.add_field(name="Capacité", value=ability_text(ability), inline=False)
+        embed.add_field(name="Capacité", value=ability_text(ability, ability_level(rescue, animal)), inline=False)
     embed.add_field(name="Équipements", value="\n".join(item_name(i) for i in held) or "Aucun", inline=False)
     if expanded:
         for stat in STATS:
-            embed.add_field(name=f"{stat.emoji} {stat.label}", value=format_value(stat, getattr(rescue, stat.key)), inline=True)
+            embed.add_field(name=f"{stat.emoji} {stat.label}", value=format_value(stat, stat_of(rescue, animal, stat.key)), inline=True)
         effects = [f"**{item_name(i)}** : {item_effect(i)}" for i in held if i.kind in ITEM]
         if effects:
             embed.add_field(name="Effets des équipements", value="\n".join(effects)[:1024], inline=False)
@@ -337,6 +343,7 @@ class CampView(discord.ui.View):
         embed = discord.Embed(title=f"📖 Tes animaux · {len(rows)} exemplaires",
                               description="\n".join(copy_line(r, a) for r, a in shown) or empty, color=COLOR)
         self.search_button()
+        self.button("Rangs", lambda: self.go("ranks"), emoji="🎖️")
         embed.set_footer(text=f"Page {self.index + 1}/{count} · Du plus puissant au moins puissant.")
         self.choose([copy_option(r, a) for r, a in shown], self.open_animal, "Inspecter un animal")
         self.pagination(count)
@@ -358,7 +365,67 @@ class CampView(discord.ui.View):
             self.button("Déplacer à l'arrière" if r.team == FRONT else "Déplacer à l'avant",
                         lambda: self.change_team(BACK if r.team == FRONT else FRONT), row=1)
             self.button("Retirer", self.remove_animal, row=1, style=discord.ButtonStyle.danger)
-        embed = animal_card(r, a, held, self.expanded)
+        plan = await self.rank_plan(session, a.id)
+        if plan and plan.need:
+            self.button(f"Rang {plan.rank + 1} · {plan.count}", self.open_rank, row=1, emoji="🎖️",
+                        style=discord.ButtonStyle.success if plan.ready else discord.ButtonStyle.secondary)
+        return animal_card(r, a, held, self.expanded, plan)
+
+    async def rank_plan(self, session, animal_id):
+        """Where the copy shown is with its rank (bot/ranks.py)."""
+        return next(iter(await rank_plans(session, self.scope, self.owner_id, animal_id, self.selected)), None)
+
+    async def open_rank(self):
+        self.page = "rank"
+
+    async def rank(self, session):
+        rows = await self.owned(session, self.selected)
+        plan = await self.rank_plan(session, rows[0][1].id) if rows else None
+        if plan is None:
+            await self.back_to_origin()
+            self.notice = "Cet exemplaire n'est plus dans ta réserve."
+            return None
+
+        async def confirm():
+            async with SessionLocal() as writing:
+                done = await raise_rank(writing, self.scope, self.owner_id, plan.animal.id, plan.target.id, plan.seen)
+                if done is None:
+                    await writing.rollback()
+                    self.notice = CHANGED
+                else:
+                    await writing.commit()
+                    self.notice = f"🎉 {plan.animal.name} passe au rang {done.rank + 1} !"
+
+        self.button("Retour", self.back_to_origin if self.origin == "ranks" else self.back_to_animal, row=1)
+        if plan.need:
+            self.button(f"Monter au rang {plan.rank + 1}", confirm, row=1, emoji="🎖️",
+                        style=discord.ButtonStyle.success, disabled=not plan.ready)
+        return rank_embed(plan)
+
+    async def back_to_animal(self):
+        self.page = "animal"
+
+    async def ranks(self, session):
+        """The creatures whose rank moves: those ready first."""
+        plans = [p for p in await rank_plans(session, self.scope, self.owner_id) if p.have or p.rank > 1]
+        shown, self.index, count = page_slice(plans, self.index)
+        embed = discord.Embed(title=f"🎖️ Rangs · {sum(p.ready for p in plans)} prêt{'s' * (sum(p.ready for p in plans) > 1)} à monter", description="\n".join(
+            f"{'✅' if p.ready else '▫️'} **{p.animal.name}** · rang {p.rank}" + (f" · {p.count}" if p.need else " (max)")
+            for p in shown
+        ) or "Sauve plusieurs exemplaires d'une créature : tu pourras les sacrifier pour monter le meilleur.", color=COLOR)
+        embed.set_footer(text=f"Page {self.index + 1}/{count} · Sélectionne une créature pour voir ce que son rang apporte.")
+
+        async def pick(rescue_id):
+            self.origin, self.page, self.selected = "ranks", "rank", rescue_id
+
+        self.button("Retour", lambda: self.go("collection"))
+        self.choose([
+            discord.SelectOption(
+                label=p.animal.name[:100], value=str(p.target.id), emoji=profile_of(p.animal).emoji,
+                description=f"Rang {p.rank}" + (f" · {p.count}" if p.need else " (max)"))
+            for p in shown
+        ], pick, "Choisir une créature")
+        self.pagination(count)
         return embed
 
     async def change_team(self, row):
@@ -580,7 +647,7 @@ class CampView(discord.ui.View):
             handler = {
                 "home": self.home, "team": self.team_page, "collection": self.collection,
                 "animal": self.animal, "items": self.items, "item": self.item, "catalogue": self.catalogue,
-                "equip": self.equip_page, "zones": self.zones_page, "fight": self.fight_page, "guide": self.guide,
+                "equip": self.equip_page, "rank": self.rank, "ranks": self.ranks, "zones": self.zones_page, "fight": self.fight_page, "guide": self.guide,
             }[self.page]
             embed = await handler(session)
         if embed is None:

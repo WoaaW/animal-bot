@@ -8,7 +8,7 @@ from ..combat import BACK_DAMAGE, MAX_BACK
 from ..config import PREFIX
 from ..economy import BASE_RESERVE_SLOTS, CURRENCY_NAME, MILESTONE_POINTS_BONUS
 from ..items import ITEMS_PER_ANIMAL
-from ..stats import PROFILE
+from ..stats import MAX_RANK, PROFILE
 from ..teams import TANKS
 from ..worlds import WORLD
 from ..zones import FIGHTS_PER_ZONE, REPLAY_WINS, ZONES
@@ -60,14 +60,20 @@ def guide_embed(world: int) -> discord.Embed | None:
         inline=False,
     )
     embed.add_field(
-        name="⚔️ 5. Traverse les zones",
+        name="🎖️ 5. Monte leurs rangs",
+        value=f"Sacrifie tes doublons pour rendre le meilleur plus fort, jusqu'au rang {MAX_RANK} (`{PREFIX}rank`) : ses stats "
+              "montent, et sa capacité grandit.",
+        inline=False,
+    )
+    embed.add_field(
+        name="⚔️ 6. Traverse les zones",
         value=f"{len(ZONES)} zones de {FIGHTS_PER_ZONE} combats, avec un boss au bout de chacune : lui aussi a une capacité, "
               "lis-la avant de l'affronter. Perdre ne coûte rien. Chaque combat gagné rapporte des baies et un item, "
               f"et tu peux en rejouer {REPLAY_WINS} par jour pour en avoir encore.",
         inline=False,
     )
     embed.add_field(
-        name="🎒 6. Équipe tes items",
+        name="🎒 7. Équipe tes items",
         value=f"Jusqu'à {ITEMS_PER_ANIMAL} par créature, et un seul item mythique actif par équipe. "
               f"Tous les items du jeu et leurs effets : `{PREFIX}items all`.",
         inline=False,

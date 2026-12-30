@@ -99,6 +99,7 @@ async def main():
         await bot.load_extension("bot.cogs.admin")
         await bot.load_extension("bot.cogs.worlds")  # !world, secret (bot/worlds.py)
         await bot.load_extension("bot.cogs.fights")  # !team, !zones, !fight, !items, prefix-only (bot/zones.py)
+        await bot.load_extension("bot.cogs.ranks")  # !rank, likewise (bot/ranks.py)
         await bot.load_extension("bot.cogs.camp")  # !camp, world 2 with buttons
         await bot.start(DISCORD_TOKEN)
 

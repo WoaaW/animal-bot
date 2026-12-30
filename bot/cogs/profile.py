@@ -128,7 +128,7 @@ class Profile(commands.Cog):
         pool_size = sum(not a.boss for a in pool)
         found = sum(not a.boss for a in species)
         owned = await _rescues(gid, target.id)
-        score = sum(animal_score(animal.rarity, rescue.appeal) for rescue, animal in owned)
+        score = sum(animal_score(animal.rarity, rescue.appeal) + rescue.absorbed_score for rescue, animal in owned)
         rows = [row for row in owned if row[0].in_reserve]
         rows.sort(key=_income, reverse=True)
 

@@ -349,6 +349,57 @@ class CampTests(support.DatabaseFileTests):
         await self.view.go("items")
         self.assertIn("Ton inventaire", (await self.view.render()).title)
 
+    async def give_copies(self, count, **more):
+        async with self.sessions() as session:
+            for _ in range(count):
+                copy = Rescue(guild_id=-1, user_id=1, animal_id=self.animal.id, **{"appeal": 1, **more})
+                give_stats(copy, self.animal)
+                session.add(copy)
+            await session.commit()
+
+    async def press(self, label):
+        """The button as the owner clicks it."""
+        await next(b for b in self.view.children if getattr(b, "label", None) == label).callback(SimpleNamespace(
+            user=SimpleNamespace(id=1), guild_id=100, response=SimpleNamespace(defer=AsyncMock()),
+            followup=SimpleNamespace(send=AsyncMock()), edit_original_response=AsyncMock()))
+
+    async def test_a_rank_from_the_animal(self):
+        await self.give_copies(1)
+        await self.view.go("collection")
+        await self.view.render()
+        await self.view.open_animal(self.copies[0].id)
+        self.assertIn("Rang 1 · 2/2", str((await self.view.render()).to_dict()))
+        with patch("bot.cogs.camp.worlds.scope", AsyncMock(return_value=-1)):
+            await self.press("Rang 2 · 2/2")
+            self.assertEqual(self.view.page, "rank")
+            await self.press("Monter au rang 2")
+            self.assertIn("passe au rang 2", self.view.notice)
+            self.assertIn("rang 2 → 3", (await self.view.render()).title)
+            await self.press("Retour")
+        self.assertEqual(self.view.page, "animal")
+        async with self.sessions() as session:
+            [kept] = (await session.scalars(select(Rescue))).all()
+        self.assertEqual((kept.id, kept.absorbed), (self.copies[0].id, 2))
+
+    async def test_the_list_of_ranks(self):
+        await self.view.go("ranks")
+        self.assertIn("1/2", (await self.view.render()).description)
+        await self.give_copies(1)
+        await self.view.go("collection")
+        await self.view.render()
+        self.assertIn("Rangs", self.labels())
+        await self.view.go("ranks")
+        self.assertIn("1 prêt à", (await self.view.render()).title)
+        [menu] = [c for c in self.view.children if isinstance(c, discord.ui.Select)]
+        self.assertEqual([o.label for o in menu.options], ["Spiralback"])
+
+    async def test_a_full_team_member_page_keeps_its_buttons(self):
+        self.view.selected = self.copies[0].id
+        await self.view.change_team(FRONT)
+        self.view.page, self.view.origin = "animal", "team"
+        await self.view.render()  # five buttons on a row at most, or this raises
+        self.assertIn("Rang 2 · 1/2", self.labels())
+
     async def test_items_screens(self):
         self.view.selected = self.copies[0].id
         await self.view.change_team(FRONT)

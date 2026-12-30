@@ -22,7 +22,7 @@ def animal(profile="balanced", rarity="common", world=2, name="Test"):
 
 def copy(who, appeal, end):
     """The weakest (end 0) or strongest (end 1) copy of that aura."""
-    return SimpleNamespace(**{s.key: stat_bounds(who, appeal, s)[end] for s in STATS})
+    return SimpleNamespace(absorbed=0, **{s.key: stat_bounds(who, appeal, s)[end] for s in STATS})
 
 
 EVERY = [(p, r) for p in PROFILE for r in STAT_BASE]
@@ -111,9 +111,9 @@ class ProfileTests(unittest.TestCase):
 
 class FormatTests(unittest.TestCase):
     def test_format(self):
-        rescue = SimpleNamespace(hp=240, attack=28, defense=16, dodge=24, crit=131, attack_speed=92)
-        self.assertEqual(stats.format_stats(rescue), "❤️ 240 · ⚔️ 28 · 🛡️ 16 · 🌀 2,4 % · 🎯 13,1 % · ⚡ 0,92")
-        self.assertEqual(stats.format_stats(SimpleNamespace(hp=0)), "")
+        rescue = SimpleNamespace(hp=240, attack=28, defense=16, dodge=24, crit=131, attack_speed=92, absorbed=0)
+        self.assertEqual(stats.format_stats(rescue, animal("balanced")), "❤️ 240 · ⚔️ 28 · 🛡️ 16 · 🌀 2,4 % · 🎯 13,1 % · ⚡ 0,92")
+        self.assertEqual(stats.format_stats(SimpleNamespace(hp=0), animal("balanced")), "")
 
 
 class BackfillTests(DatabaseFileTests):

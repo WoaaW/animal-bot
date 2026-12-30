@@ -138,6 +138,58 @@ def _base(animal, stat: Stat) -> Fraction:
     return base * Fraction(str(stat.scale)) * Fraction(str(weight))
 
 
+# ---------------------------------------------------------------- ranks
+
+# A copy goes up by absorbing others of the same creature (bot/ranks.py):
+# `Rescue.absorbed` counts them, everything they had absorbed included, so
+# nothing is lost when a ranked copy is absorbed in turn. Copies needed for
+# ranks 2 to 5, by rarity; the zodiac has no ranks (too rare).
+RANK_COSTS = {
+    **dict.fromkeys(("common", "uncommon", "rare", "epic"), (2, 4, 6, 8)),
+    **dict.fromkeys(("legendary", "mythic"), (1, 2, 3, 4)),
+}
+MAX_RANK = 5
+assert all(len(costs) == MAX_RANK - 1 for costs in RANK_COSTS.values())
+# Each rank past the first adds this to these stats. `power` counts it whole:
+# with the ability's growth, a rank is worth about that much of an aura star.
+RANK_BONUS = Fraction(5, 100)
+RANKED_STATS = ("hp", "attack", "defense")
+# The ability's growth step (abilities.GROWTH) at ranks 1 to 5.
+RANK_ABILITY = (0, 0, 1, 1, 2)
+
+
+def rank_costs(animal) -> tuple[int, ...]:
+    """Copies to absorb for each rank past the first; empty without ranks."""
+    return RANK_COSTS.get(animal.rarity, ()) if has_stats(animal.world) else ()
+
+
+def rank_progress(rescue, animal) -> tuple[int, int]:
+    """The copy's rank, and what it has absorbed since reaching it."""
+    left, rank = rescue.absorbed or 0, 1
+    for cost in rank_costs(animal):
+        if left < cost:
+            break
+        left -= cost
+        rank += 1
+    return rank, left
+
+
+def rank_of(rescue, animal) -> int:
+    return rank_progress(rescue, animal)[0]
+
+
+def ability_level(rescue, animal) -> int:
+    return RANK_ABILITY[rank_of(rescue, animal) - 1]
+
+
+def stat_of(rescue, animal, key: str, rank: int | None = None) -> int:
+    """A copy's stat with its rank (or another one)."""
+    value = getattr(rescue, key)
+    if key not in RANKED_STATS:
+        return value
+    return math.floor(value * (1 + RANK_BONUS * ((rank or rank_of(rescue, animal)) - 1)) + Fraction(1, 2))
+
+
 def stat_bounds(animal, appeal: int, stat: Stat) -> tuple[int, int]:
     """The lowest and highest value `stat` can take for this animal and aura.
     Rounded up at both ends of the band (the top one then minus 1), so a
@@ -161,14 +213,16 @@ def give_stats(rescue, animal) -> None:
             setattr(rescue, key, value)
 
 
-def power(rescue, animal) -> int:
+def power(rescue, animal, rank: int | None = None) -> int:
     """Overall strength, comparable between any two animals: each stat's
     fraction of its base, averaged (the aura: ★ 0.6-0.8 … ★★★★★★ 1.6-1.8),
-    times the rarity's base, 100 being an average common animal's. Among
-    copies of a rarity it ranks by aura first, whatever the profiles. It
+    times the rarity's base, 100 being an average common animal's, plus
+    RANK_BONUS per rank (the copy's, or another one). Among copies of a
+    rarity and rank it ranks by aura first, whatever the profiles. It
     follows their real strength in fights closely (rank correlation 0.9)."""
     fractions = [getattr(rescue, s.key) / _base(animal, s) for s in STATS]
     scale = Fraction(100 * STAT_BASE[animal.rarity], STAT_BASE["common"])
+    scale *= 1 + RANK_BONUS * ((rank or rank_of(rescue, animal)) - 1)
     return math.floor(scale * sum(fractions) / len(fractions))  # exact: Fractions
 
 
@@ -182,8 +236,8 @@ def format_value(stat: Stat, value: int) -> str:
     return f"{value / stat.divisor:.{stat.decimals}f}".replace(".", ",") + stat.suffix
 
 
-def format_stats(rescue) -> str:
-    """"❤️ 240 · ⚔️ 28 · 🛡️ 16 · 🌀 2,4 % · 🎯 3,1 % · ⚡ 0,92", empty for a copy without stats."""
+def format_stats(rescue, animal) -> str:
+    """"❤️ 240 · ⚔️ 28 · 🛡️ 16 · 🌀 2,4 % · 🎯 3,1 % · ⚡ 0,92", rank included, empty for a copy without stats."""
     if not rescue.hp:
         return ""
-    return " · ".join(f"{s.emoji} {format_value(s, getattr(rescue, s.key))}" for s in STATS)
+    return " · ".join(f"{s.emoji} {format_value(s, stat_of(rescue, animal, s.key))}" for s in STATS)

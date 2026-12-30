@@ -23,7 +23,7 @@ from ..items import (
     ITEM, ITEM_RARITIES, ITEMS_BY_RARITY, ITEMS_PER_ANIMAL, equip, equipped_on, format_item, item_effect, item_name, items_of, unequip,
 )
 from ..models import Animal, Item, Rescue
-from ..stats import format_stats, has_stats, power, power_emoji, profile_of
+from ..stats import ability_level, format_stats, has_stats, power, power_emoji, profile_of, rank_of
 from .fight_display import Scene, round_pages, summary_embed
 from .detail_view import DetailView
 from .rolls import (
@@ -302,10 +302,11 @@ class Fights(commands.Cog):
                 ability = ability_of(a)
                 lines.append(
                     f"{profile_of(a).emoji} **{a.name}** · {power_emoji()} {power(r, a)}"
+                    + (f" · rang {rank}" if (rank := rank_of(r, a)) > 1 else "")
                     + (f" · {format_appeal(r.appeal)}" if detailed else "")
                     + (f" · ✨ {ability.label}" if ability and not detailed else "")
-                    + (f"\n  {format_stats(r)}" if detailed else "")
-                    + (f"\n  {ability_text(ability)}" if ability and detailed else "")
+                    + (f"\n  {format_stats(r, a)}" if detailed else "")
+                    + (f"\n  {ability_text(ability, ability_level(r, a))}" if ability and detailed else "")
                     + ("".join(f"\n  {format_item(i, RARITY_LABEL)}" for i in held.get(r.id, [])) if detailed else "")
                 )
         kept = teams.fitting(team, held, size)

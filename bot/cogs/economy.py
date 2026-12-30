@@ -373,7 +373,7 @@ class ShopView(discord.ui.View):
                 + ("grâce aux fouilles !" if self.status.first_world else f"grâce à ses {words.fragments} !"),
             ]
             if hatch.rescue.hp:
-                lines.append(format_stats(hatch.rescue))  # worlds with combat stats
+                lines.append(format_stats(hatch.rescue, animal))  # worlds with combat stats
             message = "\n".join(lines + _bonus_lines(roll)) + new_dino_perks(before, animal)
             if hatch.unwished:
                 message += "\n⭐ Retiré de ta wishlist."

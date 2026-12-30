@@ -14,21 +14,21 @@ from .bestiary import ENGRAVABLE, ENTRIES, seed_entry
 from .combat import BACK, FRONT, simulate, team_fighter
 from .items import ITEMS_BY_RARITY
 from .models import Animal, Rescue
-from .stats import give_stats, profile_of
+from .stats import give_stats, profile_of, rank_costs
 from .teams import TANKS
 from .zones import FIGHTS_PER_ZONE, LAST_LEVEL, ZONES, code, enemies_of, enemies_text, fight_of, is_boss
 
-# (animals, their rarities, stars, rarities of the items carried, one each).
+# (animals, their rarities, stars, rarities of the items carried, one each, their rank).
 STAGES = (
-    ((1, ("common",), 2, ()), (1, ("uncommon",), 3, ("common",))),
-    ((2, ("uncommon",), 2, ()), (2, ("uncommon",), 3, ("common", "common"))),
-    ((3, ("rare",), 2, ("common",)), (3, ("rare",), 3, ("common", "uncommon"))),
-    ((4, ("rare",), 3, ("common", "uncommon")), (4, ("epic",), 3, ("uncommon", "uncommon"))),
-    ((5, ("epic",), 3, ("uncommon", "uncommon", "rare")), (5, ("legendary",), 3, ("uncommon", "rare", "rare"))),
-    ((5, ("legendary",), 3, ("uncommon", "rare", "rare", "rare")),
-     (5, ("legendary", "mythic"), 3, ("rare", "rare", "rare", "epic", "epic"))),
-    ((5, ("legendary", "mythic"), 3, ("rare", "rare", "epic", "epic", "epic")),
-     (5, ("legendary", "mythic"), 4, ("rare", "epic", "epic", "epic", "epic", "legendary"))),
+    ((1, ("common",), 2, (), 1), (1, ("uncommon",), 3, ("common",), 1)),
+    ((2, ("uncommon",), 2, (), 1), (2, ("uncommon",), 3, ("common", "common"), 1)),
+    ((3, ("rare",), 2, ("common",), 1), (3, ("rare",), 3, ("common", "uncommon"), 2)),
+    ((4, ("rare",), 3, ("common", "uncommon"), 2), (4, ("epic",), 3, ("uncommon", "uncommon"), 2)),
+    ((5, ("epic",), 3, ("uncommon", "uncommon", "rare"), 2), (5, ("legendary",), 3, ("uncommon", "rare", "rare"), 3)),
+    ((5, ("legendary",), 3, ("uncommon", "rare", "rare", "rare"), 3),
+     (5, ("legendary", "mythic"), 3, ("rare", "rare", "rare", "epic", "epic"), 3)),
+    ((5, ("legendary", "mythic"), 3, ("rare", "rare", "epic", "epic", "epic"), 3),
+     (5, ("legendary", "mythic"), 4, ("rare", "epic", "epic", "epic", "epic", "legendary"), 3)),
 )
 ROUNDS = (4.5, 5, 5, 5.5, 5.5, 6, 7)  # to win untouched, by fight of the zone
 WINS = (0.75, 0.7, 0.7, 0.65, 0.65, 0.6, 0.45)  # wanted share of wins
@@ -37,7 +37,7 @@ WINS = (0.75, 0.7, 0.7, 0.65, 0.65, 0.6, 0.45)  # wanted share of wins
 def random_team(stage, pool: dict[str, list[Animal]], rng: random.Random):
     """A sensible team of a stage: a tank in front if it has one, creatures
     and items at random."""
-    size, rarities, stars, items = stage
+    size, rarities, stars, items, rank = stage
     options = [a for r in rarities for a in pool[r]]
     animals = rng.sample(options, size)
     animals.sort(key=lambda a: profile_of(a).key not in TANKS)
@@ -47,7 +47,7 @@ def random_team(stage, pool: dict[str, list[Animal]], rng: random.Random):
         held[n % size].append((rng.choice(kinds).key, rng.choice(ENGRAVABLE)))
     fighters = []
     for n, a in enumerate(animals):
-        copy = Rescue(appeal=stars)
+        copy = Rescue(appeal=stars, absorbed=sum(rank_costs(a)[:rank - 1]))
         give_stats(copy, a)
         fighters.append(team_fighter(copy, a, FRONT if n < (size + 1) // 2 else BACK, held[n]))
     return fighters

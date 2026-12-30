@@ -56,9 +56,14 @@ HOOKS = (
 )
 
 
+# How much more an ability does at each growth step, which its creature's rank
+# gives (stats.RANK_ABILITY).
+GROWTH = (0, 0.25, 0.5)
+
+
 class _Text(string.Formatter):
     """{x:%} → "20 %", {x:p} → "20" (points), {x:pts} (tenths of a percent) →
-    "8", {x:x} → "×2,5"."""
+    "8", {x:x} → "×2,5", {x:n} → "2,5", a multiplier too."""
 
     def format_field(self, value, spec):
         if spec == "%":
@@ -69,11 +74,34 @@ class _Text(string.Formatter):
             value = f"{value / 10:g}"
         elif spec == "x":
             value = f"×{value:g}"
+        elif spec == "n":
+            value = f"{value:g}"
         return str(value).replace(".", ",")
+
+
+def _grown(name: str, value, spec: str, more: float):
+    """One number of an ability once it has grown, rounded to be readable."""
+    if spec in ("x", "n"):  # a multiplier: only what it adds grows
+        return round(1 + (value - 1) * (1 + more), 2)
+    if spec == "pts":
+        return 5 * round(value * (1 + more) / 5)
+    # A cap on what's lost is better lower; a share avoided can't pass 100 %.
+    value = value / (1 + more) if name == "cap" else value * (1 + more)
+    if name in ("less", "chance"):
+        value = min(value, 1)
+    return round(value, 2 if value >= 0.1 else 3)
 
 
 class Power:
     creature = label = text = ""
+    # With its creature's rank, the text's shares, points and multipliers grow
+    # by GROWTH, but the counts, durations and these: thresholds and prices.
+    fixed: tuple[str, ...] = ("above", "below", "cost")
+    # For those with nothing to grow, or not enough: numbers that are 0 at
+    # first, with their value at each step, told by `more`.
+    learned: dict[str, tuple[float, float]] = {}
+    more = ""
+    left = 0  # what a fatal hit it stops leaves, besides 1 hit point
     boss = False        # an enemy's: never works in a team
     posthumous = False  # its hooks are called even once its owner has fallen
     sign = False        # one of the zodiac's, for Ophiuchus
@@ -83,15 +111,44 @@ class Power:
     def __init_subclass__(cls):
         cls.hooked = tuple(h for h in HOOKS if hasattr(cls, h))
 
-    def __init__(self, fight, owner):
+    def __init__(self, fight, owner, level: int = 0):
         self.fight, self.owner = fight, owner
+        for name, value in self.growth(level).items():
+            setattr(self, name, value)
         self.used = False  # "une fois par combat"
         self.count = 0
 
     @classmethod
-    def effect(cls) -> str:
+    def growth(cls, level: int) -> dict[str, float]:
+        """The numbers that change at this growth step, with their value."""
+        if not level:
+            return {}
+        found = {
+            name: _grown(name, getattr(cls, name), spec, GROWTH[level])
+            for _, name, spec, _ in string.Formatter().parse(cls.text) if spec and name not in cls.fixed
+        }
+        return found | {name: steps[level - 1] for name, steps in cls.learned.items()}
+
+    @classmethod
+    def effect(cls, level: int = 0) -> str:
         values = {k: getattr(cls, k) for c in reversed(cls.__mro__) for k in vars(c) if not k.startswith("_")}
-        return _Text().format(cls.text, **values)
+        text = f"{cls.text} {cls.more}" if level and cls.more else cls.text
+        return _Text().format(text, **values | cls.growth(level))
+
+    @classmethod
+    def progress(cls, before: int, after: int) -> str:
+        """What a growth step brings: "25 % → 31 % · Ses coups font …", empty
+        if nothing changes."""
+        if before == after:
+            return ""
+        old, new, shown = cls.growth(before), cls.growth(after), _Text()
+        parts = [
+            f"{shown.format_field(old.get(name, getattr(cls, name)), spec)} → {shown.format_field(new[name], spec)}"
+            for _, name, spec, _ in string.Formatter().parse(cls.text) if spec and name in new
+        ]
+        if cls.more:
+            parts.append(shown.format(cls.more, **new))
+        return " · ".join(parts)
 
     # What they do, told and counted.
 
@@ -176,6 +233,7 @@ class _(Power):
 @of("Mobun", "Petite sieste", "Dort au 1er tour, puis +{atk:%} d'Attaque jusqu'à la fin.")
 class _(Power):
     atk = 0.25
+    learned = {"atk": (0.29, 0.33)}
 
     def round_start(self):
         if self.fight.number == 1:
@@ -214,7 +272,11 @@ class _(Power):
 
 @of("Catermoth", "Métamorphose", "Au {at}e tour, sort de son cocon : tous ses PV reviennent et +{speed:%} de Vitesse.")
 class _(Power):
-    at, speed = 4, 0.10
+    at, speed, atk = 4, 0.10, 0
+    learned, more = {"atk": (0.20, 0.40)}, "Et +{atk:%} d'Attaque."
+
+    def attack_pct(self, f):
+        return self.atk if f is self.owner and self.fight.number >= self.at else 0
 
     def round_start(self):
         if self.fight.number >= self.at and self.once():
@@ -263,7 +325,11 @@ class _(Power):
 
 @of("Bao", "Bambou contondant", "Un coup sur {every} étourdit l'ennemi.")
 class _(Power):
-    every = 3
+    every, dmg = 3, 0
+    learned, more = {"dmg": (0.10, 0.20)}, "+{dmg:%} de dégâts."
+
+    def damage_pct(self, f, enemy):
+        return self.dmg if f is self.owner else 0
 
     def landed(self, f, enemy, damage, crit, free):
         if f is self.owner:
@@ -283,6 +349,7 @@ class _(Power):
 @of("Imperial Widow", "Toile impériale", "Le premier ennemi n'agit pas au 1er tour, puis perd {step:%} d'Attaque par tour (max. -{most:%}).")
 class _(Power):
     step, most = 0.02, 0.10
+    learned = {"step": (0.03, 0.04), "most": (0.15, 0.20)}
 
     def start(self):
         self.caught = self.fight.target()
@@ -323,7 +390,11 @@ class _(Power):
 
 @of("Carbuncle", "Rubis vivant", "Le premier balayage du combat ne touche personne : il frappe chaque ennemi à {mult:%} de l'Attaque de Carbuncle.")
 class _(Power):
-    mult = 1.2
+    mult, less = 1.2, 0
+    learned, more = {"less": (0.20, 0.40)}, "Les suivants font {less:%} de dégâts en moins."
+
+    def taken_cut(self, enemy, f, sweep):
+        return self.less if sweep else 0
 
     def sweep(self, enemy):
         if not self.once():
@@ -354,7 +425,7 @@ class _(Power):
 # ---------------------------------------------------------------- Pics Brisés
 
 
-@of("Spiralback", "Rentré dans sa coquille", "Sous {below:%} de PV, Défense ×{times} mais Vitesse divisée par deux.")
+@of("Spiralback", "Rentré dans sa coquille", "Sous {below:%} de PV, Défense {times:x} mais Vitesse divisée par deux.")
 class _(Power):
     below, times = 0.5, 3
 
@@ -370,9 +441,15 @@ class _(Power):
 
 @of("Quickpaw", "Premier bond", "Attaque deux fois au 1er tour.")
 class _(Power):
+    dmg = 0
+    learned, more = {"dmg": (0.12, 0.25)}, "Ce tour-là, +{dmg:%} de dégâts."
+
     def round_start(self):
         if self.fight.number == 1:
             self.owner.gauge += 1
+
+    def damage_pct(self, f, enemy):
+        return self.dmg if f is self.owner and self.fight.number == 1 else 0
 
 
 @of("Woolhorn", "Laine épaisse", "Subit {less:%} de dégâts en moins des balayages.")
@@ -385,6 +462,8 @@ class _(Power):
 
 @of("Grumblebeak", "Tête de mule", "Survit une fois à un coup fatal, avec 1 PV.")
 class _(Power):
+    learned, more = {"left": (0.08, 0.15)}, "Récupère alors {left:%} de ses PV."
+
     def save(self, f):
         return f is self.owner and self.once()
 
@@ -542,7 +621,11 @@ class _(Power):
 
 @of("Curlfin", "Petit courant", "L'allié le plus lent gagne +{speed:%} de Vitesse.")
 class _(Power):
-    speed = 0.25
+    speed, dmg = 0.25, 0
+    learned, more = {"dmg": (0.08, 0.15)}, "Il fait aussi +{dmg:%} de dégâts."
+
+    def damage_pct(self, f, enemy):
+        return self.dmg if f is self.slowest else 0
 
     def start(self):
         self.slowest = min(self.fight.standing(), key=lambda f: f.speed)
@@ -673,9 +756,13 @@ class _(Power):
             self.strike(enemy, self.alone, "fouette")
 
 
-@of("Lanternmaw", "Leurre", "Attire la moitié des attaques ennemies ; son Esquive est multipliée par {times}.")
+@of("Lanternmaw", "Leurre", "Attire la moitié des attaques ennemies ; son Esquive est multipliée par {times:n}.")
 class _(Power):
-    times = 3
+    times, less = 3, 0
+    learned, more = {"less": (0.10, 0.20)}, "Subit {less:%} de dégâts en moins."
+
+    def taken_cut(self, enemy, f, sweep):
+        return self.less if f is self.owner else 0
 
     def lure(self, enemy):
         return self.owner if self.fight.rng.random() < 0.5 else None
@@ -686,7 +773,12 @@ class _(Power):
 
 @of("Abismos", "Trident des abysses", "Ses coups ignorent {share:%} de la Défense.")
 class _(Power):
-    share = 1.0
+    share, dmg = 1.0, 0
+    fixed = ("share",)
+    learned, more = {"dmg": (0.15, 0.30)}, "+{dmg:%} de dégâts."
+
+    def damage_pct(self, f, enemy):
+        return self.dmg if f is self.owner else 0
 
     def pierce(self, f, enemy):
         return self.share if f is self.owner else 0
@@ -735,6 +827,12 @@ class _(Power):
 
 @of("Sandcrown", "Enfoui", "Intouchable pendant le 1er tour, mais n'attaque qu'ensuite.")
 class _(Power):
+    atk = 0
+    learned, more = {"atk": (0.08, 0.15)}, "+{atk:%} d'Attaque."
+
+    def attack_pct(self, f):
+        return self.atk if f is self.owner else 0
+
     def round_start(self):
         if self.fight.number == 1:
             self.owner.immune_until = max(self.owner.immune_until, 1)
@@ -754,6 +852,7 @@ class _(Power):
 @of("Slateback", "Peau d'ardoise", "Ne perd jamais plus de {cap:%} de ses PV en un seul coup.")
 class _(Power):
     cap = 0.25
+    learned = {"cap": (0.23, 0.21)}
 
     def guard(self, enemy, f, damage, sweep):
         return min(damage, max(1, round(f.max_hp * self.cap))) if f is self.owner else damage
@@ -800,8 +899,14 @@ class _(Power):
 
 @of("Dunegrasp", "Étreinte", "Tant qu'il est debout, les ennemis balaient tous les 4 tours au lieu de 3.")
 class _(Power):
+    less = 0
+    learned, more = {"less": (0.10, 0.20)}, "Leurs balayages font {less:%} de dégâts en moins."
+
     def sweep_delay(self):
         return 1
+
+    def taken_cut(self, enemy, f, sweep):
+        return self.less if sweep else 0
 
 
 @of("Sickle Mantis", "Exécution", "Achève les ennemis sous {below:%} de PV ; contre un boss, +{dmg:%} de dégâts à la place.")
@@ -944,6 +1049,12 @@ class _(Power):
 
 @of("Scarfwaddle", "Glissade", "Évite toujours le premier balayage.")
 class _(Power):
+    less = 0
+    learned, more = {"less": (0.30, 0.60)}, "Les suivants lui font {less:%} de dégâts en moins."
+
+    def taken_cut(self, enemy, f, sweep):
+        return self.less if sweep and f is self.owner else 0
+
     def foil(self, enemy, f, sweep):
         return f"{f.name} glisse sous le coup" if sweep and f is self.owner and self.once() else None
 
@@ -1003,11 +1114,16 @@ class _(Power):
 
 @of("Glacierback", "Mur de glace", "Encaisse seul le premier balayage, à la place de l'équipe, mais à pleine puissance.")
 class _(Power):
+    mult = 0
+    learned, more = {"mult": (1.0, 2.0)}, "Riposte alors à {mult:%}."
+
     def sweep(self, enemy):
         if not self.once():
             return False
         self.say(f"{self.owner.name} se dresse devant l'équipe.")
         self.fight.hit(enemy, self.owner, verb="touche", sweep=True)
+        if self.mult and self.owner.alive:
+            self.strike(enemy, self.mult, "riposte sur")
         return True
 
 
@@ -1056,20 +1172,22 @@ class _(Power):
 
 @of("Diamond Dog", "Éclat pur", "Intouchable un tour sur trois, dès le premier ; ces tours-là, +{atk:%} d'Attaque.")
 class _(Power):
-    atk = 0.80
+    atk, low = 0.80, 0
+    learned, more = {"low": (0.15, 0.30)}, "Les autres tours, +{low:%}."
 
     def round_start(self):
         if self.fight.number % 3 == 1:
             self.owner.immune_until = max(self.owner.immune_until, self.fight.number)
 
     def attack_pct(self, f):
-        return self.atk if f is self.owner and self.fight.number % 3 == 1 else 0
+        return (self.atk if self.fight.number % 3 == 1 else self.low) if f is self.owner else 0
 
 
 @of("Helida", "Dernier hiver", "Tant qu'elle est debout, tous les ennemis perdent {less:%} d'Attaque ; quand elle tombe, ils sont gelés pendant un tour.")
 class _(Power):
     posthumous = True
     less = 0.10
+    learned = {"less": (0.15, 0.20)}
 
     def enemy_cut(self, enemy):
         return self.less if self.owner.alive else 0
@@ -1084,6 +1202,7 @@ class _(Power):
 class _(Power):
     posthumous = True
     share = 0.30
+    learned = {"share": (0.45, 0.60)}
 
     def revive(self, f):
         fallen = [g for g in self.fight.team if not g.alive and not g.summoned]
@@ -1277,6 +1396,7 @@ class _(Power):
 class _(Power):
     posthumous = True
     dose, rounds = 0.40, 3
+    learned = {"dose": (0.70, 1.00)}
 
     def revive(self, f):
         if f is not self.owner or not self.once():
@@ -1412,12 +1532,15 @@ class _(Power):
 
 @of("Atrox", "Statue", "Une fois, sous {below:%} de PV, se change en pierre : intouchable pendant {rounds} tours.")
 class _(Power):
-    below, rounds = 0.4, 2
+    below, rounds, heal = 0.4, 2, 0
+    learned, more = {"heal": (0.20, 0.40)}, "Se soigne alors de {heal:%}."
 
     def struck(self, enemy, f, damage):
         if f is self.owner and f.alive and f.hp < f.max_hp * self.below and self.once():
             f.immune_until = max(f.immune_until, self.fight.number + self.rounds)
             self.say(f"{f.name} se change en pierre.", f)
+            if self.heal:
+                self.mend(f, self.heal)
 
 
 @of("Carrionfang", "Faim sans fin", "Chaque KO, allié ou ennemi, le soigne de {heal:%} et lui donne +{atk:%} d'Attaque.")
@@ -1473,10 +1596,14 @@ class _(Power):
 
 @of("Ossuarion", "Armée des os", "Chaque allié KO se relève une fois en squelette, à {share:%} de ses PV, jusqu'à la fin du tour suivant.")
 class _(Power):
-    share = 0.17
+    share, dmg = 0.17, 0
+    learned, more = {"dmg": (0.40, 0.80)}, "Les squelettes font +{dmg:%} de dégâts."
 
     def start(self):
         self.risen = {}
+
+    def damage_pct(self, f, enemy):
+        return self.dmg if id(f) in self.risen else 0
 
     def revive(self, f):
         if f is self.owner or f.summoned or id(f) in self.risen:
@@ -1496,6 +1623,8 @@ class _(Power):
 
 @of("Cerberus", "Gardien des enfers", "Tant qu'il est debout, chaque allié survit une fois à un coup fatal, avec 1 PV.")
 class _(Power):
+    learned, more = {"left": (0.20, 0.40)}, "Il récupère alors {left:%} de ses PV."
+
     def start(self):
         self.saved = set()
 

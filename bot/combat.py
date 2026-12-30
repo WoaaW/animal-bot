@@ -24,24 +24,24 @@ from dataclasses import dataclass, field
 from . import items as it
 from .abilities import HOOKS, POWERS, Power
 from .items import ITEM
-from .stats import STATS, profile_of, stat_bounds
+from .stats import STATS, ability_level, profile_of, stat_bounds, stat_of
 
 CRIT_MULT = 1.5
 # What the Scarabée du chaos may give: every ability but the zodiac's and the bosses'.
 MUTATIONS = tuple(n for n, p in POWERS.items() if not p.sign and not p.boss and n != "Ophiuchus")
 
 
-def working_abilities(names_by_member: list[tuple[str, ...]]) -> list[tuple[str, ...]]:
+def working_abilities(names_by_member: list[tuple[str, ...]], levels: list[int] | None = None) -> list[tuple[str, ...]]:
     """The abilities that work, member by member (in fight order): two copies
-    of a creature don't add up, only the first uses its own. What an Os gravé
-    gives (after the creature's own) always works."""
-    seen = set()
-    result = []
-    for names in names_by_member:
-        own, others = names[:1], names[1:]
-        result.append(others if own and own[0] in seen else names)
-        seen.update(own)
-    return result
+    of a creature don't add up, only the one whose ability has grown the most
+    (`levels`; the first among equals) uses its own. What an Os gravé gives
+    (after the creature's own) always works."""
+    levels = levels or [0] * len(names_by_member)
+    best = {}
+    for n, names in enumerate(names_by_member):
+        if names and (names[0] not in best or levels[n] > levels[best[names[0]]]):
+            best[names[0]] = n
+    return [names if not names or best[names[0]] == n else names[1:] for n, names in enumerate(names_by_member)]
 
 
 def working_items(kinds_by_member: list[tuple[str, ...]]) -> list[tuple[str, ...]]:
@@ -114,6 +114,7 @@ class Fighter:
     row: int = FRONT  # FRONT or BACK; the boss's is FRONT
     items: tuple[str, ...] = ()  # kinds (bot/items.py)
     abilities: tuple[str, ...] = ()  # creatures' names (abilities.POWERS): its own first, then an Os gravé's
+    level: int = 0  # its own ability's growth step, from its rank (stats.ability_level)
     tags: tuple[str, ...] = ()  # its zone, family and profile (bestiary.tags)
     hp: int = 0
     body_hp: int = 0  # an enemy's own hit points stat, for its clone
@@ -182,9 +183,10 @@ def team_fighter(rescue, animal, row: int, items=()) -> Fighter:
     pairs = [(i.kind, i.ability) if hasattr(i, "kind") else tuple(i) for i in items]
     engraved = (name for k, name in pairs if k == "os_grave" and name in POWERS)
     return Fighter(
-        animal.name, profile_of(animal).emoji, rescue.hp, rescue.attack, rescue.defense, rescue.dodge,
-        rescue.crit, rescue.attack_speed or 100, row, tuple(k for k, _ in pairs),
-        (animal.scientific_name, *engraved), tuple((animal.taxa or "").strip("|").split("|")), image=animal.image_url,
+        animal.name, profile_of(animal).emoji,
+        *(stat_of(rescue, animal, key) for key in ("hp", "attack", "defense", "dodge", "crit")),
+        rescue.attack_speed or 100, row, tuple(k for k, _ in pairs), (animal.scientific_name, *engraved),
+        ability_level(rescue, animal), tuple((animal.taxa or "").strip("|").split("|")), image=animal.image_url,
     )
 
 
@@ -311,7 +313,7 @@ class _Fight:
         self.powers: list[Power] = []
         self.hooks: dict[str, list] = {h: [] for h in HOOKS}
         at_work = [(f, [n for n in names if n in POWERS and not POWERS[n].boss])
-                   for f, names in zip(list(order), working_abilities([f.abilities for f in order]))]
+                   for f, names in zip(list(order), working_abilities([f.abilities for f in order], [f.level for f in order]))]
         self.abilities = {n for _, names in at_work for n in names}  # for Ophiuchus
         for f, names in at_work:
             times = 1 + f.has("crane_ancetre") + ("pangee" in self.held)
@@ -327,7 +329,7 @@ class _Fight:
 
     def grant(self, owner: Fighter, name: str, start: bool = True) -> None:
         """Put an ability to work for `owner`, at the start or mid-fight."""
-        power = POWERS[name](self, owner)
+        power = POWERS[name](self, owner, owner.level if name == owner.ability else 0)
         self.powers.append(power)
         for hook in power.hooked:
             self.hooks[hook].append((power, getattr(power, hook)))
@@ -745,6 +747,7 @@ class _Fight:
         absorbed = min(f.shield, damage)
         f.shield -= absorbed
         damage -= absorbed
+        saviour = None
         if damage >= f.hp:
             if ("sang_froid" in self.held and self.number <= it.SANG_FROID_ROUNDS
                     and not f.sang_froid_used and not f.summoned):
@@ -772,6 +775,8 @@ class _Fight:
             self.log("ko", "", attacker, f)
             if not attacker.enemy:
                 self.fallen(f)
+        elif saviour and saviour.left:
+            self.mend(saviour, f, f.max_hp * saviour.left)
         return damage, absorbed
 
     def fallen(self, f: Fighter) -> None:

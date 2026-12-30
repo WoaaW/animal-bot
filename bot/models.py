@@ -64,6 +64,10 @@ class Rescue(Base):
     attack_speed: Mapped[int] = mapped_column(default=0, server_default="0")  # hundredths of an attack a round
     # Fight team (bot/combat.py): 0 not in it, 1 front row, 2 back row.
     team: Mapped[int] = mapped_column(default=0, server_default="0")
+    # Copies of the same creature it has absorbed (bot/ranks.py), which give
+    # its rank (stats.rank_of), and the score they were worth.
+    absorbed: Mapped[int] = mapped_column(default=0, server_default="0")
+    absorbed_score: Mapped[int] = mapped_column(default=0, server_default="0")
 
     animal: Mapped[Animal] = relationship()
 

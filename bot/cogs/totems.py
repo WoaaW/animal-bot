@@ -16,6 +16,7 @@ from ..economy import (
     reserve_income,
 )
 from ..models import Animal, Rescue
+from ..stats import rank_of
 from .rolls import _fold, format_appeal, format_number, format_rate, format_reserve_bonus, format_wait, paginate, send_pages
 
 
@@ -37,7 +38,8 @@ def _income(row: tuple[Rescue, Animal]) -> int:
 
 def _label(row: tuple[Rescue, Animal]) -> str:
     rescue, animal = row
-    return f"{animal.name} {format_appeal(rescue.appeal)} · {_income(row)} {CURRENCY_NAME}/h"
+    rank = rank_of(rescue, animal)
+    return f"{animal.name} {format_appeal(rescue.appeal)}" + (f" · rang {rank}" if rank > 1 else "") + f" · {_income(row)} {CURRENCY_NAME}/h"
 
 
 def _pick(rows: list[tuple[Rescue, Animal]], query: str, *, in_reserve: bool) -> tuple[Rescue, Animal] | None:

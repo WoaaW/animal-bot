@@ -41,7 +41,10 @@ from ..economy import (
 )
 from ..models import Animal, CollectionWish, Rescue, Roll, Wish
 from ..settings import get_settings, settings_of
-from ..stats import STATS, format_stats, format_value, give_stats, has_stats, power, power_emoji, profile_of, stat_bounds
+from ..ranks import RankPlan, progress_text, rank_plans
+from ..stats import (
+    STATS, format_stats, format_value, give_stats, has_stats, power, power_emoji, profile_of, rank_of, stat_bounds,
+)
 from .detail_view import DetailView
 from .portal import announce_rescue
 
@@ -372,7 +375,11 @@ def add_stats_field(embed: discord.Embed, animal: Animal, rescues: list[Rescue])
         lines.append(f"{ARENA_BADGE} Boss d'une zone : ne se roll pas.")
     lines += [legend, f"Possibles : {ranges}"]
     ranked = sorted((r for r in rescues if r.hp), key=lambda r: power(r, animal), reverse=True)
-    copies = [f"{format_appeal(r.appeal)} · **{power(r, animal)}** · {format_stats(r)}" for r in ranked]
+    copies = [
+        f"{format_appeal(r.appeal)}" + (f" · rang {rank}" if (rank := rank_of(r, animal)) > 1 else "")
+        + f" · **{power(r, animal)}** · {format_stats(r, animal)}"
+        for r in ranked
+    ]
     shown = copies[:MAX_STAT_COPIES]
     while True:  # whole lines only, never an emoji cut in half
         more = [f"… et {len(copies) - len(shown)} autres"] if len(shown) < len(copies) else []
@@ -545,6 +552,7 @@ class RescueView(discord.ui.View):
                 unwished = result.rowcount > 0
             new_world = await worlds.record_key_acquisition(session, self.guild_id, interaction.user.id, self.animal.scientific_name)
             await session.commit()
+            rank_plan = await roller_rank(session, self.guild_id, interaction.user.id, self.animal)
         # A duplicate adds no species, so it can't complete anything.
         if any(a.id == self.animal.id for a in before):
             unlocked = []
@@ -565,7 +573,9 @@ class RescueView(discord.ui.View):
             f"{rarity_initials(self.animal)} ({format_appeal(self.appeal)}) !"
         )
         if rescue.hp:
-            message += f"\n{format_stats(rescue)}"
+            message += f"\n{format_stats(rescue, self.animal)}"
+        if rank_plan and (rank_plan.have or rank_plan.rank > 1):
+            message += f"\n{progress_text(rank_plan)}"
         for collection in unlocked:
             message += f"\nCollection complétée : **{collection.label}** (+{collection.bonus} % de revenu des totems)"
         for milestone in reached:
@@ -620,6 +630,15 @@ class RolledAnimal:
     wish_boosted: bool = False  # brought by the shop's wishlist boost
     pity: bool = False  # the dinosaur the pity guaranteed
     fossils_after: int = 0  # fragments held after one was found with this roll, else 0
+    rank: RankPlan | None = None  # where the roller's best copy is with its rank (bot/ranks.py)
+
+
+async def roller_rank(session, guild_id: int, user_id: int, animal: Animal) -> RankPlan | None:
+    """The rank of the player's best copy of `animal` and the copies at hand
+    for the next; None without a copy, or where there are no ranks."""
+    if not has_stats(animal.world):
+        return None
+    return next(iter(await rank_plans(session, guild_id, user_id, animal.id)), None)
 
 
 def _bonus_lines(roll: RolledAnimal) -> list[str]:
@@ -688,6 +707,8 @@ def roll_embed(roll: RolledAnimal, species: list[Animal], *, compact: bool = Fal
         copies = "\n".join(format_appeal(a) for a in roll.owned[:MAX_COPIES_SHOWN])
         if len(roll.owned) > MAX_COPIES_SHOWN:
             copies += f"\n+{len(roll.owned) - MAX_COPIES_SHOWN} autres"
+        if roll.rank:
+            copies += f"\n{progress_text(roll.rank)}"
         embed.add_field(name=f"Déjà dans ta réserve (×{len(roll.owned)})", value=copies, inline=False)
     return embed
 
@@ -758,6 +779,8 @@ def multi_roll_embed(rolled: list[RolledAnimal], roller: discord.abc.User) -> di
         )
         if roll.owned:
             line += f" · déjà ×{len(roll.owned)}"
+        if roll.rank and roll.rank.need:
+            line += f" · 🎖️ {roll.rank.count}"
         words = dinosaurs.WORDS[roll.animal.world]
         if roll.pity:
             line += f" · {words.emoji} garanti"
@@ -1069,9 +1092,11 @@ def reserve_pages(
         # Stored as naive UTC. A Discord timestamp shows in each viewer's
         # own timezone and date format.
         first = int(rescues[0].rescued_at.replace(tzinfo=timezone.utc).timestamp())
-        rescues.sort(key=lambda r: -r.appeal)
+        rescues.sort(key=lambda r: (-r.appeal, -(r.absorbed or 0)))
         shown = " ".join(
-            f"{r.appeal}{SIX_STAR if r.appeal > BASE_MAX_APPEAL else '★'}" for r in rescues[:MAX_COPIES_SHOWN]
+            f"{r.appeal}{SIX_STAR if r.appeal > BASE_MAX_APPEAL else '★'}"
+            + (f" (rang {rank})" if (rank := rank_of(r, a)) > 1 else "")
+            for r in rescues[:MAX_COPIES_SHOWN]
         )
         if len(rescues) > MAX_COPIES_SHOWN:
             shown += f" +{len(rescues) - MAX_COPIES_SHOWN}"
@@ -1324,6 +1349,8 @@ class Rolls(commands.Cog):
                         )
                     ).scalars()
                 )
+                if roll.owned:
+                    roll.rank = await roller_rank(session, gid, ctx.author.id, roll.animal)
                 roll.wishers = list(
                     (
                         await session.execute(
@@ -1770,6 +1797,7 @@ class Rolls(commands.Cog):
             found = next((a for a in animals if _fold(a.name) == needle), None)
             copies: list[tuple[int, bool]] = []
             stat_copies: list[Rescue] = []
+            rank_plan = None
             if ctx.guild is not None:
                 species = await rescued_species(session, gid, ctx.author.id)
                 if found is not None:
@@ -1785,6 +1813,7 @@ class Rolls(commands.Cog):
                             )
                         ).tuples()
                     )
+                    rank_plan = await roller_rank(session, gid, ctx.author.id, found)
                     if has_stats(world):
                         stat_copies = list(
                             (
@@ -1821,6 +1850,8 @@ class Rolls(commands.Cog):
             lines.append(f"{len(copies)} exemplaire(s) dans ta réserve")
             if ranked:
                 lines.append(f"Meilleur : {format_appeal(ranked[0].appeal)} · {power_emoji()} {power(ranked[0], found)}")
+            if rank_plan:
+                lines.append(progress_text(rank_plan))
             if found.boss:
                 lines.append("Boss d'une zone : ne se roll pas.")
             summary.add_field(name="Combat", value="\n".join(lines), inline=False)

@@ -49,12 +49,12 @@ assert len(GIVE_OPTIONS) == len(WANT_OPTIONS) == MAX_TRADE_ANIMALS
 def _pick_copy(rows: list[tuple[Rescue, Animal]], query: str, taken: set[int]) -> tuple[Rescue, Animal] | None:
     """The copy `query` names, other than those already `taken` in this offer.
     Autocomplete sends "#<rescue id>"; a typed name picks the weakest copy,
-    preferring one outside the reserve."""
+    preferring one outside the reserve, and without ranks."""
     if query.startswith("#") and query[1:].isdigit():
         return next((row for row in rows if row[0].id == int(query[1:]) and row[0].id not in taken), None)
     needle = _fold(query)
     matches = [row for row in rows if _fold(row[1].name) == needle and row[0].id not in taken]
-    return min(matches, key=lambda row: (row[0].in_reserve, _income(row))) if matches else None
+    return min(matches, key=lambda row: (row[0].in_reserve, row[0].absorbed, _income(row))) if matches else None
 
 
 def _describe(rows: list[tuple[Rescue, Animal]]) -> str:

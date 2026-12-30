@@ -16,7 +16,7 @@ import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
-from .abilities import POWERS
+from .abilities import GROWTH, POWERS
 
 DATA = Path(__file__).parent / "data" / "bestiary.json"
 WORLD = 2
@@ -75,11 +75,15 @@ class Ability:
     label: str
     effect: str
     playable: bool = True  # in the fights
+    grown: tuple[str, ...] = ()  # the effect at each growth step (abilities.GROWTH)
 
 
 ENTRIES: list[dict] = json.loads(DATA.read_text())
 ABILITIES = {
-    e["name"]: Ability(POWERS[e["name"]].label, POWERS[e["name"]].effect()) if e["name"] in POWERS
+    e["name"]: Ability(
+        POWERS[e["name"]].label, POWERS[e["name"]].effect(),
+        grown=tuple(POWERS[e["name"]].effect(step) for step in range(1, len(GROWTH))),
+    ) if e["name"] in POWERS
     else Ability(e["ability"], e["effect"], playable=False)
     for e in ENTRIES
 }
@@ -92,9 +96,10 @@ def ability_of(animal) -> Ability | None:
     return ABILITIES.get(animal.scientific_name) if animal.world == WORLD else None
 
 
-def ability_text(ability: Ability) -> str:
-    """"✨ **Rubis vivant** : Renvoie sur les ennemis…"."""
-    text = f"✨ **{ability.label}** : {ability.effect}"
+def ability_text(ability: Ability, level: int = 0) -> str:
+    """"✨ **Rubis vivant** : Renvoie sur les ennemis…", as it is at a growth
+    step (stats.ability_level)."""
+    text = f"✨ **{ability.label}** : {(ability.effect, *ability.grown)[level]}"
     return text if ability.playable else f"{text} *(pour les futurs raids)*"
 
 
