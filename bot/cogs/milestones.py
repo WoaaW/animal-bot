@@ -79,7 +79,7 @@ class Milestones(commands.Cog):
             description=(
                 f"Sauve toutes les {whole} pour compléter son milestone : "
                 f"tu gagnes son badge et +{MILESTONE_POINTS_BONUS} % de {currency(world)} "
-                "(rolls et totems) tant que tu gardes toutes ses espèces. "
+                f"(rolls et {'totems' if world == 1 else 'aventures'}) tant que tu gardes toutes ses espèces. "
                 f"{shown}.\n\n"
                 + "\n".join(lines)
             ),

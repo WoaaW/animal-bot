@@ -11,7 +11,7 @@ import discord
 from discord.ext import commands
 from sqlalchemy import select
 
-from .. import teams, worlds, zones
+from .. import adventures, teams, worlds, zones
 from ..bestiary import ABILITIES, ability_of, ability_text
 from ..combat import (
     BACK, FRONT, MAX_BACK, MAX_ROUNDS, ROW_LABEL, team_slots, working_items,
@@ -303,6 +303,7 @@ class Fights(commands.Cog):
                 lines.append(
                     f"{profile_of(a).emoji} **{a.name}** · {power_emoji()} {power(r, a)}"
                     + (f" · rang {rank}" if (rank := rank_of(r, a)) > 1 else "")
+                    + (" · 🧭 en aventure" if adventures.is_away(r) else "")
                     + (f" · {format_appeal(r.appeal)}" if detailed else "")
                     + (f" · ✨ {ability.label}" if ability and not detailed else "")
                     + (f"\n  {format_stats(r, a)}" if detailed else "")
@@ -325,6 +326,8 @@ class Fights(commands.Cog):
             warnings.append(twice)
         if len(kept) != len(team):
             warnings.append("Certains animaux ne tiennent pas dans l’équipe de combat.")
+        if any(adventures.is_away(r) for r, _ in team):
+            warnings.append("Pas de combat tant qu'un membre de l'équipe est en aventure.")
         if warnings:
             embed.add_field(name="⚠️ Attention", value="\n".join(warnings), inline=False)
         if detailed:
@@ -358,7 +361,7 @@ class Fights(commands.Cog):
             await ctx.send(f"Tu n'as pas de **{name}** dans ta réserve.")
         elif change.failure == "full":
             await ctx.send(
-                f"Ton équipe est complète ({change.size} place{'s' if change.size > 1 else ''}, autant que de places de totems). "
+                f"Ton équipe est complète ({change.size} place{'s' if change.size > 1 else ''}, plus dans `{PREFIX}shop`). "
                 f"Retire d'abord un animal avec `{PREFIX}team remove`."
             )
         elif change.failure == "back_full":
@@ -431,6 +434,11 @@ class Fights(commands.Cog):
             if not team:
                 await session.rollback()
                 await ctx.send(f"Ton équipe est vide : `{PREFIX}team add <animal>`.")
+                return
+            if away := await adventures.away_team(session, gid, ctx.author.id):
+                refusal = adventures.away_text(away, f"{PREFIX}adventure")  # before the rollback forgets them
+                await session.rollback()
+                await ctx.send(refusal)
                 return
             if level is None:
                 won, _ = await zones.progress(session, gid, ctx.author.id)

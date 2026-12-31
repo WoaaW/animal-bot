@@ -60,10 +60,10 @@ def rank_embed(plan: RankPlan, notice: str = "") -> discord.Embed:
         ))
     hints = []
     if any(r.absorbed for r in plan.kept):
-        hints.append("Un autre exemplaire a déjà des rangs, mais il est protégé (totem, équipe ou item équipé) : "
+        hints.append("Un autre exemplaire a déjà des rangs, mais il est protégé (équipe, aventure ou item équipé) : "
                      "libère-le pour les transmettre à celui-ci.")
     elif plan.need and not plan.ready and plan.kept:
-        hints.append("Tes totems, ton équipe et les exemplaires équipés ne sont jamais sacrifiés.")
+        hints.append("Ton équipe, les créatures en aventure et les exemplaires équipés ne sont jamais sacrifiés.")
     if plan.better:
         hints.append("Tu en as un avec une meilleure aura : ses rangs te serviraient plus longtemps.")
     if hints:

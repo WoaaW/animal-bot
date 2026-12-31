@@ -1,7 +1,8 @@
 import discord
 from discord.ext import commands
 
-from .. import dinosaurs, worlds
+from .. import adventures, dinosaurs, worlds
+from ..config import PREFIX
 from ..db import SessionLocal
 from ..stats import format_stats
 from ..economy import (
@@ -168,13 +169,17 @@ def shop_embed(status: PlayerStatus) -> discord.Embed:
         f"🔺 Place de totem — {_cost(status, 'reserve')}",
         f"Jusqu'à **{status.max_reserve}** `/totem`." if reserve_maxed
         else f"Jusqu'à {status.max_reserve} → **{status.max_reserve + 1}** `/totem`.",
+    ) if status.first_world else (  # past it, the places are the team's and the adventures'
+        f"🔺 Place de groupe — {_cost(status, 'reserve')}",
+        "Jusqu'à " + (f"**{status.max_reserve}**" if reserve_maxed else f"{status.max_reserve} → **{status.max_reserve + 1}**")
+        + " créatures dans ton équipe et en aventure.",
     )
     appeal_maxed = upgrade_maxed("appeal", status.appeal_level)
     fields["appeal"] = (
         f"🟣 Aura {'' if appeal_maxed else f'niveau {status.appeal_level + 1} '}— {_cost(status, 'appeal')}",
         "Plus de chances de tirer des animaux avec une bonne aura. "
         + (f"Dès le niveau {SIX_STAR_LEVEL}, les animaux **6 étoiles** ({SIX_STAR * (BASE_MAX_APPEAL + 1)}, "
-           f"×{APPEAL[BASE_MAX_APPEAL + 1][1]} de revenu en totem), jusqu'à {SIX_STAR_MAX_CHANCE} % au niveau {MAX_APPEAL_LEVEL}.\n")
+           f"×{APPEAL[BASE_MAX_APPEAL + 1][1]} de revenu en {'totem' if status.first_world else 'aventure'}), jusqu'à {SIX_STAR_MAX_CHANCE} % au niveau {MAX_APPEAL_LEVEL}.\n")
         + f"Tes chances : {_format_appeal_odds(appeal_odds(status.appeal_level))}"
         + ("" if appeal_maxed else
            f"\nAu niveau suivant : {_format_appeal_odds(appeal_odds(status.appeal_level + 1))}"),
@@ -303,6 +308,8 @@ class ShopView(discord.ui.View):
             "wish": self.wish,
             "fossil": self.fossil,
         }
+        if not self.status.first_world:
+            self.reserve.label = "Place de groupe"
         # Past five buttons, discord.py starts a second row.
         self.clear_items()
         for upgrade in visible_upgrades(self.status):
@@ -482,6 +489,7 @@ class Economy(commands.Cog):
             status = await get_status(session, gid, ctx.author.id)
             reserve = await get_reserve_status(session, gid, ctx.author.id)
             pity = await dino_pity(session, gid, ctx.author.id)
+            adventure = await adventures.current(session, gid, ctx.author.id) if gid < 0 else None
 
         claims = f"Claims : **{status.claims}/{status.max_claims}**"
         if status.bonus_claims:
@@ -494,11 +502,11 @@ class Economy(commands.Cog):
             + (f" (+{status.bonus_rolls} bonus)" if status.bonus_rolls else "")
             + f" (recharge dans {format_wait(seconds_until_reset())}).\n"
             f"{claims}\n"
-            f"Totems : **{reserve.used}/{reserve.max_slots}**, {format_rate(reserve.rate)} {_currency(status)}/h"
-            + format_reserve_bonus(reserve)
-            + ", "
-            f"**{reserve.pending}** à récolter (avec `/totem` ou `/shop`).\n"
-            f"Niveau de chance : **{status.luck_level}** · niveau d'aura : **{status.appeal_level}**\n"
+            + (f"Totems : **{reserve.used}/{reserve.max_slots}**, {format_rate(reserve.rate)} {_currency(status)}/h"
+               + format_reserve_bonus(reserve)
+               + f", **{reserve.pending}** à récolter (avec `/totem` ou `/shop`).\n" if gid > 0
+               else f"Aventure : {adventures.summary(adventure)} (`{PREFIX}adventure`)\n")
+            + f"Niveau de chance : **{status.luck_level}** · niveau d'aura : **{status.appeal_level}**\n"
             f"Échanges restants aujourd'hui : **{status.trades_left}**"
             + _special_line(status)
             + _dino_lines(status)

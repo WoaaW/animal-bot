@@ -199,7 +199,7 @@ class ZodiacTests(DatabaseFileTests):
         view.stop()
         self.assertIn("Espèces : **2/132**", view.embeds[0].description)  # the boss doesn't count
         self.assertNotIn("collection", view.embeds[0].description)
-        self.assertEqual(list(view.tabs), ["Totems", "Réserve", "Milestones"])
+        self.assertEqual(list(view.tabs), ["Équipe", "Réserve", "Milestones"])
 
     async def test_no_collections_on_the_screens(self):
         async with self.sessions() as session:
@@ -220,7 +220,7 @@ class ZodiacTests(DatabaseFileTests):
             await Top(None).top.callback(Top(None), ctx)
         view = ctx.send.await_args.kwargs["view"]
         view.stop()
-        self.assertEqual([b.label for b in view.children], ["Score", "Revenu", "Runes"])
+        self.assertEqual([b.label for b in view.children], ["Score", "Runes"])
         self.assertNotIn("Crocs", str(reserve_pages([(POOL["Kitsune"], Rescue(id=1, appeal=3, rescued_at=datetime(2026, 12, 31)))],
                                                     MEMBER)[0].to_dict()))
 

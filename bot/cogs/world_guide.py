@@ -3,6 +3,7 @@ enters one for the first time (!world, bot/cogs/worlds.py), and again from
 !camp's Guide button. Numbers come from the game's constants."""
 import discord
 
+from ..adventures import DURATIONS, HOME_BONUS
 from ..bestiary import HABITATS
 from ..combat import BACK_DAMAGE, MAX_BACK
 from ..config import PREFIX
@@ -23,7 +24,7 @@ def guide_embed(world: int) -> discord.Embed | None:
     embed = discord.Embed(
         title=f"{WORLD[2].emoji} Bienvenue dans {WORLD[2].name} !",
         description=(
-            f"Ici, tu repars de zéro : la monnaie, ce sont les **{currency(2)}**, et la boutique, la réserve et les totems sont propres à ce monde. "
+            f"Ici, tu repars de zéro : la monnaie, ce sont les **{currency(2)}**, et la boutique et la réserve sont propres à ce monde. "
             "Les commandes que tu connais y marchent pareil. Ton ancien monde t'attend, intact : "
             f"`{PREFIX}world 1`.\n\n"
             "Fini les vrais animaux : ici vivent **des créatures de légende, et elles se battent !**"
@@ -44,7 +45,7 @@ def guide_embed(world: int) -> discord.Embed | None:
     )
     embed.add_field(
         name="🐾 3. Forme ton équipe",
-        value=f"Autant de créatures que de places de totem ({places} au départ, plus dans `{PREFIX}shop`). "
+        value=f"Autant de créatures que de places ({places} au départ, plus dans `{PREFIX}shop`). "
               f"L'avant encaisse : mets-y tes {tanks}. L'arrière ({MAX_BACK} au plus) frappe "
               f"{round((BACK_DAMAGE - 1) * 100)} % plus fort tant que l'avant tient.",
         inline=False,
@@ -65,20 +66,27 @@ def guide_embed(world: int) -> discord.Embed | None:
     )
     embed.add_field(
         name="⚔️ 6. Traverse les zones",
-        value=f"{len(ZONES)} zones de {FIGHTS_PER_ZONE} combats, avec un boss au bout de chacune : lui aussi a une capacité, "
-              "lis-la avant de l'affronter. Perdre ne coûte rien. Chaque combat gagné rapporte des runes et un item, "
-              f"et tu peux en rejouer {REPLAY_WINS} par jour pour en avoir encore.",
+        value=f"{len(ZONES)} zones de {FIGHTS_PER_ZONE} combats, avec un boss au bout de chacune : "
+              "lis sa capacité avant de l'affronter. Perdre ne coûte rien. Chaque victoire rapporte des runes et un item, "
+              f"et {REPLAY_WINS} combats par jour se rejouent.",
         inline=False,
     )
     embed.add_field(
         name="🎒 7. Équipe tes items",
         value=f"Jusqu'à {ITEMS_PER_ANIMAL} par créature, et un seul item mythique actif par équipe. "
-              f"Tous les items du jeu et leurs effets : `{PREFIX}items all`.",
+              f"Tous les items : `{PREFIX}items all`.",
+        inline=False,
+    )
+    embed.add_field(
+        name="🧭 8. Pars en aventure",
+        value=f"Envoie un groupe {', '.join(map(str, list(DURATIONS)[:-1]))} ou {list(DURATIONS)[-1]} h dans une contrée "
+              f"(`{PREFIX}adventure`) : il rapporte des {currency(2)}, {HOME_BONUS} % de plus pour une créature chez elle. "
+              "Si ton équipe part, elle ne combat plus jusqu'au retour.",
         inline=False,
     )
     embed.add_field(
         name=f"🏕️ Commence ici : {PREFIX}camp",
-        value="Rolls, équipe, items et combats : tout s'y fait avec des boutons. Tu y retrouveras aussi ce guide.",
+        value="Rolls, équipe, items, combats et aventures : tout s'y fait avec des boutons.",
         inline=False,
     )
     return embed

@@ -145,7 +145,9 @@ class Top(commands.Cog):
         # One page per ranking. Mentions inside embeds show names without pinging.
         rankings = [
             ("Score", "Score", _ranking(score, format_number, ctx.author.id)),
-            ("Revenu", f"Revenu des totems ({currency(world)}/h)", _ranking(income, format_rate, ctx.author.id)),
+            # Past world 1, adventures replace the totems: no steady income.
+            *([("Revenu", f"Revenu des totems ({currency(world)}/h)", _ranking(income, format_rate, ctx.author.id))]
+              if world == 1 else []),
             *([(
                 "Collections",
                 f"Collections complétées (sur {len(collections_of(world))})",

@@ -17,7 +17,7 @@ from .dinosaurs import (
     DINO_GROUPS, DINO_TIER, FOSSIL_PRICE, FOSSILS_PER_DINO, HUNT_WEIGHT, NO_DINOS, DinoBonus, active_dinos,
     owned_dino_bonus, perk_changes, world_dinos,
 )
-from .models import Animal, PlayerState, Rescue, Wish
+from .models import Adventure, Animal, PlayerState, Rescue, Wish
 from .settings import get_settings
 from .items import unequip_rescue
 
@@ -496,12 +496,14 @@ async def give_special_rolls(session: AsyncSession, guild_id: int, user_id: int,
 
 async def reset_player(session: AsyncSession, guild_id: int, user_id: int) -> None:
     """Wipe a player's points, counters, upgrades and prestige (not their rescues).
-    Their reserve is emptied too, since its extra slots are gone. Doesn't commit."""
+    Their reserve is emptied too, since its extra slots are gone, and their
+    adventure called off (bot/adventures.py). Doesn't commit."""
     await session.execute(delete(PlayerState).where(*_player(guild_id, user_id)))
+    await session.execute(delete(Adventure).where(Adventure.guild_id == guild_id, Adventure.user_id == user_id))
     await session.execute(
         update(Rescue)
         .where(Rescue.guild_id == guild_id, Rescue.user_id == user_id)
-        .values(in_reserve=False)
+        .values(in_reserve=False, away_until=0)
         .execution_options(synchronize_session=False)
     )
 
@@ -939,8 +941,8 @@ class TradeSide:
 @dataclass
 class TradeResult:
     # None on success, else why it failed ("reserve": the animal is in its
-    # owner's reserve, "moved": it isn't theirs anymore, "limit": no trade left
-    # today) and whose side failed. The caller must not commit a failed trade.
+    # owner's reserve, "away": on an adventure, "moved": it isn't theirs
+    # anymore, "limit": no trade left today) and whose side failed. The caller must not commit a failed trade.
     failure: str | None = None
     failed_user_id: int | None = None
     # user id → collections gained or lost by this trade.
@@ -963,7 +965,8 @@ async def _give_rescue(session: AsyncSession, guild_id: int, rescue_id: int, fro
     the transfer's, as /reserve shows when the owner got the animal."""
     result = await session.execute(
         update(Rescue)
-        .where(Rescue.id == rescue_id, Rescue.guild_id == guild_id, Rescue.user_id == from_id, ~Rescue.in_reserve)
+        .where(Rescue.id == rescue_id, Rescue.guild_id == guild_id, Rescue.user_id == from_id, ~Rescue.in_reserve,
+               Rescue.away_until <= int(time.time()))
         # Out of the giver's fight team (bot/combat.py), it doesn't join the receiver's.
         .values(user_id=to_id, rescued_at=datetime.utcnow(), traded_at=datetime.utcnow(), team=0)
         .execution_options(synchronize_session=False)
@@ -981,10 +984,11 @@ async def _give_rescue(session: AsyncSession, guild_id: int, rescue_id: int, fro
             if gained is not None and worlds_unlocked is not None:
                 worlds_unlocked[user_id] = gained
         return None
-    in_reserve = await session.scalar(
-        select(Rescue.in_reserve).where(Rescue.id == rescue_id, Rescue.guild_id == guild_id, Rescue.user_id == from_id)
-    )
-    return "reserve" if in_reserve else "moved"
+    kept = (await session.execute(
+        select(Rescue.in_reserve, Rescue.away_until)
+        .where(Rescue.id == rescue_id, Rescue.guild_id == guild_id, Rescue.user_id == from_id)
+    )).one_or_none()
+    return "moved" if kept is None else "reserve" if kept.in_reserve else "away"
 
 
 async def _consume_trade(session: AsyncSession, guild_id: int, user_id: int) -> bool:

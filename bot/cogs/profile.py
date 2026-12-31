@@ -2,11 +2,13 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from .. import worlds
+from .. import adventures, teams, worlds
+from ..bestiary import ability_of, ability_text
 from ..db import SessionLocal
-from ..economy import animal_score, completed_milestones, currency, get_reserve_status, milestone_bonus, reserve_income
+from ..economy import animal_score, completed_milestones, currency, get_reserve_status, milestone_bonus
 from ..milestones import milestones_of
 from ..models import Animal, Rescue
+from ..stats import ability_level, has_stats, power, power_emoji, rank_of
 from ..species_collections import collections_of, completed, rescued_species
 from .totems import _income, _rescues
 from .rolls import MENU_COLOR, animal_embed, animal_header, format_appeal, format_number, format_rate, format_reserve_bonus, reserve_pages
@@ -21,9 +23,18 @@ def _animal_page(row: tuple[Rescue, Animal], number: int, total: int) -> discord
     embed.description = animal_header(animal)
     embed.add_field(
         name="Aura",
-        value=f"{format_appeal(rescue.appeal)} · {reserve_income(animal.rarity, rescue.appeal)} {currency(animal.world)}/h comme animal-totem",
+        value=f"{format_appeal(rescue.appeal)} · {_income(row)} {currency(animal.world)}/h "
+        + ("comme animal-totem" if animal.world == 1 else "en aventure"),
         inline=False,
     )
+    if has_stats(animal.world):
+        rank = rank_of(rescue, animal)
+        embed.add_field(
+            name="Puissance",
+            value=f"{power_emoji()} **{power(rescue, animal)}**" + (f" · rang {rank}" if rank > 1 else "")
+            + (f"\n{ability_text(ability, ability_level(rescue, animal))}" if (ability := ability_of(animal)) else ""),
+            inline=False,
+        )
     # Keeps the Wikipedia credit animal_embed sets.
     credit = f" · {embed.footer.text}" if embed.footer.text else ""
     embed.set_footer(text=f"Animal {number}/{total}{credit}")
@@ -31,7 +42,7 @@ def _animal_page(row: tuple[Rescue, Animal], number: int, total: int) -> discord
 
 
 class ProfileView(discord.ui.View):
-    """Under the fixed summary, one tab per part of the profile (totems,
+    """Under the fixed summary, one tab per part of the profile (totems or team,
     reserve, milestones, collections), each with its own pages and ◀️▶️ when it has
     several. Only the invoker clicks, since the message is public."""
 
@@ -124,13 +135,16 @@ class Profile(commands.Cog):
             reserve = await get_reserve_status(session, gid, target.id)
             species = await rescued_species(session, gid, target.id)
             pool = await worlds.pool(session, gid)
+            # Past world 1, adventures and a fight team replace the totems.
+            totems_here = world == 1
+            adventure = None if totems_here else await adventures.current(session, gid, target.id)
+            team = [] if totems_here else await teams.team_of(session, gid, target.id)
         # A boss can't be obtained: it isn't a species to find.
         pool_size = sum(not a.boss for a in pool)
         found = sum(not a.boss for a in species)
         owned = await _rescues(gid, target.id)
         score = sum(animal_score(animal.rarity, rescue.appeal) + rescue.absorbed_score for rescue, animal in owned)
-        rows = [row for row in owned if row[0].in_reserve]
-        rows.sort(key=_income, reverse=True)
+        rows = sorted((row for row in owned if row[0].in_reserve), key=_income, reverse=True) if totems_here else team
 
         collections = collections_of(world)  # none past the first world
         badges = " ".join(m.badge for m in reached) or "Aucun pour l'instant"
@@ -142,20 +156,21 @@ class Profile(commands.Cog):
                 + f"\nBadges : {badges}\n"
                 f"Espèces : **{found}/{pool_size}**"
                 + (f" · collections : **{len(completed(species))}/{len(collections)}**" if collections else "") + "\n"
-                f"Totems : **{reserve.used}/{reserve.max_slots}**, {format_rate(reserve.rate)} {currency(world)}/h"
-                + format_reserve_bonus(reserve)
+                + (f"Totems : **{reserve.used}/{reserve.max_slots}**, {format_rate(reserve.rate)} {currency(world)}/h"
+                   + format_reserve_bonus(reserve) if totems_here else f"Aventure : {adventures.summary(adventure)}")
             ),
             color=MENU_COLOR,
         )
         summary.set_thumbnail(url=target.display_avatar.url)
 
-        totems = [_animal_page(row, number, len(rows)) for number, row in enumerate(rows, 1)]
+        chosen = [_animal_page(row, number, len(rows)) for number, row in enumerate(rows, 1)]
         animals = reserve_pages([(animal, rescue) for rescue, animal in owned], target)
         for page in animals:
             # The summary above already shows the avatar.
             page.set_thumbnail(url=None)
         tabs = {
-            "Totems": totems or [_empty("Aucun totem pour l'instant.")],
+            **({"Totems": chosen or [_empty("Aucun totem pour l'instant.")]} if totems_here else
+               {"Équipe": chosen or [_empty("Aucune créature dans l'équipe pour l'instant.")]}),
             "Réserve": animals if owned else [_empty("Aucun animal sauvé pour l'instant.")],
             "Milestones": [Milestones._overview(target, species, pool, world)],
         }

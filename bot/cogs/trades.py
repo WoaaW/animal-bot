@@ -3,6 +3,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from .. import worlds
+from ..adventures import is_away
 from ..db import SessionLocal
 from ..dinosaurs import DINO_TRADE_DELAY
 from ..economy import (
@@ -50,12 +51,12 @@ assert len(GIVE_OPTIONS) == len(WANT_OPTIONS) == MAX_TRADE_ANIMALS
 def _pick_copy(rows: list[tuple[Rescue, Animal]], query: str, taken: set[int]) -> tuple[Rescue, Animal] | None:
     """The copy `query` names, other than those already `taken` in this offer.
     Autocomplete sends "#<rescue id>"; a typed name picks the weakest copy,
-    preferring one outside the reserve, and without ranks."""
+    preferring one outside the reserve, at home, and without ranks."""
     if query.startswith("#") and query[1:].isdigit():
         return next((row for row in rows if row[0].id == int(query[1:]) and row[0].id not in taken), None)
     needle = _fold(query)
     matches = [row for row in rows if _fold(row[1].name) == needle and row[0].id not in taken]
-    return min(matches, key=lambda row: (row[0].in_reserve, row[0].absorbed, _income(row))) if matches else None
+    return min(matches, key=lambda row: (row[0].in_reserve, is_away(row[0]), row[0].absorbed, _income(row))) if matches else None
 
 
 def _describe(rows: list[tuple[Rescue, Animal]]) -> str:
@@ -122,6 +123,8 @@ class TradeView(discord.ui.View):
         who = f"<@{result.failed_user_id}>"
         if result.failure == "reserve":
             return f"Échange impossible : un animal de {who} est un de ses totems (`/totem remove`). L'offre reste ouverte."
+        if result.failure == "away":
+            return f"Échange impossible : un animal de {who} est en aventure. L'offre reste ouverte."
         if result.failure == "limit":
             return (
                 f"Échange impossible : {who} a déjà fait ses {MAX_TRADES_PER_DAY} échanges du jour "
@@ -262,6 +265,9 @@ class Trades(commands.Cog):
                 if row[0].in_reserve:
                     await ctx.send(f"**{row[1].name}** est un de tes totems : retire-le d'abord avec `/totem remove`.")
                     return
+                if is_away(row[0]):
+                    await ctx.send(f"**{row[1].name}** est en aventure, retour <t:{row[0].away_until}:R>.")
+                    return
                 given.append(row)
         wanted: list[tuple[Rescue, Animal]] = []
         if offer.wants():
@@ -278,6 +284,12 @@ class Trades(commands.Cog):
                 if row[0].in_reserve:
                     await ctx.send(
                         f"**{row[1].name}** est un totem de {member.mention}, qui doit d'abord le retirer.",
+                        allowed_mentions=discord.AllowedMentions.none(),
+                    )
+                    return
+                if is_away(row[0]):
+                    await ctx.send(
+                        f"**{row[1].name}** est en aventure pour {member.mention}, retour <t:{row[0].away_until}:R>.",
                         allowed_mentions=discord.AllowedMentions.none(),
                     )
                     return
@@ -329,7 +341,7 @@ class Trades(commands.Cog):
         if interaction.guild is None:
             return []
         taken = _taken_in_options(interaction, tuple(o for o in GIVE_OPTIONS if o != option))
-        rows = [row for row in await _rescues(await worlds.scope(interaction.guild.id, interaction.user.id), interaction.user.id) if row[0].id not in taken]
+        rows = [row for row in await _rescues(await worlds.scope(interaction.guild.id, interaction.user.id), interaction.user.id) if row[0].id not in taken and not is_away(row[0])]
         return _choices(rows, current, in_reserve=False)
 
     async def _want_choices(self, interaction: discord.Interaction, current: str, option: str):
@@ -337,7 +349,7 @@ class Trades(commands.Cog):
         if interaction.guild is None or member is None:
             return []
         taken = _taken_in_options(interaction, tuple(o for o in WANT_OPTIONS if o != option))
-        rows = [row for row in await _rescues(await worlds.scope(interaction.guild.id, interaction.user.id), member.id) if row[0].id not in taken]
+        rows = [row for row in await _rescues(await worlds.scope(interaction.guild.id, interaction.user.id), member.id) if row[0].id not in taken and not is_away(row[0])]
         return _choices(rows, current, in_reserve=False)
 
     # One callback per option (autocomplete needs one per parameter); each

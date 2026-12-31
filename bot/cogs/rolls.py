@@ -12,6 +12,7 @@ from discord.ext import commands
 from sqlalchemy import delete, func, select
 
 from .. import bestiary, dinosaurs, milestones, worlds
+from ..adventures import hourly_income, is_away
 from ..species_collections import Collection, collections_of, completed, progress, rescued_species
 from ..db import SessionLocal
 from ..economy import (
@@ -35,7 +36,6 @@ from ..economy import (
     get_reserve_status,
     get_status,
     milestone_points,
-    reserve_income,
     roll_appeal,
     seconds_until_reset,
     seconds_until_special_reset,
@@ -334,8 +334,9 @@ def add_collections_field(embed: discord.Embed, animal: Animal, species: list[An
 
 
 def add_copies_field(embed: discord.Embed, animal: Animal, copies: list[tuple[int, bool]]) -> None:
-    """The player's copies of `animal`, as (appeal, is a totem), grouped by
-    appeal, best first: one line per appeal at most, so it can't overflow."""
+    """The player's copies of `animal`, as (appeal, is a totem, or away on an
+    adventure past world 1), grouped by appeal, best first: one line per
+    appeal at most, so it can't overflow."""
     if not copies:
         embed.add_field(name="Dans ta réserve", value="Tu n'en as aucun.", inline=False)
         return
@@ -344,8 +345,10 @@ def add_copies_field(embed: discord.Embed, animal: Animal, copies: list[tuple[in
         count = sum(1 for a, _ in copies if a == appeal)
         totems = sum(1 for a, totem in copies if a == appeal and totem)
         line = f"{format_appeal(appeal)}" + (f" ×{count}" if count > 1 else "")
-        line += f" · {reserve_income(animal.rarity, appeal)} {currency(animal.world)}/h en totem"
-        if totems:
+        line += f" · {hourly_income(animal, appeal)} {currency(animal.world)}/h en {'totem' if animal.world == 1 else 'aventure'}"
+        if totems and animal.world != 1:
+            line += " · 🧭 en route"
+        elif totems:
             line += f" · 🔺 {'totem' if totems == 1 else f'{totems} totems'}"
         lines.append(line)
     embed.add_field(name=f"Dans ta réserve (×{len(copies)})", value="\n".join(lines), inline=False)
@@ -456,6 +459,92 @@ def _new_sign(before: list[Animal], animal: Animal) -> str:
     return text
 
 
+async def rescue_animal(session, guild_id: int, scope: int, user: discord.abc.User, animal: Animal, appeal: int,
+                        how: str = "") -> tuple[str, int | None] | None:
+    """Rescue `animal` with one of the user's claims, whether it was rolled or
+    met on an adventure (`how` then says so). Returns the public announcement
+    and the world it unlocks, if any, or None without a claim. Commits,
+    along with what the caller changed in this session."""
+    if await consume_claim(session, scope, user.id) is None:
+        return None
+    # This rescue may complete a collection, which raises reserve
+    # income: bank what was earned at the old rate first.
+    await bank_reserve(session, scope, user.id)
+    before = await rescued_species(session, scope, user.id)
+    active_before = await dinosaurs.active_dinos(session, scope, user.id)
+    pool = (
+        await session.execute(select(Animal).where(worlds.animals_of(await worlds.world_of(session, scope))))
+    ).scalars().all()
+    rescue = Rescue(
+        guild_id=scope,
+        user_id=user.id,
+        animal_id=animal.id,
+        appeal=appeal,
+    )
+    session.add(rescue)
+    # Cuirassés 1/3: a species already owned pays a share of the
+    # player's hourly totem income, by its rarity (read before the
+    # flush below can add the copy to the herd).
+    duplicate_reward = 0
+    dinos_before = dinosaurs.dino_bonus(active_before)
+    if dinos_before.duplicate_reward and any(a.id == animal.id for a in before):
+        with session.no_autoflush:
+            rate = (await get_reserve_status(session, scope, user.id)).rate
+        duplicate_reward = round(rate * dinosaurs.DUPLICATE_PCT[animal.rarity] / 100)
+        if duplicate_reward:
+            await add_points(session, scope, user.id, duplicate_reward)
+    # A wished animal leaves the wishlist once rescued, unless the
+    # player's /settings keep it (to hunt a better aura).
+    unwished = False
+    if (await get_settings(session, guild_id, user.id))["wish_autoremove"] == "on":
+        result = await session.execute(
+            delete(Wish).where(
+                Wish.guild_id == scope,
+                Wish.user_id == user.id,
+                Wish.animal_id == animal.id,
+            )
+        )
+        unwished = result.rowcount > 0
+    new_world = await worlds.record_key_acquisition(session, scope, user.id, animal.scientific_name)
+    await session.commit()
+    rank_plan = await roller_rank(session, scope, user.id, animal)
+    # A duplicate adds no species, so it can't complete anything.
+    if any(a.id == animal.id for a in before):
+        unlocked = []
+        reached = []
+    else:
+        done_before = completed(before)
+        unlocked = [a for a in completed([*before, animal]) if a not in done_before]
+        reached_before = milestones.completed(before, pool)
+        reached = [m for m in milestones.completed([*before, animal], pool) if m not in reached_before]
+
+    # Public announcement. The mention shows the name without pinging.
+    message = (
+        f"{user.mention} a sauvé **{animal.name}** · "
+        f"{rarity_initials(animal)} ({format_appeal(appeal)}){how} !"
+    )
+    if has_stats(animal.world):
+        message += f"\n{power_emoji()} **{power(rescue, animal)}** · {format_stats(rescue, animal)}"
+    if rank_plan and (rank_plan.have or rank_plan.rank > 1):
+        message += f"\n{progress_text(rank_plan)}"
+    for collection in unlocked:
+        message += f"\nCollection complétée : **{collection.label}** (+{collection.bonus} % de revenu des totems)"
+    for milestone in reached:
+        message += (
+            f"\nMilestone complété : {milestone.badge} **{milestone.label}** "
+            f"(+{MILESTONE_POINTS_BONUS} % de {currency(animal.world)}) !"
+        )
+    if duplicate_reward:
+        message += (
+            f"\n🛡️ Doublon : +{format_number(duplicate_reward)} {currency(animal.world)} "
+            f"({dinosaurs.DUPLICATE_PCT[animal.rarity]} % de ton revenu de totem par heure)"
+        )
+    message += new_dino_perks(active_before, animal)
+    if unwished:
+        message += "\n⭐ Retiré de ta wishlist."
+    return message, new_world
+
+
 class RescueView(discord.ui.View):
     """Buttons under a roll. Any animal can be rescued, even one already in
     someone's reserve (or the clicker's own), but only once per roll, and
@@ -504,8 +593,9 @@ class RescueView(discord.ui.View):
             self.rescued = False
             return
         async with SessionLocal() as session:
-            claim = await consume_claim(session, self.guild_id, interaction.user.id)
-            if claim is None:
+            saved = await rescue_animal(
+                session, interaction.guild.id, self.guild_id, interaction.user, self.animal, self.appeal)
+            if saved is None:
                 # Nothing was rescued: let someone else (with a claim) try.
                 self.rescued = False
                 status = await get_status(session, self.guild_id, interaction.user.id)
@@ -514,86 +604,12 @@ class RescueView(discord.ui.View):
                     ephemeral=True,
                 )
                 return
-            # This rescue may complete a collection, which raises reserve
-            # income: bank what was earned at the old rate first.
-            await bank_reserve(session, self.guild_id, interaction.user.id)
-            before = await rescued_species(session, self.guild_id, interaction.user.id)
-            active_before = await dinosaurs.active_dinos(session, self.guild_id, interaction.user.id)
-            pool = (
-                await session.execute(select(Animal).where(worlds.animals_of(await worlds.world_of(session, self.guild_id))))
-            ).scalars().all()
-            rescue = Rescue(
-                guild_id=self.guild_id,
-                user_id=interaction.user.id,
-                animal_id=self.animal.id,
-                appeal=self.appeal,
-            )
-            session.add(rescue)
-            # Cuirassés 1/3: a species already owned pays a share of the
-            # player's hourly totem income, by its rarity (read before the
-            # flush below can add the copy to the herd).
-            duplicate_reward = 0
-            dinos_before = dinosaurs.dino_bonus(active_before)
-            if dinos_before.duplicate_reward and any(a.id == self.animal.id for a in before):
-                with session.no_autoflush:
-                    rate = (await get_reserve_status(session, self.guild_id, interaction.user.id)).rate
-                duplicate_reward = round(rate * dinosaurs.DUPLICATE_PCT[self.animal.rarity] / 100)
-                if duplicate_reward:
-                    await add_points(session, self.guild_id, interaction.user.id, duplicate_reward)
-            # A wished animal leaves the wishlist once rescued, unless the
-            # player's /settings keep it (to hunt a better aura).
-            unwished = False
-            if (await get_settings(session, interaction.guild.id, interaction.user.id))["wish_autoremove"] == "on":
-                result = await session.execute(
-                    delete(Wish).where(
-                        Wish.guild_id == self.guild_id,
-                        Wish.user_id == interaction.user.id,
-                        Wish.animal_id == self.animal.id,
-                    )
-                )
-                unwished = result.rowcount > 0
-            new_world = await worlds.record_key_acquisition(session, self.guild_id, interaction.user.id, self.animal.scientific_name)
-            await session.commit()
-            rank_plan = await roller_rank(session, self.guild_id, interaction.user.id, self.animal)
-        # A duplicate adds no species, so it can't complete anything.
-        if any(a.id == self.animal.id for a in before):
-            unlocked = []
-            reached = []
-        else:
-            done_before = completed(before)
-            unlocked = [a for a in completed([*before, self.animal]) if a not in done_before]
-            reached_before = milestones.completed(before, pool)
-            reached = [m for m in milestones.completed([*before, self.animal], pool) if m not in reached_before]
 
         button.disabled = True
         button.label = f"Sauvetage par {interaction.user.display_name}"
         # Don't stop the view: "En savoir plus" stays usable until the timeout.
         await interaction.edit_original_response(view=self)
-        # Public announcement. The mention shows the name without pinging.
-        message = (
-            f"{interaction.user.mention} a sauvé **{self.animal.name}** · "
-            f"{rarity_initials(self.animal)} ({format_appeal(self.appeal)}) !"
-        )
-        if has_stats(self.animal.world):
-            message += f"\n{power_emoji()} **{power(rescue, self.animal)}** · {format_stats(rescue, self.animal)}"
-        if rank_plan and (rank_plan.have or rank_plan.rank > 1):
-            message += f"\n{progress_text(rank_plan)}"
-        for collection in unlocked:
-            message += f"\nCollection complétée : **{collection.label}** (+{collection.bonus} % de revenu des totems)"
-        for milestone in reached:
-            message += (
-                f"\nMilestone complété : {milestone.badge} **{milestone.label}** "
-                f"(+{MILESTONE_POINTS_BONUS} % de {currency(self.animal.world)}) !"
-            )
-        if duplicate_reward:
-            message += (
-                f"\n🛡️ Doublon : +{format_number(duplicate_reward)} {currency(self.animal.world)} "
-                f"({dinosaurs.DUPLICATE_PCT[self.animal.rarity]} % de ton revenu de totem par heure)"
-            )
-        message += new_dino_perks(active_before, self.animal)
-        if unwished:
-            message += "\n⭐ Retiré de ta wishlist."
-        await announce_rescue(interaction.followup.send, message, new_world)
+        await announce_rescue(interaction.followup.send, *saved)
 
     @discord.ui.button(label="En savoir plus", style=discord.ButtonStyle.secondary)
     async def more(self, interaction: discord.Interaction, button: discord.ui.Button):
@@ -698,8 +714,8 @@ def roll_embed(roll: RolledAnimal, species: list[Animal], *, compact: bool = Fal
         embed.title = f"{NEW_MARK} {embed.title}"
     embed.add_field(
         name="Aura",
-        value=f"{format_appeal(roll.appeal)} · {reserve_income(animal.rarity, roll.appeal)} {currency(animal.world)}/h"
-        + ("" if compact else " comme animal-totem")
+        value=f"{format_appeal(roll.appeal)} · {hourly_income(animal, roll.appeal)} {currency(animal.world)}/h"
+        + ("" if compact else " comme animal-totem" if animal.world == 1 else " en aventure")
         + (f"\n{power_emoji()} **{power_value(animal, roll.appeal)}** de puissance au rang 1" if has_stats(animal.world) else ""),
         inline=False,
     )
@@ -1091,7 +1107,7 @@ def reserve_pages(
     # best appeal first (then by first rescue: rows come sorted by date
     # and the sorts are stable). Each line has its first rescue date, each
     # copy's appeal (best first), and 🔺 (the shop's totem icon) before
-    # the name if a copy is a totem.
+    # the name if a copy is a totem, 🧭 if one is on an adventure.
     copies: dict[int, tuple[Animal, list[Rescue]]] = {}
     world = rows[0][0].world if rows else 1  # a reserve is one world's
     for a, rescue in rows:
@@ -1111,7 +1127,7 @@ def reserve_pages(
         if len(rescues) > MAX_COPIES_SHOWN:
             shown += f" +{len(rescues) - MAX_COPIES_SHOWN}"
         count = f" ×{len(rescues)}" if len(rescues) > 1 else ""
-        marker = "🔺 " if any(r.in_reserve for r in rescues) else ""
+        marker = "🔺 " if any(r.in_reserve for r in rescues) else "🧭 " if any(is_away(r) for r in rescues) else ""
         # The collections it counts for, rather than the scientific name.
         labels = [c.label for c in collections_of(a.world) if c.includes(a)]
         groups = f" — {', '.join(labels)}" if labels else ""
@@ -1813,11 +1829,11 @@ class Rolls(commands.Cog):
             if ctx.guild is not None:
                 species = await rescued_species(session, gid, ctx.author.id)
                 if found is not None:
-                    # The invoker's copies: (appeal, is a totem).
+                    # The invoker's copies: (appeal, is a totem, or away).
                     copies = list(
                         (
                             await session.execute(
-                                select(Rescue.appeal, Rescue.in_reserve).where(
+                                select(Rescue.appeal, Rescue.in_reserve if world == 1 else Rescue.away_until > int(time.time())).where(
                                     Rescue.guild_id == gid,
                                     Rescue.user_id == ctx.author.id,
                                     Rescue.animal_id == found.id,

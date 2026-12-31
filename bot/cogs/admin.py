@@ -7,8 +7,9 @@ from discord.ext import commands
 
 from sqlalchemy import select
 
-from .. import worlds, zones
+from .. import adventures, worlds, zones
 from .portal import notify_unlock
+from ..config import PREFIX
 from ..db import SessionLocal
 from ..economy import (
     APPEAL,
@@ -238,6 +239,23 @@ class Admin(commands.Cog):
             ephemeral=True, allowed_mentions=discord.AllowedMentions.none(),
         )
 
+    @admin.command(name="adventure", description="Fait revenir tout de suite le groupe en aventure d'un joueur (debug).")
+    @app_commands.describe(member="Le joueur (toi par défaut)")
+    async def end_adventure(self, ctx: commands.Context, member: discord.Member | None = None):
+        if ctx.guild is None:
+            await ctx.send("Utilise cette commande dans un serveur.", ephemeral=True)
+            return
+        target = member or ctx.author
+        gid = await worlds.scope(ctx.guild.id, target.id)
+        async with SessionLocal() as session:
+            back = await adventures.hurry(session, gid, target.id)
+            await session.commit()
+        await ctx.send(
+            f"Le groupe de {target.mention} est revenu : son événement l'attend dans `{PREFIX}adventure`." if back
+            else f"{target.mention} n'a aucun groupe en aventure.",
+            ephemeral=True, allowed_mentions=discord.AllowedMentions.none(),
+        )
+
     @admin.command(name="reset", description=f"Remet à zéro les {CURRENCY_WORD}, rolls, claims et améliorations d'un joueur.")
     @app_commands.describe(member="Le joueur (toi par défaut)")
     async def reset(self, ctx: commands.Context, member: discord.Member | None = None):
@@ -252,7 +270,7 @@ class Admin(commands.Cog):
             await session.commit()
         await ctx.send(
             f"{currency_word(1 if gid > 0 else 2).capitalize()}, rolls, claims, échanges, prestige et améliorations de {target.mention} "
-            "remis à zéro, et totems retirés (les animaux sauvés restent dans la réserve).",
+            "remis à zéro, et totems retirés, aventure annulée (les animaux sauvés restent dans la réserve).",
             ephemeral=True,
             allowed_mentions=discord.AllowedMentions.none(),
         )

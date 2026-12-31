@@ -4,6 +4,8 @@ from discord.ext import commands
 from sqlalchemy import select
 
 from .. import worlds
+from ..adventures import hourly_income
+from ..config import PREFIX
 from ..db import SessionLocal
 from ..economy import (
     CURRENCY_WORD,
@@ -14,7 +16,6 @@ from ..economy import (
     get_reserve_status,
     place_in_reserve,
     remove_from_reserve,
-    reserve_income,
 )
 from ..emojis import plain
 from ..models import Animal, Rescue
@@ -35,7 +36,7 @@ async def _rescues(guild_id: int, user_id: int) -> list[tuple[Rescue, Animal]]:
 
 def _income(row: tuple[Rescue, Animal]) -> int:
     rescue, animal = row
-    return reserve_income(animal.rarity, rescue.appeal)
+    return hourly_income(animal, rescue.appeal)
 
 
 def _label(row: tuple[Rescue, Animal]) -> str:
@@ -66,6 +67,10 @@ def _choices(rows: list[tuple[Rescue, Animal]], current: str, *, in_reserve: boo
     return [app_commands.Choice(name=plain(_label(row))[:100], value=f"#{row[0].id}") for row in rows[:25]]
 
 
+# Past world 1, adventures (bot/adventures.py) take the totems' place.
+NO_TOTEMS = f"Ici, pas de totems : envoie tes créatures en aventure avec `{PREFIX}adventure`."
+
+
 class Totems(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
@@ -87,6 +92,9 @@ class Totems(commands.Cog):
             return
         gid = await worlds.scope(ctx.guild.id, ctx.author.id)
         await ctx.defer()
+        if gid < 0:
+            await ctx.send(NO_TOTEMS)
+            return
 
         # Opening the totems collects what they earned.
         async with SessionLocal() as session:
@@ -120,6 +128,9 @@ class Totems(commands.Cog):
             return
         gid = await worlds.scope(ctx.guild.id, ctx.author.id)
         await ctx.defer()
+        if gid < 0:
+            await ctx.send(NO_TOTEMS)
+            return
 
         row = _pick(await _rescues(gid, ctx.author.id), animal, in_reserve=False)
         if row is None:
@@ -149,6 +160,9 @@ class Totems(commands.Cog):
             return
         gid = await worlds.scope(ctx.guild.id, ctx.author.id)
         await ctx.defer()
+        if gid < 0:
+            await ctx.send(NO_TOTEMS)
+            return
 
         row = _pick(await _rescues(gid, ctx.author.id), animal, in_reserve=True)
         if row is None:

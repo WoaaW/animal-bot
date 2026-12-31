@@ -61,6 +61,8 @@ class Rescue(Base):
     # its rank (stats.rank_of), and the score they were worth.
     absorbed: Mapped[int] = mapped_column(default=0, server_default="0")
     absorbed_score: Mapped[int] = mapped_column(default=0, server_default="0")
+    # Away on an adventure (bot/adventures.py) until then (a timestamp).
+    away_until: Mapped[int] = mapped_column(default=0, server_default="0")
 
     animal: Mapped[Animal] = relationship()
 
@@ -201,6 +203,35 @@ class PlayerState(Base):
     replay_day: Mapped[int] = mapped_column(default=0, server_default="0")
     # Shop level of the fragments found in rolls (FOSSIL_ROLL_CHANCE).
     fossil_roll_level: Mapped[int] = mapped_column(default=0, server_default="0")
+
+
+class Adventure(Base):
+    """A player's last adventure (bot/adventures.py), one row each. What the
+    return holds is settled at the departure."""
+
+    __tablename__ = "adventures"
+
+    guild_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    # Goes up with each departure: a click from an older screen is told apart.
+    number: Mapped[int] = mapped_column(default=0)
+    land: Mapped[str] = mapped_column(String(20))  # a key of bestiary.HABITATS
+    hours: Mapped[int] = mapped_column()
+    started_at: Mapped[int] = mapped_column()
+    ends_at: Mapped[int] = mapped_column()
+    group: Mapped[str] = mapped_column(String(200))  # rescue ids, "12,15"
+    hero: Mapped[str] = mapped_column(String(100))  # the creature the event talks about
+    power: Mapped[int] = mapped_column()
+    pay: Mapped[int] = mapped_column()  # the loot before the event
+    tale: Mapped[int] = mapped_column()  # its place in adventures.TALES[land]
+    difficulty: Mapped[int] = mapped_column()  # points added to the chances
+    # The creature met, if any, and whether it was rescued.
+    encounter_id: Mapped[int | None] = mapped_column(nullable=True)
+    encounter_appeal: Mapped[int] = mapped_column(default=0)
+    encounter_saved: Mapped[bool] = mapped_column(default=False)
+    # "" until the event is answered, then "safe", "won", "lost", or "recalled".
+    choice: Mapped[str] = mapped_column(String(10), default="")
+    paid: Mapped[int] = mapped_column(default=0)
 
 
 class PlayerSettings(Base):

@@ -126,9 +126,9 @@ class EmojiTests(unittest.TestCase):
         self.everything_custom()
         rune = emojis._custom["monnaie_rune"]
         self.assertEqual(currency(2), f"runes {rune}")
-        self.assertIn(f"120 runes {rune}/h", _label((copy, kitsune)))
+        self.assertIn(f"90 runes {rune}/h", _label((copy, kitsune)))
         [choice] = _choices([(copy, kitsune)], "", in_reserve=False)  # not drawn there
-        self.assertTrue(choice.name.endswith("120 runes 💠/h"), choice.name)
+        self.assertTrue(choice.name.endswith("90 runes 💠/h"), choice.name)
         for animal, own, other in ((kitsune, "runes", "baies"), (lion, "baies", "runes")):
             text = str(roll_embed(RolledAnimal(animal, 3, 1), []).to_dict())
             self.assertIn(own, text)

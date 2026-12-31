@@ -1,4 +1,5 @@
-"""The private-to-its-owner controls of world 2's camp (prefix !camp).
+"""The private-to-its-owner controls of world 2's camp (prefix !camp), whose
+adventure page (adventure_pages.py) !adventure opens directly.
 
 Navigation edits one message. Only rolls (their usual public rescue cards) and
 fights (their account) post in the channel.
@@ -11,17 +12,18 @@ import discord
 from discord.ext import commands
 from sqlalchemy import func, select
 
-from .. import teams, worlds, zones
+from .. import adventures, teams, worlds, zones
 from ..bestiary import ability_of, ability_text
 from ..combat import BACK, FRONT, ROW_LABEL, team_slots
 from ..config import PREFIX
 from ..db import SessionLocal
-from ..economy import collect_reserve, currency, get_reserve_status, get_status
+from ..economy import currency, get_status
 from ..emojis import plain
 from ..items import ITEM, ITEM_RARITIES, equip, equipped_on, item_effect, item_name, item_option, items_of, unequip
 from ..models import Animal, Item, Rescue
 from ..ranks import progress_text, raise_rank, rank_plans
 from ..stats import STATS, ability_level, format_value, has_stats, power, power_emoji, profile_of, rank_of, stat_of
+from .adventure_pages import AdventurePages
 from .fights import boss_line, catalogue_pages, result_lines, show_fight, zone_embed
 from .ranks import CHANGED, rank_embed
 from .world_guide import guide_embed
@@ -46,6 +48,7 @@ def copy_line(rescue, animal):
         + (f" · ✨ {ability.label}" if ability else "")
         + (f" · rang {rank}" if (rank := rank_of(rescue, animal)) > 1 else "")
         + (f" · {ROW_LABEL[rescue.team]}" if rescue.team in ROW_LABEL else "")
+        + (" · 🧭 en aventure" if adventures.is_away(rescue) else "")
     )
 
 
@@ -70,7 +73,8 @@ def animal_card(rescue, animal, held, expanded=False, plan=None):
     )
     if animal.image_url:
         embed.set_thumbnail(url=animal.image_url)
-    embed.add_field(name="Équipe", value=ROW_LABEL.get(rescue.team, "Hors équipe"), inline=True)
+    embed.add_field(name="Équipe", value=ROW_LABEL.get(rescue.team, "Hors équipe")
+                    + (f"\n🧭 En aventure, retour <t:{rescue.away_until}:R>" if adventures.is_away(rescue) else ""), inline=True)
     if plan:
         embed.add_field(name="Rang", value=progress_text(plan, command=False), inline=True)
     if ability := ability_of(animal):
@@ -103,7 +107,7 @@ class SearchModal(discord.ui.Modal, title="Filtrer la liste"):
         await self.camp.run(interaction, self.revision, apply, modal=True)
 
 
-class CampView(discord.ui.View):
+class CampView(AdventurePages, discord.ui.View):
     def __init__(self, ctx: commands.Context, scope: int, world: int):
         super().__init__(timeout=300)
         self.ctx = ctx
@@ -170,14 +174,18 @@ class CampView(discord.ui.View):
         button.callback = callback
         self.add_item(button)
 
-    def choose(self, options, action, placeholder):
+    def choose(self, options, action, placeholder, *, row=2, most=None):
+        """A menu for one option; with `most`, for up to that many, and
+        `action` then gets the list (empty if all are unticked)."""
         if not options:
             return
-        menu = discord.ui.Select(placeholder=placeholder, options=options, row=2)
+        menu = discord.ui.Select(placeholder=placeholder, options=options, row=row)
+        if most is not None:
+            menu.min_values, menu.max_values = 0, min(most, len(options))
         revision = self.revision
 
         async def callback(interaction):
-            value = int(menu.values[0])
+            value = int(menu.values[0]) if most is None else [int(v) for v in menu.values]
 
             async def selected():
                 await action(value)
@@ -223,13 +231,13 @@ class CampView(discord.ui.View):
                         style=discord.ButtonStyle.primary if page == self.page else discord.ButtonStyle.secondary,
                         disabled=page == self.page)
 
-    def pagination(self, count):
+    def pagination(self, count, row=3):
         async def move(delta):
             self.index += delta
 
         if count > 1:
-            self.button("Précédent", lambda: move(-1), row=3, disabled=self.index == 0)
-            self.button("Suivant", lambda: move(1), row=3, disabled=self.index >= count - 1)
+            self.button("Précédent", lambda: move(-1), row=row, disabled=self.index == 0)
+            self.button("Suivant", lambda: move(1), row=row, disabled=self.index >= count - 1)
 
     async def owned(self, session, rescue_id=None):
         stmt = (
@@ -255,7 +263,7 @@ class CampView(discord.ui.View):
 
     async def home(self, session):
         status = await get_status(session, self.scope, self.owner_id)
-        reserve = await get_reserve_status(session, self.scope, self.owner_id)
+        adventure = await adventures.current(session, self.scope, self.owner_id)
         count = await session.scalar(
             select(func.count(func.distinct(Rescue.animal_id))).join(Animal, Animal.id == Rescue.animal_id)
             .where(Rescue.guild_id == self.scope, Rescue.user_id == self.owner_id,
@@ -277,12 +285,12 @@ class CampView(discord.ui.View):
         embed.add_field(name="Tes activités", value=f"🎲 Rolls : **{rolls}**\n"
                         f"👐 Claims : {status.claims}/{status.max_claims}"
                         + (f" (+{status.bonus_claims} bonus)" if status.bonus_claims else "")
-                        + f"\n⚔️ Combats : {ready}\n🌿 Totems : {format_number(reserve.pending)} {currency(self.world)} à récolter",
+                        + f"\n⚔️ Combats : {ready}\n🧭 Aventure : {adventures.summary(adventure)}",
                         inline=False)
         self.button("Roll ×1", self.roll, emoji="🎲", style=discord.ButtonStyle.primary,
                     disabled=status.rolls_left <= 0 and status.bonus_rolls <= 0)
-        self.button("Récolter", self.collect, emoji="🌿", style=discord.ButtonStyle.success,
-                    disabled=reserve.pending <= 0)
+        self.button("Aventure", self.open_adventure, emoji="🧭",
+                    style=discord.ButtonStyle.secondary if adventures.state(adventure) == "away" else discord.ButtonStyle.success)
         self.button("Actualiser", self.refresh, emoji="🔄")
         if guide_embed(self.world) is not None:
             self.button("Guide", lambda: self.go("guide"), emoji="📜")
@@ -304,12 +312,6 @@ class CampView(discord.ui.View):
         await cog._roll(self.ctx, count=1, expected_scope=self.scope)
         self.notice = "Le résultat est dans le salon."
 
-    async def collect(self):
-        async with SessionLocal() as session:
-            paid = await collect_reserve(session, self.scope, self.owner_id)
-            await session.commit()
-        self.notice = f"🌿 +{format_number(paid)} {currency(self.world)} récoltées."
-
     async def team_page(self, session):
         team = await teams.team_of(session, self.scope, self.owner_id)
         size = await teams.team_size(session, self.scope, self.owner_id)
@@ -325,6 +327,8 @@ class CampView(discord.ui.View):
             embed.add_field(name="Attention", value="Certains animaux ne tiennent pas dans l'équipe de combat.", inline=False)
         if twice := teams.repeated_warning(team):
             embed.add_field(name="Attention", value=twice, inline=False)
+        if any(adventures.is_away(r) for r, _ in team):
+            embed.add_field(name="Attention", value="Pas de combat tant qu'un membre de l'équipe est en aventure.", inline=False)
         embed.set_footer(text=f"Page {self.index + 1}/{count} · Sélectionne un animal pour voir ses détails.")
         self.button("Ajouter un animal", lambda: self.go("collection"), emoji="➕")
         self.choose([copy_option(r, a) for r, a in shown], self.open_animal, "Choisir un combattant")
@@ -606,8 +610,11 @@ class CampView(discord.ui.View):
                         inline=False)
         if len(enemies) > 1:
             embed.set_footer(text="Ton équipe attaque les ennemis dans cet ordre.")
+        away = [(r, a) for r, a in team if adventures.is_away(r)]
+        if away:
+            embed.add_field(name="Pas de combat pour l'instant", value=adventures.away_text(away, f"{PREFIX}adventure"), inline=False)
         self.button("Combattre", self.fight, style=discord.ButtonStyle.danger, emoji="⚔️",
-                    disabled=not team or level > won + 1)
+                    disabled=not team or bool(away) or level > won + 1)
         if level <= won and level < zones.LAST_LEVEL:
             self.button(f"Combat {zones.code(level + 1)}", lambda: self.open_fight(level + 1), emoji="➡️")
         self.button("Retour", self.back_to_zones)
@@ -627,6 +634,10 @@ class CampView(discord.ui.View):
             if not team:
                 await session.rollback()
                 self.notice = "Ton équipe est vide ou ne tient pas dans ses places."
+                return
+            if away := await adventures.away_team(session, self.scope, self.owner_id):
+                self.notice = adventures.away_text(away, f"{PREFIX}adventure")  # before the rollback forgets them
+                await session.rollback()
                 return
             outcome = await zones.fight(session, self.scope, self.owner_id, team, self.selected)
         if outcome is None:
@@ -648,6 +659,7 @@ class CampView(discord.ui.View):
                 "home": self.home, "team": self.team_page, "collection": self.collection,
                 "animal": self.animal, "items": self.items, "item": self.item, "catalogue": self.catalogue,
                 "equip": self.equip_page, "rank": self.rank, "ranks": self.ranks, "zones": self.zones_page, "fight": self.fight_page, "guide": self.guide,
+                "adventure": self.adventure,
             }[self.page]
             embed = await handler(session)
         if embed is None:
@@ -670,6 +682,13 @@ class CampView(discord.ui.View):
 class Camp(commands.Cog):
     @commands.command(name="camp", aliases=["campement"], hidden=True)
     async def camp(self, ctx):
+        await self._open(ctx, "home")
+
+    @commands.command(name="adventure", aliases=["aventure", "adventures", "aventures", "adv"], hidden=True)
+    async def adventure(self, ctx):
+        await self._open(ctx, "adventure")
+
+    async def _open(self, ctx, page):
         if ctx.guild is None:
             return
         async with SessionLocal() as session:
@@ -678,6 +697,7 @@ class Camp(commands.Cog):
             if world not in worlds.WORLD or not has_stats(world):
                 return
         view = CampView(ctx, scope, world)
+        view.page = page
         view.message = await ctx.send(embed=await view.render(), view=view,
                                       allowed_mentions=discord.AllowedMentions.none())
 

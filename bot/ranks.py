@@ -3,10 +3,11 @@ absorbing others of the same creature, so that rolling one again is worth
 something. The rules (copies needed, bonuses) are in bot/stats.py, the growth
 of the abilities in bot/abilities.py; !rank and !camp show it.
 
-Totems, team members and copies carrying an item are never absorbed, nor one
-with a better aura than the copy going up. What a copy absorbed goes with it,
+Totems, team members, copies on an adventure and those carrying an item are
+never absorbed, nor one with a better aura than the copy going up. What a copy absorbed goes with it,
 to a new owner (trade) or into the copy that absorbs it."""
 
+import time
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
@@ -63,7 +64,8 @@ def plan_rank(animal: Animal, copies: Iterable[Rescue], equipped: set[int], targ
     others = [r for r in copies if r is not target]
     plan.better = [r for r in others if r.appeal > target.appeal]
     others = [r for r in others if r.appeal <= target.appeal]
-    plan.kept = [r for r in others if r.in_reserve or r.team or r.id in equipped]
+    now = time.time()
+    plan.kept = [r for r in others if r.in_reserve or r.team or r.id in equipped or (r.away_until or 0) > now]
     if rank == MAX_RANK:
         return plan
     free = [r for r in others if r not in plan.kept]
