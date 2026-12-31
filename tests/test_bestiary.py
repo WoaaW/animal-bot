@@ -1,33 +1,32 @@
 """World 2's creatures (bot/bestiary.py, data/bestiary.json): complete, all
 different, and shown the way players expect."""
-import math
-import random
 import re
-import statistics
 import unittest
 from collections import Counter
+from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from support import DatabaseFileTests  # first: it sets the environment
 
 from bot import bestiary, dinosaurs, taxonomy
-from bot.bestiary import ABILITIES, ENTRIES, FAMILIES, HABITATS, ZONES, ability_of, seed_entry
+from bot.bestiary import ABILITIES, ENTRIES, HABITATS, ZONES, ability_of, seed_entry
 from bot.cogs import dinos as dinos_cog
 from bot.cogs.chat import Chat
 from bot.cogs.profile import Profile
-from bot.cogs.species_collections import Collections
 from bot.cogs.camp import animal_card, copy_line, copy_option
 from bot.cogs.economy import pity_line, shop_embed
+from bot.cogs.species_collections import Collections
+from bot.cogs.top import Top
 from bot.cogs.rolls import (
-    RARITY_ODDS, RolledAnimal, Rolls, add_stats_field, animal_badge, animal_embed, label_of, new_dino_perks, rarity_initials,
-    rarity_odds, roll_embed,
+    RARITY_ODDS, RolledAnimal, Rolls, add_stats_field, animal_badge, animal_embed, find_group, label_of,
+    new_dino_perks, no_group, rarity_initials, reserve_pages, roll_embed,
 )
-from bot.economy import BASE_ROLLS, get_status, hatch_fossils
+from bot.economy import get_status, hatch_fossils
 from bot.milestones import milestones_of
 from bot.models import Animal, PlayerState, PlayerWorld, Rescue, WorldScope
 from bot.stats import PROFILE
-from bot.species_collections import collections_of, completed
+from bot.species_collections import collections_of, completed, total_bonus
 
 
 def creatures():
@@ -35,7 +34,7 @@ def creatures():
 
 
 POOL = {a.name: a for a in creatures()}
-MEMBER = type("Member", (), {"display_name": "Kim"})()
+MEMBER = SimpleNamespace(display_name="Kim", display_avatar=SimpleNamespace(url="https://a/b.png"))
 
 
 class DataTests(unittest.TestCase):
@@ -66,36 +65,18 @@ class DataTests(unittest.TestCase):
             rollable = {e["rarity"] for e in own if not e.get("boss")}
             self.assertEqual(rollable, set(RARITY_ODDS) - {"dinosaur"}, zone)
 
-    def test_milestones_and_collections(self):
+    def test_the_lands_are_milestones_and_nothing_is_a_collection(self):
         self.assertEqual([m.label for m in milestones_of(2)], [ZONES[z].label for z in HABITATS])
-        self.assertEqual({c.label for c in collections_of(2)}, set(FAMILIES.values()))
-        # A shared name would always give the collection (find_group).
-        self.assertFalse({m.label for m in milestones_of(2)} & {c.label for c in collections_of(2)})
-    def test_the_collections_difficulties(self):
-        """Each family's follows the hours it takes to find enough of it, like
-        world 1's (bot/species_collections.py): no luck level, 10 rolls an hour."""
-        bounds = (("easy", 25), ("medium", 50), ("hard", 75), ("very_hard", 100), ("extreme", math.inf))
-        rollable = [a for a in POOL.values() if not a.boss]
-        tiers = Counter(a.rarity for a in rollable)
-        odds = {r: o for r, o in rarity_odds(0).items() if o and r in tiers}
-        rng = random.Random(1)
-        for collection in collections_of(2):
-            chances = [odds[a.rarity] / sum(odds.values()) / tiers[a.rarity]
-                       for a in rollable if collection.includes(a) and a.rarity in odds]
-            self.assertGreaterEqual(len(chances), collection.target, collection.label)
-            draws = [sorted(rng.expovariate(c) for c in chances)[collection.target - 1] for _ in range(1500)]
-            hours = statistics.mean(draws) / BASE_ROLLS
-            self.assertEqual(next(d for d, most in bounds if hours <= most), collection.difficulty,
-                             f"{collection.label}: {hours:.0f} h")
+        self.assertEqual(collections_of(2), [])
+        everything = list(POOL.values())
+        self.assertEqual((completed(everything), total_bonus(everything)), ([], 0))
+        self.assertGreater(len(collections_of(1)), 20)  # world 1 keeps its own
 
-    def test_a_family_needs_its_own_number(self):
-        family = next(c for c in collections_of(2) if c.label == "Plantes")
-        plants = [a for a in POOL.values() if family.includes(a)]
-        self.assertEqual(completed(plants[:family.target - 1]), [])
-        self.assertEqual(completed(plants[:family.target]), [family])
-        shown = Collections._overview(MEMBER, plants[:family.target], 2)
-        self.assertIn(f"✓ **Plantes** `|{'*' * family.target}|` {family.target}/{family.target}", str(shown.to_dict()))
-        self.assertNotIn("None", str(shown.description))
+    def test_a_family_is_not_a_group_anymore(self):
+        self.assertIsNone(find_group("Crocs", 2))
+        self.assertEqual(find_group("foret murmurante", 2).label, "Forêt Murmurante")
+        self.assertNotIn("collection", no_group("Crocs", 2))
+        self.assertIn("collection", no_group("Crocs", 1))
 
 
 class ShownTests(unittest.TestCase):
@@ -117,7 +98,7 @@ class ShownTests(unittest.TestCase):
         self.assertTrue(animal_embed(animal, full=False).description.startswith("*Forêt Murmurante · Crocs* — **mythique**"))
         self.assertEqual(animal_badge(animal), "🌿")
         roll = roll_embed(RolledAnimal(animal, 3, 1), [])
-        self.assertIn("Crocs · 0/13", [f.value for f in roll.fields])
+        self.assertEqual([f.name for f in roll.fields], ["Aura"])  # no collections in this world
 
     def test_a_boss_shows_no_rarity(self):
         text = animal_embed(POOL["Jubokko"], full=False).description
@@ -217,6 +198,31 @@ class ZodiacTests(DatabaseFileTests):
         view = ctx.send.await_args.kwargs["view"]
         view.stop()
         self.assertIn("Espèces : **2/132**", view.embeds[0].description)  # the boss doesn't count
+        self.assertNotIn("collection", view.embeds[0].description)
+        self.assertEqual(list(view.tabs), ["Totems", "Réserve", "Milestones"])
+
+    async def test_no_collections_on_the_screens(self):
+        async with self.sessions() as session:
+            session.add(WorldScope(id=1, guild_id=100, world=2))
+            session.add(PlayerWorld(guild_id=100, user_id=1, current=2, unlocked=2))
+            session.add_all(creatures())
+            await session.flush()
+            session.add(Rescue(guild_id=-1, user_id=1, animal_id=POOL["Kitsune"].id, appeal=3))
+            await session.commit()
+        ctx = SimpleNamespace(guild=SimpleNamespace(id=100, name="Zoo"), send=AsyncMock(), defer=AsyncMock(),
+                              author=SimpleNamespace(id=1, display_name="Kim"))
+        cog = Collections(SimpleNamespace())
+        with patch("bot.cogs.top.SessionLocal", self.sessions), patch("bot.db.SessionLocal", self.sessions):
+            await cog.collections.callback(cog, ctx)
+            self.assertIn("/milestones", ctx.send.await_args.args[0])
+            await cog.collections.callback(cog, ctx, group="Crocs")
+            self.assertEqual(ctx.send.await_args.args[0], "Aucun milestone ne s'appelle « Crocs ».")
+            await Top(None).top.callback(Top(None), ctx)
+        view = ctx.send.await_args.kwargs["view"]
+        view.stop()
+        self.assertEqual([b.label for b in view.children], ["Score", "Revenu", "Baies"])
+        self.assertNotIn("Crocs", str(reserve_pages([(POOL["Kitsune"], Rescue(id=1, appeal=3, rescued_at=datetime(2026, 12, 31)))],
+                                                    MEMBER)[0].to_dict()))
 
     async def test_stardust_calls_a_sign_never_the_thirteenth(self):
         async with self.sessions() as session:

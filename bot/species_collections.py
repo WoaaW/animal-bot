@@ -3,13 +3,13 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from . import bestiary
 from .models import Animal, Rescue
 
 # Rescue this many different species of a group to complete its collection.
-# The same for every group of world 1: difficulty comes from the group's makeup
-# (how many common species it has), and the reward follows the difficulty.
-# World 2 has far fewer creatures: each family has its own `target`.
+# The same for every group: difficulty comes from the group's makeup (how many
+# common species it has), and the reward follows the difficulty. Only world 1
+# has collections: world 2's few creatures are already grouped by its lands
+# (bot/milestones.py).
 COLLECTION_TARGET = 5
 
 # Difficulty → (label, bonus in % on reserve income). The tiers follow the
@@ -100,28 +100,9 @@ COLLECTIONS = [
 ]
 
 
-# World 2: one per family (bot/bestiary.py), which crosses the zones. With five
-# species each, nearly all would take under 20 h: the families are big shares of
-# a small pool. So each has its own target, set to spread them over the
-# difficulties, which follow the same expected hours (tests/test_bestiary.py
-# measures them: a change of the creatures may move them).
-BESTIARY_TARGETS = {  # family: (species needed, difficulty)
-    "croc": (13, "hard"), "duvet": (6, "easy"), "aile": (9, "easy"), "insecte": (9, "medium"),
-    "reptile": (6, "medium"), "marin": (14, "medium"), "plante": (7, "easy"), "esprit": (9, "easy"),
-    "mort": (5, "extreme"), "golem": (5, "hard"), "corne": (7, "easy"),
-}
-BESTIARY_COLLECTIONS = [
-    Collection(label, (key,), BESTIARY_TARGETS[key][1], bestiary.WORLD, target=BESTIARY_TARGETS[key][0])
-    for key, label in bestiary.FAMILIES.items()
-]
-
-COLLECTIONS_BY_WORLD = {1: COLLECTIONS, bestiary.WORLD: BESTIARY_COLLECTIONS}
-ALL_COLLECTIONS = [c for group in COLLECTIONS_BY_WORLD.values() for c in group]
-
-
 def collections_of(world: int) -> list[Collection]:
-    """A world's collections, in display order."""
-    return COLLECTIONS_BY_WORLD.get(world, [])
+    """A world's collections, in display order: none past the first."""
+    return [c for c in COLLECTIONS if c.world == world]
 
 
 def progress(species: list[Animal], collection: Collection) -> int:
@@ -131,7 +112,7 @@ def progress(species: list[Animal], collection: Collection) -> int:
 
 def completed(species: list[Animal]) -> list[Collection]:
     # Species are one world's: other worlds' collections include none of them.
-    return [a for a in ALL_COLLECTIONS if progress(species, a) >= a.target]
+    return [a for a in COLLECTIONS if progress(species, a) >= a.target]
 
 
 def total_bonus(species: list[Animal]) -> int:

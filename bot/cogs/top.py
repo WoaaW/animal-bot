@@ -146,11 +146,11 @@ class Top(commands.Cog):
         rankings = [
             ("Score", "Score", _ranking(score, format_number, ctx.author.id)),
             ("Revenu", f"Revenu des totems ({CURRENCY_NAME}/h)", _ranking(income, format_rate, ctx.author.id)),
-            (
+            *([(
                 "Collections",
                 f"Collections complétées (sur {len(collections_of(world))})",
                 _ranking(collections, str, ctx.author.id),
-            ),
+            )] if collections_of(world) else []),  # none past the first world
             ("Baies", f"{CURRENCY_NAME} récoltées en tout", _ranking(earned, format_number, ctx.author.id)),
         ]
         pages = [

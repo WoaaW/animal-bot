@@ -3,7 +3,7 @@ enters one for the first time (!world, bot/cogs/worlds.py), and again from
 !camp's Guide button. Numbers come from the game's constants."""
 import discord
 
-from ..bestiary import FAMILIES, HABITATS
+from ..bestiary import HABITATS
 from ..combat import BACK_DAMAGE, MAX_BACK
 from ..config import PREFIX
 from ..economy import BASE_RESERVE_SLOTS, CURRENCY_NAME, MILESTONE_POINTS_BONUS
@@ -37,11 +37,9 @@ def guide_embed(world: int) -> discord.Embed | None:
         inline=False,
     )
     embed.add_field(
-        name="📖 2. Complète les contrées et les familles",
+        name="📖 2. Complète les contrées",
         value=f"Les {len(HABITATS)} contrées (`{PREFIX}milestones`) : toutes leurs créatures sauvées, "
-              f"+{MILESTONE_POINTS_BONUS} % de {CURRENCY_NAME} chacune.\n"
-              f"Les {len(FAMILIES)} familles (`{PREFIX}collections`) : assez de créatures différentes, et tes totems "
-              "rapportent plus.",
+              f"+{MILESTONE_POINTS_BONUS} % de {CURRENCY_NAME} chacune.",
         inline=False,
     )
     embed.add_field(

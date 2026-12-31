@@ -16,6 +16,7 @@ from ..economy import (
 )
 from ..models import Animal, Rescue
 from ..settings import get_settings
+from ..species_collections import collections_of
 from .totems import _choices, _income, _label, _rescues
 from .rolls import _fold, format_wait
 from .portal import notify_unlock
@@ -308,7 +309,8 @@ class Trades(commands.Cog):
         embed = discord.Embed(title="Offre d'échange", color=discord.Color.teal())
         embed.add_field(name=f"{ctx.author.display_name} donne", value=_describe(given))
         embed.add_field(name=f"{member.display_name} donne", value=_describe(wanted))
-        embed.set_footer(text="Céder le dernier exemplaire d'une espèce peut faire perdre une collection ou un milestone.")
+        loss = "une collection ou un milestone" if collections_of(await worlds.player_world(ctx.guild.id, ctx.author.id)) else "un milestone"
+        embed.set_footer(text=f"Céder le dernier exemplaire d'une espèce peut faire perdre {loss}.")
         view = TradeView(
             gid,
             ctx.author,

@@ -132,6 +132,7 @@ class Profile(commands.Cog):
         rows = [row for row in owned if row[0].in_reserve]
         rows.sort(key=_income, reverse=True)
 
+        collections = collections_of(world)  # none past the first world
         badges = " ".join(m.badge for m in reached) or "Aucun pour l'instant"
         summary = discord.Embed(
             title=f"Profil de {target.display_name}",
@@ -139,7 +140,8 @@ class Profile(commands.Cog):
                 f"Score : **{format_number(score)}**\nMilestones : **{len(reached)}/{len(milestones_of(world))}**"
                 + (f" (+{milestone_bonus(len(reached))} % de {CURRENCY_NAME})" if reached else "")
                 + f"\nBadges : {badges}\n"
-                f"Espèces : **{found}/{pool_size}** · collections : **{len(completed(species))}/{len(collections_of(world))}**\n"
+                f"Espèces : **{found}/{pool_size}**"
+                + (f" · collections : **{len(completed(species))}/{len(collections)}**" if collections else "") + "\n"
                 f"Totems : **{reserve.used}/{reserve.max_slots}**, {format_rate(reserve.rate)} {CURRENCY_NAME}/h"
                 + format_reserve_bonus(reserve)
             ),
@@ -156,8 +158,9 @@ class Profile(commands.Cog):
             "Totems": totems or [_empty("Aucun totem pour l'instant.")],
             "Réserve": animals if owned else [_empty("Aucun animal sauvé pour l'instant.")],
             "Milestones": [Milestones._overview(target, species, pool, world)],
-            "Collections": [Collections._overview(target, species, world)],
         }
+        if collections:
+            tabs["Collections"] = [Collections._overview(target, species)]
         view = ProfileView(summary, tabs, ctx.author.id)
         view.message = await ctx.send(embeds=view.embeds, view=view)
 

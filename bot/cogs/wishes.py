@@ -116,7 +116,8 @@ class Wishes(commands.Cog):
         gid = await worlds.scope(ctx.guild.id, ctx.author.id)
         await ctx.defer()
 
-        collection = _parse_collection(animal, await worlds.player_world(ctx.guild.id, ctx.author.id))
+        world = await worlds.player_world(ctx.guild.id, ctx.author.id)
+        collection = _parse_collection(animal, world)
         if collection is not None:
             await self._add_collection(ctx, collection)
             return
@@ -125,7 +126,8 @@ class Wishes(commands.Cog):
             # The zones' bosses (bot/zones.py) are never rolled: nothing to wish for.
             found = _find([a for a in await worlds.pool(session, gid) if not a.boss], animal)
             if found is None:
-                await ctx.send(f"Aucun animal ni aucune collection ne s'appelle « {animal} ».")
+                what = "Aucun animal ni aucune collection" if collections_of(world) else "Aucun animal"
+                await ctx.send(f"{what} ne s'appelle « {animal} ».")
                 return
             # Count then insert: two simultaneous adds could overshoot the cap
             # by one, which is harmless (nothing is spent).

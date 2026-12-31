@@ -200,7 +200,7 @@ def shop_embed(status: PlayerStatus) -> discord.Embed:
         (f"**{WISH_BOOST_CHANCE[level]} %**" if wish_maxed
          else f"{WISH_BOOST_CHANCE[level]} % → **{WISH_BOOST_CHANCE[level + 1]} %**")
         + " de chances, à chaque roll, de tomber sur un animal de ta `/wish list` de la rareté tirée "
-        "(s'il y en a un). Pas pour la collection souhaitée.",
+        "(s'il y en a un)." + (" Pas pour la collection souhaitée." if status.first_world else ""),
     )
     level = status.fossil_roll_level
     fossil_maxed = upgrade_maxed("fossil", level)

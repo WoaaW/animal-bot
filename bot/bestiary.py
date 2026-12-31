@@ -4,8 +4,8 @@ and the bosses, 150 in all, drawn by Ækashics (akashics.moe).
 They are written in data/bestiary.json, every field by hand: unlike world 1's
 animals, nothing comes from Wikipedia. The seed turns each into an `Animal`
 (`seed_entry`), whose taxa are its zone, its family and its combat profile, so
-milestones (zones), collections (families) and profiles (bot/stats.py) match
-them like anything else. A creature's `scientific_name` is its name.
+milestones (zones) and profiles (bot/stats.py) match them like anything else;
+the family is only shown on the cards. A creature's `scientific_name` is its name.
 
 Its ability isn't in the database: `ability_of` reads it by name in
 bot/abilities.py, or here for the raids' bosses, whose fights don't exist yet."""

@@ -273,7 +273,7 @@ class CampView(discord.ui.View):
         embed = discord.Embed(title=f"🏕️ {worlds.WORLD[self.world].name} — Campement",
                               description=f"Bienvenue, **{self.ctx.author.display_name}** !", color=COLOR)
         embed.add_field(name=CURRENCY_NAME, value=format_number(status.points), inline=True)
-        embed.add_field(name="Collection", value=f"{count}/{total} espèces", inline=True)
+        embed.add_field(name="Créatures", value=f"{count}/{total} espèces", inline=True)
         embed.add_field(name="Tes activités", value=f"🎲 Rolls : **{rolls}**\n"
                         f"👐 Claims : {status.claims}/{status.max_claims}"
                         + (f" (+{status.bonus_claims} bonus)" if status.bonus_claims else "")

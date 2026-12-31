@@ -910,6 +910,11 @@ def find_group(text: str, world: int) -> "Collection | milestones.Milestone | No
     return next((g for g in groups if _fold(g.label) == needle), None)
 
 
+def no_group(text: str, world: int) -> str:
+    """What to answer when find_group finds nothing (world 2 has no collection)."""
+    return f"{'Aucune collection ni aucun' if collections_of(world) else 'Aucun'} milestone ne s'appelle « {text} »."
+
+
 async def context_world(guild: discord.Guild | None, user: discord.abc.User) -> int:
     """The world a command's invoker is in (world 1 outside a guild)."""
     return await worlds.player_world(guild.id, user.id) if guild is not None else 1
@@ -1627,9 +1632,10 @@ class Rolls(commands.Cog):
             return
         collection = None
         if group:
-            collection = find_group(group, await context_world(ctx.guild, ctx.author))
+            world = await context_world(ctx.guild, ctx.author)
+            collection = find_group(group, world)
             if collection is None:
-                await ctx.send(f"Aucune collection ni aucun milestone ne s'appelle « {group} ».")
+                await ctx.send(no_group(group, world))
                 return
         if member is not None and ctx.guild is None:
             await ctx.send("Le filtre par joueur ne marche que dans un serveur.")
@@ -1672,9 +1678,10 @@ class Rolls(commands.Cog):
             return
         collection = None
         if group:
-            collection = find_group(group, await context_world(ctx.guild, ctx.author))
+            world = await context_world(ctx.guild, ctx.author)
+            collection = find_group(group, world)
             if collection is None:
-                await ctx.send(f"Aucune collection ni aucun milestone ne s'appelle « {group} ».")
+                await ctx.send(no_group(group, world))
                 return
         # Who owns each missing animal stays on the lines: who to trade with.
         await self.send_animal_list(ctx, rarity, collection, member=member or ctx.author, missing=True)

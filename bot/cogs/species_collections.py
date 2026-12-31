@@ -2,12 +2,12 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from ..species_collections import COLLECTION_TARGET, DIFFICULTY, Collection, collections_of, progress, rescued_species, total_bonus
+from ..species_collections import COLLECTION_TARGET, COLLECTIONS, DIFFICULTY, Collection, collections_of, progress, rescued_species, total_bonus
 from .. import worlds
 from ..db import SessionLocal
 from ..models import Animal
 from ..milestones import Milestone
-from .rolls import MENU_COLOR, find_group, group_choices
+from .rolls import MENU_COLOR, find_group, group_choices, no_group
 
 
 def _bar(count: int, collection: Collection) -> str:
@@ -37,8 +37,11 @@ class Collections(commands.Cog):
         if group is not None:
             collection = find_group(group, world)
             if collection is None:
-                await ctx.send(f"Aucune collection ni aucun milestone ne s'appelle « {group} ».")
+                await ctx.send(no_group(group, world))
                 return
+        elif not collections_of(world):
+            await ctx.send("Il n'y a pas de collections dans ce monde : complète plutôt ses contrées, avec `/milestones`.")
+            return
         await ctx.defer()
         if isinstance(collection, Milestone):
             # A milestone: the same page as /milestones <groupe>.
@@ -47,7 +50,7 @@ class Collections(commands.Cog):
         async with SessionLocal() as session:
             species = await rescued_species(session, gid, ctx.author.id)
         if collection is None:
-            await ctx.send(embed=self._overview(ctx.author, species, world))
+            await ctx.send(embed=self._overview(ctx.author, species))
             return
         # Same list and cards as /animals <groupe>, with the player's progress
         # and the collection's reward above.
@@ -59,15 +62,12 @@ class Collections(commands.Cog):
         await self.bot.get_cog("Rolls").send_animal_list(ctx, None, collection, content=content)
 
     @staticmethod
-    def _overview(member: discord.abc.User, species: list[Animal], world: int) -> discord.Embed:
+    def _overview(member: discord.abc.User, species: list[Animal]) -> discord.Embed:
         embed = discord.Embed(
             title=f"Collections de {member.display_name} · +{total_bonus(species)} % de revenu des totems",
             description=(
                 f"Sauve {COLLECTION_TARGET} espèces différentes d'un groupe pour compléter sa collection. "
                 "Les espèces d'un groupe : `/collections <groupe>`."
-                if world == 1 else
-                "Chaque famille réunit des créatures de plusieurs contrées : sauves-en assez de différentes "
-                "pour compléter sa collection. Les créatures d'une famille : `/collections <famille>`."
             ),
             color=MENU_COLOR,
         )
@@ -75,7 +75,7 @@ class Collections(commands.Cog):
         # each, well under the 1024-char field limit).
         for key, (label, bonus) in DIFFICULTY.items():
             lines = []
-            for collection in collections_of(world):
+            for collection in COLLECTIONS:
                 if collection.difficulty != key:
                     continue
                 count = progress(species, collection)
