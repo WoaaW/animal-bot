@@ -328,8 +328,11 @@ class ServiceTests(support.DatabaseFileTests):
         self.assertIn("signes", (await self.call("Leo"))[0].content)
         [first] = await self.give(1, appeal=5)
         [weak] = await self.give(1, appeal=1)
-        self.assertIn("Prêts à monter", (await self.call())[0].embed.description)
+        embed = (await self.call())[0].embed
+        self.assertIn("Prêts à monter", embed.description)
+        self.assertIn("Tu en es à **+0 %**", str(embed.to_dict()))
         [sent] = await self.call("kitsune")
+        self.assertIn("+0,5 % de butin d'aventure", str(sent.embed.to_dict()))
         self.assertIn("rang 1 → 2", sent.embed.title)
         self.assertFalse(sent.view.up.disabled)
         self.assertEqual(sent.view.plan.target.id, first)
@@ -346,6 +349,7 @@ class ServiceTests(support.DatabaseFileTests):
             await sent.view.up.callback(interaction)
         shown = interaction.edit_original_response.call_args.kwargs
         self.assertIn("passe au rang 2", shown["embed"].description)
+        self.assertIn("Tu en es à **+0,5 %**", str((await self.call())[0].embed.to_dict()))
         self.assertTrue(sent.view.up.disabled)
         with patch.object(cog, "SessionLocal", self.sessions):
             await other.view.up.callback(interaction)  # its copy is gone

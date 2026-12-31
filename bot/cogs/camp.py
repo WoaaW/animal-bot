@@ -515,12 +515,17 @@ class CampView(AdventurePages, discord.ui.View):
 
     async def ranks(self, session):
         """The creatures whose rank moves: those ready first."""
-        plans = [p for p in await rank_plans(session, self.scope, self.owner_id) if p.have or p.rank > 1]
+        plans = await rank_plans(session, self.scope, self.owner_id)
+        mastery = sum(p.best - 1 for p in plans)
+        plans = [p for p in plans if p.have or p.rank > 1]
         shown, self.index, count = page_slice(plans, self.index)
         embed = discord.Embed(title=f"🎖️ Rangs · {sum(p.ready for p in plans)} prêt{'s' * (sum(p.ready for p in plans) > 1)} à monter", description="\n".join(
             f"{'✅' if p.ready else '▫️'} **{p.animal.name}** · rang {p.rank}" + (f" · {p.count}" if p.need else " (max)")
             for p in shown
         ) or "Sauve plusieurs exemplaires d'une créature : tu pourras les sacrifier pour monter le meilleur.", color=COLOR)
+        embed.add_field(name="🧭 Maîtrise", inline=False, value=(
+            f"**{adventures.format_mastery(mastery)}** de butin d'aventure, "
+            f"{adventures.format_mastery(1)} par rang gagné par une créature."))
         embed.set_footer(text=f"Page {self.index + 1}/{count} · Sélectionne une créature pour voir ce que son rang apporte.")
 
         async def pick(rescue_id):

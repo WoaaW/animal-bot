@@ -16,14 +16,14 @@ from bot.cogs.adventure_pages import AdventurePages
 from bot.cogs.camp import Camp, CampView
 from bot.cogs.economy import Economy, shop_embed
 from bot.cogs.fights import Fights
-from bot.cogs.rolls import add_copies_field, reserve_pages
+from bot.cogs.rolls import add_copies_field, format_number, reserve_pages
 from bot.cogs.totems import Totems
 from bot.cogs.trades import Trades
 from bot.combat import BACK, FRONT
 from bot.economy import APPEAL, TradeSide, execute_trade, get_status, reserve_income, reset_player
 from bot.models import Adventure, Animal, PlayerState, PlayerWorld, Rescue, Wish, WorldScope
 from bot.ranks import plan_rank
-from bot.stats import power
+from bot.stats import MAX_RANK, RANK_COSTS, power
 
 SCOPE, USER = -1, 1
 KINDS = {e["name"]: e for e in ENTRIES}
@@ -64,6 +64,24 @@ class RuleTests(unittest.TestCase):
         loots = {h: adventures.loot(group, 1, h) for h in adventures.DURATIONS}
         self.assertEqual(sorted(loots, key=loots.get), sorted(loots))
         self.assertEqual(sorted(loots, key=lambda h: loots[h] / h), sorted(loots, reverse=True))
+
+    def test_mastery(self):
+        first, second, sign = creature(of_land(0, "common")), creature(of_land(1, "legendary")), creature("Leo")
+        first.id, second.id, sign.id = 1, 2, 3
+        costs = RANK_COSTS["common"]
+        copies = [(Rescue(id=1, appeal=5, absorbed=0), first), (Rescue(id=2, appeal=1, absorbed=costs[0]), first),
+                  (Rescue(id=3, appeal=3, absorbed=sum(RANK_COSTS["legendary"])), second), (Rescue(id=4, appeal=6, absorbed=0), sign)]
+        self.assertEqual(adventures.mastery(copies), 1 + MAX_RANK - 1)  # a creature's best copy, no ranks for a sign
+        self.assertEqual(adventures.mastery([]), 0)
+        for r, _ in copies:
+            r.team, r.in_reserve = 0, False
+        plans = [plan_rank(a, [r for r, b in copies if b is a], set()) for a in (first, second)]
+        self.assertEqual(sum(p.best - 1 for p in plans), adventures.mastery(copies))
+        self.assertEqual([adventures.format_mastery(n) for n in (0, 1, 2, 13)], ["+0 %", "+0,5 %", "+1 %", "+6,5 %"])
+        # On top of the milestones: a percentage of a percentage.
+        group = copies[2:3] * 5
+        plain = adventures.loot(group, 1, 12)
+        self.assertAlmostEqual(adventures.loot(group, 1, 12, 100, 200), plain * 2 * (1 + 200 * adventures.MASTERY / 1000), delta=4)
 
     def test_chances(self):
         for land, advised in enumerate(adventures.ADVISED):
@@ -255,6 +273,28 @@ class AdventureTests(support.DatabaseFileTests):
         await self.come_back()
         await self.settle()
         self.assertAlmostEqual((await self.depart()).adventure.pay, plain * 1.25, delta=1)
+
+    async def test_ranks_raise_the_loot_wherever_they_are(self):
+        plain = (await self.depart()).adventure.pay
+        async with self.sessions() as session:  # a creature that stays home
+            (await session.get(Rescue, self.ids[3])).absorbed = sum(RANK_COSTS["epic"])
+            await session.commit()
+        self.assertEqual((await self.row()).pay, plain)  # settled at the departure
+        await self.come_back()
+        await self.settle()
+        view = self.camp()
+        view.planning = True  # past the result, which stays if a creature was met
+        embed = await view.render()
+        self.assertIn(f"Maîtrise **{adventures.format_mastery(MAX_RANK - 1)}** ({MAX_RANK - 1} rangs gagnés)", embed.description)
+        self.assertAlmostEqual((await self.depart()).adventure.pay, plain * (1 + (MAX_RANK - 1) * adventures.MASTERY / 1000), delta=1)
+        # The screen foretells what is paid.
+        async with self.sessions() as session:
+            row = await adventures.current(session, SCOPE, USER)
+            await adventures.recall(session, SCOPE, USER, row.number)
+            await session.commit()
+        view.group, view.land, view.hours, view.planning = self.ids[:3], 0, 12, True
+        shown = next(f.value for f in (await view.render()).fields if f.name == "Au retour")
+        self.assertIn(f"**{format_number(row.pay)}**", shown)
 
     async def test_encounters_live_there_and_are_rare(self):
         met = Counter()

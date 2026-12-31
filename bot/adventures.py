@@ -25,14 +25,20 @@ from . import teams, zones
 from .bestiary import HABITATS, ZONES
 from .economy import APPEAL, add_points, completed_milestones, get_status, milestone_bonus, reserve_income
 from .models import Adventure, Animal, Rescue
-from .stats import power
+from .stats import power, rank_of
 
 # Runes an hour by rarity, times the aura's multiplier (economy.APPEAL). A
-# quarter under the totems' rates: with the bonuses below, a player earns about
-# what totems would bring (measured on simulated players, 101 to 117 %).
+# quarter under the totems' rates, as the bonuses below add up to more than
+# that. With the mastery and the milestones, a very active player earns in the
+# long run what they do in world 1 (simulated: 15 900 an hour after 49 days
+# and 23 800 after 90, against 15 500 and 24 100).
 RATES = {"common": 2, "uncommon": 4, "rare": 7, "epic": 11, "legendary": 18, "mythic": 45, "dinosaur": 110}
 HOME_BONUS = 40  # % more for a creature sent to its own land
 LAND_BONUS = 3  # % more for each land after the first
+# Mastery, in thousandths of the loot for each rank gained by a creature (its
+# best copy counts, bot/ranks.py): it grows slowly and multiplies with the
+# milestones, as world 1's collections do.
+MASTERY = 5
 DURATIONS = {4: 10, 8: 5, 12: 0}  # hours: % more an hour, for those who come back often
 # The group's power (stats.power) for even chances, by land: what a group is
 # worth when the player reaches it, and a bit more.
@@ -161,10 +167,25 @@ def share(animal: Animal, appeal: int, land: int) -> int:
     return hourly_income(animal, appeal) * (100 + (HOME_BONUS if at_home(animal, land) else 0))
 
 
-def loot(group: teams.Team, land: int, hours: int, milestone_pct: int = 0) -> int:
+def mastery(copies: teams.Team) -> int:
+    """The ranks gained by the creatures among all the player's copies, only
+    the best copy of each counting."""
+    best: dict[int, int] = {}
+    for r, a in copies:
+        best[a.id] = max(best.get(a.id, 1), rank_of(r, a))
+    return sum(rank - 1 for rank in best.values())
+
+
+def format_mastery(ranks: int) -> str:
+    """"+0,5 %", what these ranks add to the loot."""
+    return f"+{ranks * MASTERY / 10:.1f}".removesuffix(".0").replace(".", ",") + " %"
+
+
+def loot(group: teams.Team, land: int, hours: int, milestone_pct: int = 0, ranks: int = 0) -> int:
     """What the group brings back, before the event; rounded down."""
     base = sum(share(a, r.appeal, land) for r, a in group)
-    return (base * hours * (100 + LAND_BONUS * land) * (100 + DURATIONS[hours]) * (100 + milestone_pct)) // 100**4
+    return (base * hours * (100 + LAND_BONUS * land) * (100 + DURATIONS[hours]) * (100 + milestone_pct)
+            * (1000 + MASTERY * ranks)) // (100**4 * 1000)
 
 
 def with_bonus(pay: int, percent: int) -> int:
@@ -313,7 +334,8 @@ async def depart(session, scope: int, user_id: int, land: int, hours: int, ids: 
     row.group = ",".join(str(r.id) for r, _ in group)
     row.hero = random.choice(group)[1].name
     row.power = group_power(group)
-    row.pay = loot(group, land, hours, milestone_bonus(len(await completed_milestones(session, scope, user_id))))
+    row.pay = loot(group, land, hours, milestone_bonus(len(await completed_milestones(session, scope, user_id))),
+                   mastery(await copies_of(session, scope, user_id)))
     row.tale, row.difficulty = random.randrange(len(TALES[row.land])), random.choice(list(DIFFICULTIES))
     row.encounter_id, row.encounter_appeal = (met[0].id, met[1]) if met else (None, 0)
     row.encounter_saved, row.choice, row.paid = False, "", 0

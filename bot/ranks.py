@@ -26,6 +26,7 @@ class RankPlan:
     animal: Animal
     target: Rescue
     rank: int
+    best: int = 1  # the highest rank among the player's copies of it, for the mastery (bot/adventures.py)
     have: int = 0  # copies at hand for the next rank, the ranks of ranked ones included
     need: int = 0  # 0 at the top
     spent: list[Rescue] = field(default_factory=list)  # what it would absorb, once there are enough
@@ -60,7 +61,7 @@ def plan_rank(animal: Animal, copies: Iterable[Rescue], equipped: set[int], targ
     if not costs or target is None:
         return None
     rank, left = rank_progress(target, animal)
-    plan = RankPlan(animal, target, rank)
+    plan = RankPlan(animal, target, rank, max(rank_progress(r, animal)[0] for r in copies))
     others = [r for r in copies if r is not target]
     plan.better = [r for r in others if r.appeal > target.appeal]
     others = [r for r in others if r.appeal <= target.appeal]

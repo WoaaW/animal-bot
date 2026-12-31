@@ -7,6 +7,7 @@ from discord.ext import commands
 from sqlalchemy import select
 
 from .. import worlds
+from ..adventures import format_mastery
 from ..abilities import POWERS
 from ..bestiary import ability_of
 from ..config import PREFIX
@@ -52,6 +53,9 @@ def rank_embed(plan: RankPlan, notice: str = "") -> discord.Embed:
         elif plan.need:
             text += f"\n*Elle grandira au rang {next(r for r in range(after, MAX_RANK + 1) if RANK_ABILITY[r - 1] > step)}.*"
         embed.add_field(name="Capacité", value=text[:1024], inline=False)
+    # Only a creature's best copy counts for the mastery.
+    if plan.need and rank == plan.best:
+        embed.add_field(name="Maîtrise", inline=False, value=f"🧭 {format_mastery(1)} de butin d'aventure de plus, même si elle reste ici.")
     if plan.ready:
         groups = Counter((r.appeal, rank_of(r, animal)) for r in plan.spent)
         embed.add_field(name=f"Sacrifiés ({len(plan.spent)})", inline=False, value="\n".join(
@@ -93,7 +97,9 @@ def rank_pages(plans: list[RankPlan], member: discord.abc.User) -> list[discord.
         f"Sacrifie des exemplaires d'une créature pour monter le meilleur, jusqu'au rang {MAX_RANK} : "
         f"{', '.join(map(str, common))} exemplaires (légendaire et mythique : {', '.join(map(str, rare))}). "
         f"Chaque rang donne +{int(RANK_BONUS * 100)} % de PV, d'Attaque et de Défense, et sa capacité grandit aux rangs "
-        f"{' et '.join(str(r) for r in range(2, MAX_RANK + 1) if RANK_ABILITY[r - 1] > RANK_ABILITY[r - 2])}."
+        f"{' et '.join(str(r) for r in range(2, MAX_RANK + 1) if RANK_ABILITY[r - 1] > RANK_ABILITY[r - 2])}.\n"
+        f"**Maîtrise** : chaque rang gagné par une créature (son meilleur exemplaire) donne aussi {format_mastery(1)} de butin "
+        f"d'aventure. Tu en es à **{format_mastery(sum(p.best - 1 for p in plans))}**."
     ))
     for page in pages:
         page.set_footer(text=f"{page.footer.text} · {PREFIX}rank <créature>" if page.footer.text else f"{PREFIX}rank <créature>")

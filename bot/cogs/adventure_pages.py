@@ -138,13 +138,16 @@ class AdventurePages:
         ], pick_group, f"Composer le groupe (jusqu'à {size})", row=3, most=size)
         self.pagination(pages, row=4)
 
-        pay = adventures.loot(group, land, self.hours, milestone_bonus(
-            len(await completed_milestones(session, self.scope, self.owner_id))))
+        milestones = milestone_bonus(len(await completed_milestones(session, self.scope, self.owner_id)))
+        ranks = adventures.mastery(copies)
+        pay = adventures.loot(group, land, self.hours, milestones, ranks)
         strength = adventures.group_power(group)
         money = currency(self.world)
         embed = discord.Embed(title="🧭 Partir en aventure", color=COLOR, description=(
             f"**{place_name(land)}** · {self.hours} h\n"
-            f"Puissance du groupe : {power_emoji()} **{strength}** (conseillée : {adventures.ADVISED[land]})"))
+            f"Puissance du groupe : {power_emoji()} **{strength}** (conseillée : {adventures.ADVISED[land]})\n"
+            f"Tes bonus de butin : Maîtrise **{adventures.format_mastery(ranks)}** ({ranks} rang{'s' * (ranks > 1)} gagné{'s' * (ranks > 1)})"
+            + (f", milestones **+{milestones} %**" if milestones else "")))
         embed.add_field(name=f"Ton groupe · {len(group)}/{size}", inline=False, value="\n".join(
             self._member(r, a, land) for r, a in group) or "Choisis au moins une créature dans le menu.")
         if group:

@@ -60,8 +60,8 @@ def guide_embed(world: int) -> discord.Embed | None:
     )
     embed.add_field(
         name="🎖️ 5. Monte leurs rangs",
-        value=f"Sacrifie tes doublons pour rendre le meilleur plus fort, jusqu'au rang {MAX_RANK} (`{PREFIX}rank`) : ses stats "
-              "montent, et sa capacité grandit.",
+        value=f"Sacrifie tes doublons pour rendre le meilleur plus fort, jusqu'au rang {MAX_RANK} (`{PREFIX}rank`) : ses stats, "
+              "sa capacité et le butin d'aventure montent.",
         inline=False,
     )
     embed.add_field(

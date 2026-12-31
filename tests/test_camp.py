@@ -607,7 +607,9 @@ class CampTests(support.DatabaseFileTests):
         await self.view.render()
         self.assertIn("Rangs", self.labels())
         await self.view.go("ranks")
-        self.assertIn("1 prêt à", (await self.view.render()).title)
+        embed = await self.view.render()
+        self.assertIn("1 prêt à", embed.title)
+        self.assertIn("**+0 %** de butin d'aventure", embed.fields[0].value)
         [menu] = [c for c in self.view.children if isinstance(c, discord.ui.Select)]
         self.assertEqual([o.label for o in menu.options], ["Spiralback"])
 
