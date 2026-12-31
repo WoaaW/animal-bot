@@ -1,4 +1,5 @@
 """Camp UI regressions: render Discord views without a live connection."""
+import asyncio
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -6,14 +7,15 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import support
 from sqlalchemy import select
 
-from bot import emojis, zones
-from bot.bestiary import ENTRIES, seed_entry
+from bot import emojis, teams, zones
+from bot.bestiary import ENGRAVABLE, ENTRIES, seed_entry
 from bot.cogs.camp import Camp, CampView, animal_card, page_slice
 from bot.cogs.fights import show_fight
 from bot.cogs.detail_view import DetailView
-from bot.combat import FRONT, simulate
+from bot.combat import BACK, FRONT, MAX_BACK, simulate
+from bot.items import ITEM, ITEMS
 from bot.models import Animal, Item, PlayerState, PlayerWorld, Rescue, WorldScope
-from bot.stats import STATS, power, profile_of
+from bot.stats import STATS, power, profile_of, stat_of
 import discord
 
 
@@ -289,10 +291,231 @@ class CampTests(support.DatabaseFileTests):
             return pairs
 
     async def menu(self, page="collection"):
-        """Value → option of the page's select menu."""
+        """Value → option of the page's first select menu."""
         await self.view.go(page)
+        self.fits(await self.view.render(), self.view)
+        return {int(o.value): o for o in self.select(2).options}
+
+    def select(self, row):
+        return next(c for c in self.view.children if isinstance(c, discord.ui.Select) and c.row == row)
+
+    def ticked(self, row):
+        return {int(o.value) for o in self.select(row).options if o.default}
+
+    async def pick(self, row, *values):
+        """Validate a menu with these ticked, as its owner does; the new screen."""
+        menu, click = self.select(row), self.click()
+        offered = {int(o.value) for o in menu.options}
+        self.assertLessEqual(set(values), offered)
+        self.assertLessEqual(len(values), menu.max_values)
+        with patch("bot.cogs.camp.worlds.scope", AsyncMock(return_value=-1)), \
+                patch.object(discord.ui.Select, "values", [str(v) for v in values]):
+            await menu.callback(click)
+        embed = click.edit_original_response.await_args.kwargs["embed"]
+        self.fits(embed, self.view)
+        return embed
+
+    async def places(self, slots):
+        """The player with this many places."""
+        async with self.sessions() as session:
+            session.add(PlayerState(guild_id=-1, user_id=1, reserve_slots=slots - 1))
+            await session.commit()
+
+    async def rows(self):
+        """Copy id → row of the team."""
+        async with self.sessions() as session:
+            return dict((await session.execute(select(Rescue.id, Rescue.team).where(Rescue.team > 0))).tuples().all())
+
+    async def test_the_team_from_its_menu(self):
+        await self.places(5)
+        pairs = await self.add_species("Carbuncle", "Kitsune", "Yeti", "Mobun", "Fetero")
+        ids = [c.id for c, _ in pairs]
+        await self.menu("collection")
+        await self.view.go("team")
+        self.assertIn("vide", (await self.view.render()).description)
+        embed = await self.pick(3, *ids[:2])
+        self.assertIn("2/5 places", embed.title)
+        self.assertEqual(self.ticked(3), set(ids[:2]))
+        self.assertEqual({int(o.value) for o in self.select(2).options}, set(ids[:2]))
+        # Those who stay keep their row, whatever their profile.
+        self.view.selected = ids[0]
+        await self.view.change_team(FRONT if (await self.rows())[ids[0]] == BACK else BACK)
+        moved = (await self.rows())[ids[0]]
         await self.view.render()
-        return {int(o.value): o for c in self.view.children if isinstance(c, discord.ui.Select) for o in c.options}
+        await self.pick(3, *ids)
+        rows = await self.rows()
+        self.assertEqual((set(rows), rows[ids[0]]), (set(ids), moved))
+        self.assertLessEqual(list(rows.values()).count(BACK), MAX_BACK)
+        await self.pick(3, ids[4])
+        self.assertEqual(set(await self.rows()), {ids[4]})
+        self.assertIn("vidée", str((await self.pick(3)).to_dict()))
+        self.assertEqual(await self.rows(), {})
+
+    async def test_tanks_and_the_sturdiest_in_front(self):
+        await self.places(5)
+        pairs = await self.add_species("Kitsune", "Carbuncle", "Fetero", "Alicorn")
+        self.assertFalse(any(profile_of(a).key in teams.TANKS for _, a in pairs))
+        async with self.sessions() as session:
+            self.assertIsNone(await teams.set_team(session, -1, 1, [self.copies[0].id, *(c.id for c, _ in pairs)]))
+            await session.commit()
+        rows = await self.rows()
+        self.assertEqual(rows[self.copies[0].id], FRONT)  # a tank
+        sturdiest = max(pairs, key=lambda ra: stat_of(*ra, "hp"))[0].id
+        self.assertEqual({i for i, row in rows.items() if row == FRONT}, {self.copies[0].id, sturdiest})
+
+    async def test_the_team_stays_ticked_on_every_page(self):
+        await self.places(3)
+        names = [e["name"] for e in ENTRIES if not e.get("boss") and e["name"] != "Spiralback"][:60]
+        ids = [c.id for c, _ in await self.add_species(*names)]
+        await self.view.go("team")
+        await self.view.render()
+        first = [int(o.value) for o in self.select(3).options]
+        await self.pick(3, *first[:3])
+        await self.press_on("Suivant")
+        page = [int(o.value) for o in self.select(3).options]
+        self.assertEqual(set(page) & set(first), set(first[:3]))
+        self.assertEqual(self.ticked(3), set(first[:3]))
+        await self.pick(3, first[0], page[-1])  # from another page, in one go
+        self.assertEqual(set(await self.rows()), {first[0], page[-1]})
+        # Every creature is on one page or another.
+        seen = set()
+        await self.view.go("team")
+        for self.view.index in range(9):
+            await self.view.render()
+            seen |= {int(o.value) for o in self.select(3).options}
+        self.assertLessEqual(set(ids), seen)
+
+    async def press_on(self, label):
+        with patch("bot.cogs.camp.worlds.scope", AsyncMock(return_value=-1)):
+            await self.press(label)
+
+    async def test_the_team_menu_groups_and_searches(self):
+        await self.places(3)
+        [(kitsune, _)] = await self.add_species("Kitsune")
+        await self.view.go("team")
+        await self.view.render()
+        labels = [o.label for o in self.select(3).options]
+        self.assertEqual(len(labels), 2)
+        self.assertTrue(any(o.startswith("Spiralback") and o.endswith("×2") for o in labels))
+        await self.pick(3, self.copies[0].id)  # its twin then shows up
+        self.assertEqual({int(o.value) for o in self.select(3).options}, {kitsune.id, *(c.id for c in self.copies)})
+        self.view.query = "kitsune"
+        await self.view.render()
+        self.assertEqual({int(o.value) for o in self.select(3).options}, {kitsune.id, self.copies[0].id})
+        await self.pick(3, self.copies[0].id, kitsune.id)
+        self.assertEqual(set(await self.rows()), {self.copies[0].id, kitsune.id})
+
+    async def test_a_giant_takes_two_places(self):
+        await self.places(2)
+        async with self.sessions() as session:
+            session.add(Item(guild_id=-1, user_id=1, kind="carbonifere", rarity="mythic", rescue_id=self.copies[0].id))
+            await session.commit()
+        await self.view.go("team")
+        await self.view.render()
+        embed = await self.pick(3, *(c.id for c in self.copies))
+        self.assertIn("deux places", str(embed.to_dict()))
+        self.assertEqual(await self.rows(), {})
+        self.assertIn("2/2 places", (await self.pick(3, self.copies[0].id)).title)
+
+    async def test_nothing_happens_with_a_copy_gone(self):
+        await self.places(3)
+        async with self.sessions() as session:
+            (await session.get(Rescue, self.copies[1].id)).user_id = 2
+            await session.commit()
+        await self.view.compose_team([c.id for c in self.copies])
+        self.assertIn("plus dans ta réserve", self.view.notice)
+        self.assertEqual(await self.rows(), {})
+        async with self.sessions() as session:
+            item = await session.get(Item, self.item_id)
+            self.assertEqual(await teams.set_items(session, -1, 1, self.copies[1].id, [item.id]), "unknown")
+            self.assertEqual(await teams.set_items(session, -1, 2, self.copies[1].id, [item.id]), "unknown")
+            self.assertEqual(await teams.set_items(session, -1, 1, self.copies[0].id, [item.id, 999]), "unknown")
+
+    async def worn(self, copy):
+        async with self.sessions() as session:
+            return set(await session.scalars(select(Item.id).where(Item.rescue_id == copy.id)))
+
+    async def give_items(self, *kinds, **more):
+        async with self.sessions() as session:
+            items = [Item(guild_id=-1, user_id=1, kind=k, rarity=ITEM[k].rarity, **more) for k in kinds]
+            session.add_all(items)
+            await session.commit()
+            return [i.id for i in items]
+
+    async def test_items_from_the_animal(self):
+        ids = await self.give_items("silex", "os_moelle", "duvet")
+        for origin in ("collection", "team"):
+            await self.view.go(origin)
+            await self.view.render()
+            await self.view.open_animal(self.copies[0].id)
+            await self.view.render()
+            embed = await self.pick(2, self.item_id, ids[1])
+            self.assertEqual(await self.worn(self.copies[0]), {self.item_id, ids[1]})
+            self.assertEqual(self.ticked(2), {self.item_id, ids[1]})
+            self.assertIn("Os à moelle", str(embed.to_dict()))
+            await self.pick(2, ids[1], ids[2])  # one swapped for another
+            self.assertEqual(await self.worn(self.copies[0]), {ids[1], ids[2]})
+            self.assertIn("dans le sac", str((await self.pick(2)).to_dict()))
+            self.assertEqual(await self.worn(self.copies[0]), set())
+            await self.view.back_to_origin()
+            self.assertEqual(self.view.page, origin)
+
+    async def test_an_item_taken_from_another(self):
+        [held] = await self.give_items("os_moelle", rescue_id=self.copies[1].id)
+        await self.view.open_animal(self.copies[0].id)
+        await self.view.render()
+        option = next(o for o in self.select(2).options if int(o.value) == held)
+        self.assertTrue(option.description.startswith("Porté par Spiralback"))
+        await self.pick(2, held)
+        self.assertEqual((await self.worn(self.copies[0]), await self.worn(self.copies[1])), ({held}, set()))
+
+    async def test_never_two_of_a_kind(self):
+        first, second = [n for n in ENGRAVABLE][:2]
+        ids = await self.give_items("silex", "silex")
+        engraved = [(await self.give_items("os_grave", ability=n))[0] for n in (first, second)]
+        await self.view.open_animal(self.copies[0].id)
+        await self.view.render()
+        options = {int(o.value): o.label for o in self.select(2).options}
+        self.assertEqual(sum(label.startswith("Pierre tranchante") for label in options.values()), 1)
+        self.assertTrue(options[self.item_id].endswith("×3"))
+        self.assertLessEqual(set(engraved), set(options))
+        self.assertIn("deux fois", str((await self.pick(2, *engraved)).to_dict()))
+        self.assertEqual(await self.worn(self.copies[0]), set())
+        async with self.sessions() as session:
+            self.assertEqual(await teams.set_items(session, -1, 1, self.copies[0].id, ids), "twice")
+            self.assertEqual(await teams.set_items(session, -1, 1, self.copies[0].id, [self.item_id, *engraved]), "full")
+
+    async def test_every_item_fits_the_menu(self):
+        ids = await self.give_items(*(k.key for k in ITEMS if k.key != "silex"))
+        await self.places(5)
+        self.view.selected = self.copies[0].id
+        await self.view.change_team(FRONT)
+        await self.view.go("team")
+        self.view.index = 0
+        await self.view.open_animal(self.copies[0].id)
+        await self.view.render()
+        await self.pick(2, *[int(o.value) for o in self.select(2).options][:2])
+        worn, seen = await self.worn(self.copies[0]), set()
+        for page in range(3):
+            self.fits(await self.view.render(), self.view)
+            self.assertEqual(self.ticked(2), worn)
+            seen |= {int(o.value) for o in self.select(2).options}
+            if page < 2:
+                await self.press_on("Suivant")
+        self.assertEqual(seen, {self.item_id, *ids})
+
+    async def test_menus_validated_at_the_same_time(self):
+        await self.places(2)
+        ids = [c.id for c, _ in await self.add_species("Kitsune", "Yeti", "Mobun")]
+        views = [CampView(self.ctx, -1, 2) for _ in range(6)]
+        await asyncio.gather(*(v.compose_team(ids[i % 2:i % 2 + 2]) for i, v in enumerate(views)))
+        self.assertIn(set(await self.rows()), (set(ids[:2]), set(ids[1:])))
+        for view, copy in zip(views, self.copies * 3):
+            view.selected = copy.id
+        await asyncio.gather(*(v.dress([self.item_id]) for v in views))
+        self.assertEqual(len(await self.worn(self.copies[0]) | await self.worn(self.copies[1])), 1)
+        for view in views:
+            view.stop()
 
     async def test_menus_tell_the_abilities(self):
         [(copy, animal)] = await self.add_species("Carbuncle")

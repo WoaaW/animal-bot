@@ -15,9 +15,9 @@ from sqlalchemy import select, update
 
 from .combat import BACK, FRONT, MAX_BACK, team_slots
 from .economy import _ensure_player, get_status
-from .items import equipped_on
+from .items import ITEMS_PER_ANIMAL, equipped_on
 from .models import Animal, Item, Rescue
-from .stats import power, profile_of
+from .stats import power, profile_of, stat_of
 
 TANKS = {"armored", "colossus"}  # profiles placed in front by default
 
@@ -133,6 +133,58 @@ async def remove_from_team(session, scope: int, user_id: int, named: Callable[[A
     rescue, animal = min(matches, key=lambda ra: power(*ra))
     rescue.team = 0
     return animal
+
+
+async def set_team(session, scope: int, user_id: int, ids: list[int]) -> str | None:
+    """Make the team exactly these copies: those already in it keep their row,
+    the others get the one that suits their profile, the sturdiest in front
+    once the back is full. None on success, else "unknown" (a copy isn't the
+    player's anymore) or "full"; taking members out always works. Doesn't
+    commit; roll back a failure, to release the lock."""
+    await lock(session, scope, user_id)
+    wanted = set(ids)
+    chosen = await _copies(session, scope, user_id, Rescue.id.in_(wanted))
+    if len(chosen) != len(wanted):
+        return "unknown"
+    held = await equipped_on(session, list(wanted))
+    joining = [(r, a) for r, a in chosen if not r.team]
+    if joining and team_slots([tuple(i.kind for i in held.get(r.id, [])) for r, _ in chosen]) > await team_size(session, scope, user_id):
+        return "full"
+    for rescue, _ in await team_of(session, scope, user_id):
+        if rescue.id not in wanted:
+            rescue.team = 0
+    back = sum(r.team == BACK for r, _ in chosen)
+    for rescue, animal in sorted(joining, key=lambda ra: stat_of(*ra, "hp")):
+        rescue.team = FRONT if profile_of(animal).key in TANKS or back >= MAX_BACK else BACK
+        back += rescue.team == BACK
+    await session.flush()
+    return None
+
+
+async def set_items(session, scope: int, user_id: int, rescue_id: int, ids: list[int]) -> str | None:
+    """Make a copy hold exactly these items, taken from the bag or from whoever
+    holds them; what it held besides goes back in the bag. None on success,
+    else "unknown" (the copy or an item isn't the player's anymore), "full"
+    or "twice" (two of a kind). Doesn't commit; roll back a failure."""
+    await lock(session, scope, user_id)
+    wanted = set(ids)
+    if len(wanted) > ITEMS_PER_ANIMAL:
+        return "full"
+    if not await _copies(session, scope, user_id, Rescue.id == rescue_id):
+        return "unknown"
+    items = list(await session.scalars(
+        select(Item).where(Item.guild_id == scope, Item.user_id == user_id, (Item.rescue_id == rescue_id) | Item.id.in_(wanted))
+        .execution_options(populate_existing=True)
+    ))
+    chosen = [i for i in items if i.id in wanted]
+    if len(chosen) != len(wanted):
+        return "unknown"
+    if len({i.kind for i in chosen}) != len(chosen):
+        return "twice"
+    for item in items:
+        item.rescue_id = rescue_id if item.id in wanted else None
+    await session.flush()
+    return None
 
 
 async def clear_team(session, scope: int, user_id: int) -> None:

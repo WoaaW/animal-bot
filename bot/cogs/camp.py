@@ -19,7 +19,7 @@ from ..config import PREFIX
 from ..db import SessionLocal
 from ..economy import currency, get_status
 from ..emojis import plain
-from ..items import ITEM, ITEM_RARITIES, equip, equipped_on, item_effect, item_name, item_option, items_of, unequip
+from ..items import ITEM, ITEM_RARITIES, ITEMS_PER_ANIMAL, equip, equipped_on, item_effect, item_name, item_option, items_of, unequip
 from ..models import Animal, Item, Rescue
 from ..ranks import progress_text, raise_rank, rank_plans
 from ..stats import STATS, ability_level, format_value, has_stats, power, power_emoji, profile_of, rank_of, stat_of
@@ -30,6 +30,7 @@ from .world_guide import guide_embed
 from .rolls import RARITY_COLOR, RARITY_LABEL, _fold, color_of, credit_of, format_appeal, format_number, label_of, species_of
 
 PAGE_SIZE = 8
+CHOICES = 25  # options a select menu holds
 COLOR = discord.Color.dark_green()
 
 
@@ -60,6 +61,13 @@ def copy_option(rescue, animal):
     details = [f"Rang {rank}" if rank > 1 else None, ability and ability.label, profile.label, label_of(animal)]
     return discord.SelectOption(label=f"{animal.name} · {plain(power_emoji())} {power(rescue, animal)}"[:100], value=str(rescue.id),
                                 emoji=profile.emoji, description=" · ".join(filter(None, details))[:100])
+
+
+def pick_page(ticked, others, index):
+    """A menu where what's in place is ticked: `ticked` on every page, so that
+    validating never drops one that isn't shown, then a part of the others."""
+    shown, index, count = page_slice(others, index, CHOICES - len(ticked))
+    return [*ticked, *shown], index, count
 
 
 def animal_card(rescue, animal, held, expanded=False, plan=None):
@@ -117,6 +125,7 @@ class CampView(AdventurePages, discord.ui.View):
         self.world = world
         self.page = "home"
         self.index = 0
+        self.item_index = 0  # the page of an animal's items menu
         self.selected = None
         self.zone = None  # the zone shown; None for the player's own
         self.origin = "team"
@@ -231,13 +240,15 @@ class CampView(AdventurePages, discord.ui.View):
                         style=discord.ButtonStyle.primary if page == self.page else discord.ButtonStyle.secondary,
                         disabled=page == self.page)
 
-    def pagination(self, count, row=3):
+    def pagination(self, count, row=3, name="index"):
+        index = getattr(self, name)
+
         async def move(delta):
-            self.index += delta
+            setattr(self, name, index + delta)
 
         if count > 1:
-            self.button("Précédent", lambda: move(-1), row=row, disabled=self.index == 0)
-            self.button("Suivant", lambda: move(1), row=row, disabled=self.index >= count - 1)
+            self.button("Précédent", lambda: move(-1), row=row, disabled=index == 0)
+            self.button("Suivant", lambda: move(1), row=row, disabled=index >= count - 1)
 
     async def owned(self, session, rescue_id=None):
         stmt = (
@@ -253,7 +264,7 @@ class CampView(AdventurePages, discord.ui.View):
     async def open_animal(self, rescue_id):
         self.origin = self.page
         self.page = "animal"
-        self.selected, self.expanded = rescue_id, False
+        self.selected, self.expanded, self.item_index = rescue_id, False, 0
 
     async def open_item(self, item_id):
         self.page, self.selected, self.expanded = "item", item_id, False
@@ -319,29 +330,72 @@ class CampView(AdventurePages, discord.ui.View):
         kinds = [tuple(i.kind for i in held.get(r.id, [])) for r, _ in team]
         used = team_slots(kinds)
         kept = teams.fitting(team, held, size)
-        shown, self.index, count = page_slice(team, self.index)
-        lines = [copy_line(r, a) for r, a in shown]
-        embed = discord.Embed(title=f"🐾 Ton équipe · {used}/{size} places",
-                              description="\n".join(lines) or "Ton équipe est vide. Choisis un animal à ajouter.", color=COLOR)
+        embed = discord.Embed(title=f"🐾 Ton équipe · {used}/{size} places", color=COLOR, description="\n".join(
+            copy_line(r, a) for r, a in team) or "Ton équipe est vide : compose-la dans le menu ci-dessous.")
         if len(kept) != len(team):
             embed.add_field(name="Attention", value="Certains animaux ne tiennent pas dans l'équipe de combat.", inline=False)
         if twice := teams.repeated_warning(team):
             embed.add_field(name="Attention", value=twice, inline=False)
         if any(adventures.is_away(r) for r, _ in team):
             embed.add_field(name="Attention", value="Pas de combat tant qu'un membre de l'équipe est en aventure.", inline=False)
-        embed.set_footer(text=f"Page {self.index + 1}/{count} · Sélectionne un animal pour voir ses détails.")
-        self.button("Ajouter un animal", lambda: self.go("collection"), emoji="➕")
-        self.choose([copy_option(r, a) for r, a in shown], self.open_animal, "Choisir un combattant")
-        self.pagination(count)
+        self.search_button()
+        self.choose([copy_option(r, a) for r, a in team], self.open_animal, "Voir un combattant : items, rang, placement")
+
+        # Everyone the player has, the team ticked. Copies exactly alike take
+        # one line: once one is in the team, the next one shows up.
+        members = {r.id for r, _ in team}
+        rows = [(r, a) for r, a in await self.owned(session) if r.id not in members]
+        if self.query:
+            rows = self.matching(rows, self.query)
+        worn = await equipped_on(session, [r.id for r, _ in rows])
+        alike = {}
+        for r, a in rows:
+            alike.setdefault((a.id, r.appeal, r.absorbed, adventures.is_away(r), *(i.id for i in worn.get(r.id, []))), []).append((r, a))
+        others = [same[0] for same in alike.values()]
+        counts = {same[0][0].id: len(same) for same in alike.values()}
+        shown, self.index, count = pick_page(team, others, self.index)
+        options = []
+        for r, a in shown:
+            option = copy_option(r, a)
+            option.default = r.id in members
+            state = ROW_LABEL.get(r.team), "🧭 en aventure" if adventures.is_away(r) else None
+            option.description = " · ".join(filter(None, (*state, option.description)))[:100]
+            if counts.get(r.id, 1) > 1:
+                option.label = f"{option.label[:94]} · ×{counts[r.id]}"
+            options.append(option)
+        self.choose(options, self.compose_team, f"Composer l'équipe (jusqu'à {size})", row=3, most=max(size, len(team)))
+        self.pagination(count, row=4)
+        embed.set_footer(text=(f"Menu : page {self.index + 1}/{count} · " if count > 1 else "")
+                         + (f"filtré sur « {self.query} » · " if self.query else "")
+                         + "Coche ou décoche tes combattants dans le dernier menu.")
         return embed
+
+    async def compose_team(self, ids):
+        async with SessionLocal() as session:
+            failure = await teams.set_team(session, self.scope, self.owner_id, ids)
+            if failure is None:
+                await session.commit()
+                self.notice = "✅ Équipe mise à jour." if ids else "✅ Équipe vidée."
+            else:
+                await session.rollback()
+                self.notice = {
+                    "unknown": "Un de ces animaux n'est plus dans ta réserve.",
+                    "full": "Ça ne tient pas dans ton équipe : retire d'abord quelqu'un. Un porteur de "
+                            f"{ITEM['carbonifere'].label} prend deux places.",
+                }[failure]
+
+    @staticmethod
+    def matching(rows, query):
+        """The copies whose name, family, ability, rarity or number hold the search."""
+        needle = _fold(query)
+        return [(r, a) for r, a in rows if needle in _fold(
+            f"{a.name} {species_of(a)} {label_of(a)} "
+            f"{ability.label if (ability := ability_of(a)) else ''} #{r.id}")]
 
     async def collection(self, session):
         rows = await self.owned(session)
         if self.query:
-            needle = _fold(self.query)
-            rows = [(r, a) for r, a in rows if needle in _fold(
-                f"{a.name} {species_of(a)} {label_of(a)} "
-                f"{ability.label if (ability := ability_of(a)) else ''} #{r.id}")]
+            rows = self.matching(rows, self.query)
         shown, self.index, count = page_slice(rows, self.index)
         empty = "Aucun animal trouvé." if self.query else "Sauve un animal avec un roll pour commencer."
         embed = discord.Embed(title=f"📖 Tes animaux · {len(rows)} exemplaires",
@@ -373,7 +427,57 @@ class CampView(AdventurePages, discord.ui.View):
         if plan and plan.need:
             self.button(f"Rang {plan.rank + 1} · {plan.count}", self.open_rank, row=1, emoji="🎖️",
                         style=discord.ButtonStyle.success if plan.ready else discord.ButtonStyle.secondary)
+        await self.items_menu(session, held)
         return animal_card(r, a, held, self.expanded, plan)
+
+    async def items_menu(self, session, held):
+        """Every item of the player, those the animal holds ticked, then the
+        bag's, the rarest first, then those others hold. The same item in
+        several copies takes one line."""
+        rarity = {r: i for i, r in enumerate(ITEM_RARITIES)}
+        owned = sorted(await items_of(session, self.scope, self.owner_id),
+                       key=lambda i: (i.rescue_id is not None, -rarity.get(i.rarity, 0), item_option(i)[0], i.id))
+        mine = {(i.kind, i.ability) for i in held}
+        alike = {}
+        for item in owned:
+            if (item.kind, item.ability) not in mine:
+                alike.setdefault((item.kind, item.ability), []).append(item)
+        others = [same[0] for same in alike.values()]
+        holders = dict((await session.execute(
+            select(Rescue.id, Animal.name).join(Animal, Animal.id == Rescue.animal_id)
+            .where(Rescue.id.in_({i.rescue_id for i in others if i.rescue_id}))
+        )).tuples().all())
+        shown, self.item_index, count = pick_page(held, others, self.item_index)
+        options = []
+        for item in shown:
+            label, icon = item_option(item)
+            spare = sum(i.rescue_id is None for i in alike.get((item.kind, item.ability), []))
+            details = f"Porté par {holders[item.rescue_id]}" if item.rescue_id in holders else None, RARITY_LABEL[item.rarity], plain(item_effect(item))
+            text = " · ".join(filter(None, details))
+            options.append(discord.SelectOption(
+                label=f"{label[:94]}" + (f" · ×{spare}" if spare > 1 else ""), value=str(item.id), emoji=icon,
+                description=text if len(text) <= 100 else text[:99] + "…", default=item in held))
+        self.choose(options, self.dress, f"Choisir ses items (jusqu'à {ITEMS_PER_ANIMAL})", most=ITEMS_PER_ANIMAL)
+        self.pagination(count, name="item_index")
+
+    async def dress(self, ids):
+        async with SessionLocal() as session:
+            failure = await teams.set_items(session, self.scope, self.owner_id, self.selected, ids)
+            if failure is None:
+                await session.commit()
+                team = await teams.team_of(session, self.scope, self.owner_id)
+                held = await equipped_on(session, [r.id for r, _ in team])
+                size = await teams.team_size(session, self.scope, self.owner_id)
+                self.notice = "✅ Items mis à jour." if ids else "✅ Items remis dans le sac."
+                if len(teams.fitting(team, held, size)) != len(team):
+                    self.notice += f"\n⚠️ {ITEM['carbonifere'].label} prend deux places : ton équipe ne tient plus en entier."
+            else:
+                await session.rollback()
+                self.notice = {
+                    "unknown": "Cet animal ou un de ces items n'est plus à toi.",
+                    "twice": "Un animal ne peut pas porter deux fois le même item.",
+                    "full": f"Un animal porte {ITEMS_PER_ANIMAL} items au plus.",
+                }[failure]
 
     async def rank_plan(self, session, animal_id):
         """Where the copy shown is with its rank (bot/ranks.py)."""

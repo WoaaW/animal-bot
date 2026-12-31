@@ -1,6 +1,5 @@
 """World 2's adventures (bot/adventures.py) and their pages in the menu."""
 import asyncio
-import json
 import time
 import unittest
 from collections import Counter
@@ -426,23 +425,6 @@ class AdventureTests(support.DatabaseFileTests):
         embed = interaction.edit_original_response.await_args.kwargs["embed"]
         self.fits(embed, view)
         return embed
-
-    def fits(self, embed, view):
-        """Within Discord's limits."""
-        self.assertLessEqual(len(embed), 6000)
-        self.assertLessEqual(len(embed.description or ""), 4096)
-        self.assertTrue(all(len(f.value) <= 1024 and f.value for f in embed.fields))
-        payload = view.to_components()
-        self.assertLessEqual(len(payload), 5)
-        for line in payload:
-            self.assertLessEqual(len(line["components"]), 5)
-            for part in line["components"]:
-                self.assertLessEqual(len(part.get("label") or ""), 80)
-                options = part.get("options", [])
-                self.assertLessEqual(len(options), 25)
-                self.assertLessEqual(sum(o.get("default", False) for o in options), part.get("max_values", 1))
-                self.assertTrue(all(len(o["label"]) <= 100 and len(o.get("description") or "") <= 100 for o in options))
-        json.dumps(payload)
 
     def picked(self, view, row):
         menu = next(c for c in view.children if isinstance(c, discord.ui.Select) and c.row == row)
