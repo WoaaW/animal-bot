@@ -1,5 +1,6 @@
 """The bot's own emojis (bot/emojis.py), with a fake Discord client."""
 import asyncio
+import dataclasses
 import itertools
 import random
 import re
@@ -110,6 +111,35 @@ class EmojiTests(unittest.TestCase):
             self.assertTrue(text.endswith(f"… et {15 - shown} autres"))
             self.assertNotRegex(MARKUP.sub("", text), r"<a?:|:\d{5,}")
         self.assertIn("<:stat_puissance_patte_", animal_card(copies[0], animal, []).description)
+
+    def test_each_world_has_its_currency(self):
+        from bot.cogs.economy import shop_embed
+        from bot.cogs.rolls import RolledAnimal, roll_embed
+        from bot.cogs.totems import _choices, _label
+        from bot.economy import PlayerStatus, currency, currency_in, currency_word
+
+        self.assertEqual((currency(1), currency_word(1), currency_in(100)), ("baies 🫐", "baies", "baies 🫐"))
+        self.assertEqual((currency(2), currency_word(2), currency_in(-1)), ("runes 💠", "runes", "runes 💠"))
+        kitsune = Animal(name="Kitsune", scientific_name="Kitsune", rarity="mythic", world=2, taxa="|foret|croc|agile|", description="")
+        lion = Animal(name="Lion", scientific_name="Panthera leo", rarity="rare", world=1, taxa="", description="")
+        copy = Rescue(id=1, appeal=3, in_reserve=False)
+        self.everything_custom()
+        rune = emojis._custom["monnaie_rune"]
+        self.assertEqual(currency(2), f"runes {rune}")
+        self.assertIn(f"120 runes {rune}/h", _label((copy, kitsune)))
+        [choice] = _choices([(copy, kitsune)], "", in_reserve=False)  # not drawn there
+        self.assertTrue(choice.name.endswith("120 runes 💠/h"), choice.name)
+        for animal, own, other in ((kitsune, "runes", "baies"), (lion, "baies", "runes")):
+            text = str(roll_embed(RolledAnimal(animal, 3, 1), []).to_dict())
+            self.assertIn(own, text)
+            self.assertNotIn(other, text)
+        fields = {f: 0 for f in PlayerStatus.__dataclass_fields__ if PlayerStatus.__dataclass_fields__[f].default is dataclasses.MISSING
+                  and PlayerStatus.__dataclass_fields__[f].default_factory is dataclasses.MISSING}
+        fields.update(max_rolls=10, max_claims=1, max_reserve=1)  # the shop's levels are counted from these
+        for first, own, other in ((True, "baies 🫐", "rune"), (False, f"runes {rune}", "baies")):
+            text = str(shop_embed(PlayerStatus(**fields, first_world=first)).to_dict())
+            self.assertIn(own, text)
+            self.assertNotIn(other, text)
 
     def test_names(self):
         readme = (emojis.FOLDER / "README.md").read_text()

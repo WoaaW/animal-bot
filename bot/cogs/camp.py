@@ -16,7 +16,7 @@ from ..bestiary import ability_of, ability_text
 from ..combat import BACK, FRONT, ROW_LABEL, team_slots
 from ..config import PREFIX
 from ..db import SessionLocal
-from ..economy import CURRENCY_NAME, collect_reserve, get_reserve_status, get_status
+from ..economy import collect_reserve, currency, get_reserve_status, get_status
 from ..emojis import plain
 from ..items import ITEM, ITEM_RARITIES, equip, equipped_on, item_effect, item_name, item_option, items_of, unequip
 from ..models import Animal, Item, Rescue
@@ -272,12 +272,12 @@ class CampView(discord.ui.View):
         rolls = f"{status.rolls_left}/{status.max_rolls}" + (f" (+{status.bonus_rolls} bonus)" if status.bonus_rolls else "")
         embed = discord.Embed(title=f"🏕️ {worlds.WORLD[self.world].name} — Campement",
                               description=f"Bienvenue, **{self.ctx.author.display_name}** !", color=COLOR)
-        embed.add_field(name=CURRENCY_NAME, value=format_number(status.points), inline=True)
+        embed.add_field(name=currency(self.world), value=format_number(status.points), inline=True)
         embed.add_field(name="Créatures", value=f"{count}/{total} espèces", inline=True)
         embed.add_field(name="Tes activités", value=f"🎲 Rolls : **{rolls}**\n"
                         f"👐 Claims : {status.claims}/{status.max_claims}"
                         + (f" (+{status.bonus_claims} bonus)" if status.bonus_claims else "")
-                        + f"\n⚔️ Combats : {ready}\n🌿 Totems : {format_number(reserve.pending)} {CURRENCY_NAME} à récolter",
+                        + f"\n⚔️ Combats : {ready}\n🌿 Totems : {format_number(reserve.pending)} {currency(self.world)} à récolter",
                         inline=False)
         self.button("Roll ×1", self.roll, emoji="🎲", style=discord.ButtonStyle.primary,
                     disabled=status.rolls_left <= 0 and status.bonus_rolls <= 0)
@@ -308,7 +308,7 @@ class CampView(discord.ui.View):
         async with SessionLocal() as session:
             paid = await collect_reserve(session, self.scope, self.owner_id)
             await session.commit()
-        self.notice = f"🌿 +{format_number(paid)} {CURRENCY_NAME} récoltées."
+        self.notice = f"🌿 +{format_number(paid)} {currency(self.world)} récoltées."
 
     async def team_page(self, session):
         team = await teams.team_of(session, self.scope, self.owner_id)
@@ -612,10 +612,10 @@ class CampView(discord.ui.View):
             self.button(f"Combat {zones.code(level + 1)}", lambda: self.open_fight(level + 1), emoji="➡️")
         self.button("Retour", self.back_to_zones)
         reward = (
-            f"{format_number(zone.berries * (zones.BOSS_BERRIES if zones.is_boss(level) else 1))} {CURRENCY_NAME} et "
+            f"{format_number(zone.berries * (zones.BOSS_BERRIES if zones.is_boss(level) else 1))} {currency(self.world)} et "
             + (f"{zones.BOSS_ITEMS} items" if zones.is_boss(level) else "1 item")
             if level > won else
-            f"{format_number(zone.berries * zones.REPLAY_BERRIES_PCT // 100)} {CURRENCY_NAME} et 1 item "
+            f"{format_number(zone.berries * zones.REPLAY_BERRIES_PCT // 100)} {currency(self.world)} et 1 item "
             f"(encore {replays}/{zones.REPLAY_WINS} aujourd'hui)"
         )
         embed.add_field(name="🎁 Si tu gagnes", value=reward, inline=False)

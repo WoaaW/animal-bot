@@ -649,7 +649,7 @@ class _(Power):
             self.pinched = None
 
 
-@of("Gulpwing", "Bec plein", "En cas de victoire, le butin contient {berries:%} de baies en plus.")
+@of("Gulpwing", "Bec plein", "En cas de victoire, le butin contient {berries:%} de runes en plus.")
 class _(Power):
     posthumous = True
     berries = 0.10

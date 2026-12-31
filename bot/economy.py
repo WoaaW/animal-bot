@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from .species_collections import Collection, completed, rescued_species, total_bonus
-from . import milestones, worlds
+from . import emojis, milestones, worlds
 from .milestones import Milestone
 from .dinosaurs import (
     DINO_GROUPS, DINO_TIER, FOSSIL_PRICE, FOSSILS_PER_DINO, HUNT_WEIGHT, NO_DINOS, DinoBonus, active_dinos,
@@ -21,11 +21,30 @@ from .models import Animal, PlayerState, Rescue, Wish
 from .settings import get_settings
 from .items import unequip_rescue
 
-# Display name of the currency — the only place to change when it gets renamed.
-# CURRENCY_WORD is the bare word, for places where an emoji doesn't belong
-# (slash command descriptions). The word is feminine plural: mind agreements.
+# Display name of the currency, the only place to change when one gets renamed:
+# each world has its own, berries in the first and runes past it. The words are
+# feminine plurals, so the sentences agree with either: keep it so.
+# CURRENCY_WORD and CURRENCY_NAME are world 1's, for texts that aren't about a
+# world in particular (slash command descriptions, tutorial).
 CURRENCY_WORD = "baies"
 CURRENCY_NAME = f"{CURRENCY_WORD} 🫐"
+RUNES_WORD = "runes"
+
+
+def currency_word(world: int) -> str:
+    """The bare word, where an emoji doesn't belong."""
+    return CURRENCY_WORD if world == 1 else RUNES_WORD
+
+
+def currency(world: int) -> str:
+    """The word and its emoji: the runes' is a custom one when there is an image
+    (bot/emojis.py), so use emojis.plain where those aren't drawn."""
+    return CURRENCY_NAME if world == 1 else f"{RUNES_WORD} {emojis.get('monnaie_rune', '💠')}"
+
+
+def currency_in(scope: int) -> str:
+    """The currency of a scope (bot/worlds.py), the guild's id in world 1 and negative past it."""
+    return currency(1 if scope > 0 else 2)
 
 # Points earned by the roller on every roll, by the rolled animal's rarity. Keys must match RARITY_ODDS.
 RARITY_POINTS = {"common": 10, "uncommon": 25, "rare": 50, "epic": 100, "legendary": 250, "mythic": 500, "dinosaur": 2000}

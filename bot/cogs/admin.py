@@ -12,10 +12,11 @@ from .portal import notify_unlock
 from ..db import SessionLocal
 from ..economy import (
     APPEAL,
-    CURRENCY_NAME,
     CURRENCY_WORD,
     add_points,
     bank_reserve,
+    currency_in,
+    currency_word,
     get_status,
     give_bonus,
     give_special_rolls,
@@ -81,8 +82,8 @@ class Admin(commands.Cog):
 
         await ctx.send(
             f"{target.mention} reçoit **{format_number(amount)}** "
-            f"{ {'points': CURRENCY_NAME, 'special': 'rolls spéciaux (jusqu’à midi ou minuit)'}.get(what, what)}. "
-            f"Ce joueur a maintenant {format_number(status.points)} {CURRENCY_NAME}, "
+            f"{ {'points': currency_in(gid), 'special': 'rolls spéciaux (jusqu’à midi ou minuit)'}.get(what, what)}. "
+            f"Ce joueur a maintenant {format_number(status.points)} {currency_in(gid)}, "
             f"{status.rolls_left} rolls (+{status.bonus_rolls} bonus), "
             f"{status.claims} claims (+{status.bonus_claims} bonus), "
             f"{status.special_rolls_left} rolls spéciaux.",
@@ -250,7 +251,7 @@ class Admin(commands.Cog):
             await reset_player(session, gid, target.id)
             await session.commit()
         await ctx.send(
-            f"{CURRENCY_WORD.capitalize()}, rolls, claims, échanges, prestige et améliorations de {target.mention} "
+            f"{currency_word(1 if gid > 0 else 2).capitalize()}, rolls, claims, échanges, prestige et améliorations de {target.mention} "
             "remis à zéro, et totems retirés (les animaux sauvés restent dans la réserve).",
             ephemeral=True,
             allowed_mentions=discord.AllowedMentions.none(),

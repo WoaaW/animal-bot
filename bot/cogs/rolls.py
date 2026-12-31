@@ -17,7 +17,6 @@ from ..db import SessionLocal
 from ..economy import (
     APPEAL,
     BASE_MAX_APPEAL,
-    CURRENCY_NAME,
     MILESTONE_POINTS_BONUS,
     RARITY_POINTS,
     FOSSIL_ROLL_CHANCE,
@@ -31,6 +30,8 @@ from ..economy import (
     consume_claim,
     consume_roll,
     consume_special_roll,
+    currency,
+    currency_in,
     get_reserve_status,
     get_status,
     milestone_points,
@@ -288,7 +289,7 @@ def _fold(text: str) -> str:
 def animal_header(animal: Animal) -> str:
     header = f"*{species_of(animal)}* — **{label_of(animal)}**"
     if not animal.boss:
-        header += f" · {RARITY_POINTS[animal.rarity]} {CURRENCY_NAME}"
+        header += f" · {RARITY_POINTS[animal.rarity]} {currency(animal.world)}"
     if animal.iucn_status:
         header += f"\nStatut UICN : {IUCN_LABEL[animal.iucn_status]} ({animal.iucn_status})"
     return header
@@ -343,7 +344,7 @@ def add_copies_field(embed: discord.Embed, animal: Animal, copies: list[tuple[in
         count = sum(1 for a, _ in copies if a == appeal)
         totems = sum(1 for a, totem in copies if a == appeal and totem)
         line = f"{format_appeal(appeal)}" + (f" ×{count}" if count > 1 else "")
-        line += f" · {reserve_income(animal.rarity, appeal)} {CURRENCY_NAME}/h en totem"
+        line += f" · {reserve_income(animal.rarity, appeal)} {currency(animal.world)}/h en totem"
         if totems:
             line += f" · 🔺 {'totem' if totems == 1 else f'{totems} totems'}"
         lines.append(line)
@@ -582,11 +583,11 @@ class RescueView(discord.ui.View):
         for milestone in reached:
             message += (
                 f"\nMilestone complété : {milestone.badge} **{milestone.label}** "
-                f"(+{MILESTONE_POINTS_BONUS} % de {CURRENCY_NAME}) !"
+                f"(+{MILESTONE_POINTS_BONUS} % de {currency(self.animal.world)}) !"
             )
         if duplicate_reward:
             message += (
-                f"\n🛡️ Doublon : +{format_number(duplicate_reward)} {CURRENCY_NAME} "
+                f"\n🛡️ Doublon : +{format_number(duplicate_reward)} {currency(self.animal.world)} "
                 f"({dinosaurs.DUPLICATE_PCT[self.animal.rarity]} % de ton revenu de totem par heure)"
             )
         message += new_dino_perks(active_before, self.animal)
@@ -697,7 +698,7 @@ def roll_embed(roll: RolledAnimal, species: list[Animal], *, compact: bool = Fal
         embed.title = f"{NEW_MARK} {embed.title}"
     embed.add_field(
         name="Aura",
-        value=f"{format_appeal(roll.appeal)} · {reserve_income(animal.rarity, roll.appeal)} {CURRENCY_NAME}/h"
+        value=f"{format_appeal(roll.appeal)} · {reserve_income(animal.rarity, roll.appeal)} {currency(animal.world)}/h"
         + ("" if compact else " comme animal-totem")
         + (f"\n{power_emoji()} **{power_value(animal, roll.appeal)}** de puissance au rang 1" if has_stats(animal.world) else ""),
         inline=False,
@@ -779,7 +780,7 @@ def multi_roll_embed(rolled: list[RolledAnimal], roller: discord.abc.User) -> di
             f"**{index}.** {badge}**{roll.animal.name}** · {rarity_initials(roll.animal)}"
             f" · {format_appeal(roll.appeal)}"
             + (f" · {power_emoji()} {power_value(roll.animal, roll.appeal)}" if has_stats(roll.animal.world) else "")
-            + f" · +{roll.points} {CURRENCY_NAME}"
+            + f" · +{roll.points} {currency(roll.animal.world)}"
         )
         if roll.owned:
             line += f" · déjà ×{len(roll.owned)}"
@@ -851,7 +852,7 @@ class MultiRollView(discord.ui.View):
             view = RescueView(roll.animal, self.guild_id, roll.appeal, self.roller.id, protected=is_roller)
             # Wishers were notified with the table: name them, don't ping again.
             lines = [*_bonus_lines(roll), *_wish_lines(roll, self.roller.id, view.protected_until).lines]
-            lines.append(f"-# Roll {index + 1}/{len(self.rolled)} de {self.roller.mention} · +{roll.points} {CURRENCY_NAME}")
+            lines.append(f"-# Roll {index + 1}/{len(self.rolled)} de {self.roller.mention} · +{roll.points} {currency(roll.animal.world)}")
             await interaction.response.send_message(
                 "\n".join(lines),
                 embed=roll_embed(roll, self.species),
@@ -1398,12 +1399,12 @@ class Rolls(commands.Cog):
         total = sum(r.points for r in rolled)
         if special is not None:
             counters = (
-                f"-# Roll spécial · {special.badge} {special.label} · +{format_number(total)} {CURRENCY_NAME}"
+                f"-# Roll spécial · {special.badge} {special.label} · +{format_number(total)} {currency_in(gid)}"
                 # Rolls given by /admin can top the shop level: never "3/1".
                 f" · {status.special_rolls_left}/{max(status.special_roll, status.special_rolls_left)} rolls spéciaux restants"
             )
         else:
-            counters = f"-# +{format_number(total)} {CURRENCY_NAME} · {status.rolls_left}/{status.max_rolls} rolls restants"
+            counters = f"-# +{format_number(total)} {currency_in(gid)} · {status.rolls_left}/{status.max_rolls} rolls restants"
             if status.bonus_rolls:
                 counters += f" (+{status.bonus_rolls} bonus)"
         def claims_text(status) -> str:
@@ -1426,7 +1427,7 @@ class Rolls(commands.Cog):
 
         if prefs["multi_display"] == "table":
             view = MultiRollView(rolled, species, gid, ctx.author)
-            line = f"-# Roll de {ctx.author.mention} · +{format_number(total)} {CURRENCY_NAME} · {status.rolls_left}/{status.max_rolls} rolls restants"
+            line = f"-# Roll de {ctx.author.mention} · +{format_number(total)} {currency_in(gid)} · {status.rolls_left}/{status.max_rolls} rolls restants"
             if status.bonus_rolls:
                 line += f" (+{status.bonus_rolls} bonus)"
             line += f" · {claims_text(status)}"
@@ -1464,7 +1465,7 @@ class Rolls(commands.Cog):
             rolls = f"{roll.rolls_left}/{status.max_rolls} rolls restants"
             if roll.bonus_rolls:
                 rolls += f" (+{roll.bonus_rolls} bonus)"
-            line = f"-# Roll de {ctx.author.mention} · +{roll.points} {CURRENCY_NAME} · {rolls} · {claims}"
+            line = f"-# Roll de {ctx.author.mention} · +{roll.points} {currency(roll.animal.world)} · {rolls} · {claims}"
             if roll.pack:
                 line += " · 🐺 chasse en meute (gratuit)"
             if index == len(rolled) and len(rolled) < count:

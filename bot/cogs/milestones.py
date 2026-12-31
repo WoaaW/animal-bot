@@ -4,7 +4,7 @@ from discord.ext import commands
 
 from .. import worlds
 from ..db import SessionLocal
-from ..economy import CURRENCY_NAME, MILESTONE_POINTS_BONUS
+from ..economy import MILESTONE_POINTS_BONUS, currency
 from ..milestones import Milestone, milestones_of, progress
 from ..models import Animal
 from ..species_collections import rescued_species
@@ -78,7 +78,7 @@ class Milestones(commands.Cog):
             title=f"Milestones de {member.display_name}",
             description=(
                 f"Sauve toutes les {whole} pour compléter son milestone : "
-                f"tu gagnes son badge et +{MILESTONE_POINTS_BONUS} % de {CURRENCY_NAME} "
+                f"tu gagnes son badge et +{MILESTONE_POINTS_BONUS} % de {currency(world)} "
                 "(rolls et totems) tant que tu gardes toutes ses espèces. "
                 f"{shown}.\n\n"
                 + "\n".join(lines)

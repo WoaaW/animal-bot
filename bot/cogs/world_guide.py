@@ -6,7 +6,7 @@ import discord
 from ..bestiary import HABITATS
 from ..combat import BACK_DAMAGE, MAX_BACK
 from ..config import PREFIX
-from ..economy import BASE_RESERVE_SLOTS, CURRENCY_NAME, MILESTONE_POINTS_BONUS
+from ..economy import BASE_RESERVE_SLOTS, MILESTONE_POINTS_BONUS, currency
 from ..items import ITEMS_PER_ANIMAL
 from ..stats import MAX_RANK, PROFILE
 from ..teams import TANKS
@@ -23,8 +23,8 @@ def guide_embed(world: int) -> discord.Embed | None:
     embed = discord.Embed(
         title=f"{WORLD[2].emoji} Bienvenue dans {WORLD[2].name} !",
         description=(
-            "Ici, tu repars de zéro : baies, boutique, réserve et totems sont propres à ce monde, "
-            "et les commandes que tu connais y marchent pareil. Ton ancien monde t'attend, intact : "
+            f"Ici, tu repars de zéro : la monnaie, ce sont les **{currency(2)}**, et la boutique, la réserve et les totems sont propres à ce monde. "
+            "Les commandes que tu connais y marchent pareil. Ton ancien monde t'attend, intact : "
             f"`{PREFIX}world 1`.\n\n"
             "Fini les vrais animaux : ici vivent **des créatures de légende, et elles se battent !**"
         ),
@@ -39,7 +39,7 @@ def guide_embed(world: int) -> discord.Embed | None:
     embed.add_field(
         name="📖 2. Complète les contrées",
         value=f"Les {len(HABITATS)} contrées (`{PREFIX}milestones`) : toutes leurs créatures sauvées, "
-              f"+{MILESTONE_POINTS_BONUS} % de {CURRENCY_NAME} chacune.",
+              f"+{MILESTONE_POINTS_BONUS} % de {currency(2)} chacune.",
         inline=False,
     )
     embed.add_field(
@@ -66,7 +66,7 @@ def guide_embed(world: int) -> discord.Embed | None:
     embed.add_field(
         name="⚔️ 6. Traverse les zones",
         value=f"{len(ZONES)} zones de {FIGHTS_PER_ZONE} combats, avec un boss au bout de chacune : lui aussi a une capacité, "
-              "lis-la avant de l'affronter. Perdre ne coûte rien. Chaque combat gagné rapporte des baies et un item, "
+              "lis-la avant de l'affronter. Perdre ne coûte rien. Chaque combat gagné rapporte des runes et un item, "
               f"et tu peux en rejouer {REPLAY_WINS} par jour pour en avoir encore.",
         inline=False,
     )

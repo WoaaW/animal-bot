@@ -79,3 +79,4 @@ normal. Sans image, l'emoji normal reste : tout peut se faire petit à petit.
 | Nom du fichier | Emoji actuel | Pour |
 |---|---|---|
 | `stat_puissance_patte` | 💪 | Puissance d'un animal |
+| `monnaie_rune` | 💠 | Runes, la monnaie du monde 2 |

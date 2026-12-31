@@ -6,15 +6,17 @@ from sqlalchemy import select
 from .. import worlds
 from ..db import SessionLocal
 from ..economy import (
-    CURRENCY_NAME,
     CURRENCY_WORD,
     RESERVE_CAP_SECONDS,
     collect_reserve,
+    currency,
+    currency_in,
     get_reserve_status,
     place_in_reserve,
     remove_from_reserve,
     reserve_income,
 )
+from ..emojis import plain
 from ..models import Animal, Rescue
 from ..stats import rank_of
 from .rolls import _fold, format_appeal, format_number, format_rate, format_reserve_bonus, format_wait, paginate, send_pages
@@ -39,7 +41,7 @@ def _income(row: tuple[Rescue, Animal]) -> int:
 def _label(row: tuple[Rescue, Animal]) -> str:
     rescue, animal = row
     rank = rank_of(rescue, animal)
-    return f"{animal.name} {format_appeal(rescue.appeal)}" + (f" · rang {rank}" if rank > 1 else "") + f" · {_income(row)} {CURRENCY_NAME}/h"
+    return f"{animal.name} {format_appeal(rescue.appeal)}" + (f" · rang {rank}" if rank > 1 else "") + f" · {_income(row)} {currency(animal.world)}/h"
 
 
 def _pick(rows: list[tuple[Rescue, Animal]], query: str, *, in_reserve: bool) -> tuple[Rescue, Animal] | None:
@@ -61,7 +63,7 @@ def _choices(rows: list[tuple[Rescue, Animal]], current: str, *, in_reserve: boo
     rows = [row for row in rows if row[0].in_reserve == in_reserve and needle in _fold(row[1].name)]
     rows.sort(key=_income, reverse=True)
     # Discord caps autocomplete at 25 choices and their names at 100 chars.
-    return [app_commands.Choice(name=_label(row)[:100], value=f"#{row[0].id}") for row in rows[:25]]
+    return [app_commands.Choice(name=plain(_label(row))[:100], value=f"#{row[0].id}") for row in rows[:25]]
 
 
 class Totems(commands.Cog):
@@ -94,11 +96,11 @@ class Totems(commands.Cog):
         rows = [row for row in await _rescues(gid, ctx.author.id) if row[0].in_reserve]
 
         rows.sort(key=_income, reverse=True)
-        lines = [f"**{animal.name}** {format_appeal(rescue.appeal)} · {_income((rescue, animal))} {CURRENCY_NAME}/h"
+        lines = [f"**{animal.name}** {format_appeal(rescue.appeal)} · {_income((rescue, animal))} {currency_in(gid)}/h"
                  for rescue, animal in rows]
         if not lines:
             lines = ["Aucun totem ! Choisis-en parmi les animaux de ta réserve avec `/totem add`."]
-        title = f"Totems de {ctx.author.display_name} ({status.used}/{status.max_slots}) · {format_rate(status.rate)} {CURRENCY_NAME}/h"
+        title = f"Totems de {ctx.author.display_name} ({status.used}/{status.max_slots}) · {format_rate(status.rate)} {currency_in(gid)}/h"
         title += format_reserve_bonus(status)
         pages = paginate(title, lines, discord.Color.dark_green())
         for page in pages:
@@ -107,7 +109,7 @@ class Totems(commands.Cog):
                 value=f"-# Tes totems produisent pendant {format_wait(RESERVE_CAP_SECONDS)} au maximum, puis attendent que tu récoltes.",
                 inline=False,
             )
-        content = f"Tu as récolté **{format_number(paid)}** {CURRENCY_NAME} grâce à tes totems !" if paid else None
+        content = f"Tu as récolté **{format_number(paid)}** {currency_in(gid)} grâce à tes totems !" if paid else None
         await send_pages(ctx, pages, content=content)
 
     @totem.command(name="add", description="Fais d'un de tes animaux sauvés un totem.")
@@ -135,7 +137,7 @@ class Totems(commands.Cog):
             )
             return
         await ctx.send(
-            f"Nouveau totem : **{_label(row)}**. Tes totems rapportent {format_rate(status.rate)} {CURRENCY_NAME}/h "
+            f"Nouveau totem : **{_label(row)}**. Tes totems rapportent {format_rate(status.rate)} {currency_in(gid)}/h "
             f"({status.used}/{status.max_slots}).",
         )
 
@@ -161,7 +163,7 @@ class Totems(commands.Cog):
             await ctx.send(f"Aucun de tes totems ne s'appelle « {animal} ».")
             return
         await ctx.send(
-            f"**{row[1].name}** n'est plus un totem. Tes totems rapportent {format_rate(status.rate)} {CURRENCY_NAME}/h "
+            f"**{row[1].name}** n'est plus un totem. Tes totems rapportent {format_rate(status.rate)} {currency_in(gid)}/h "
             f"({status.used}/{status.max_slots}).",
         )
 

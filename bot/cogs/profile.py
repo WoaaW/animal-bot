@@ -4,7 +4,7 @@ from discord.ext import commands
 
 from .. import worlds
 from ..db import SessionLocal
-from ..economy import CURRENCY_NAME, animal_score, completed_milestones, get_reserve_status, milestone_bonus, reserve_income
+from ..economy import animal_score, completed_milestones, currency, get_reserve_status, milestone_bonus, reserve_income
 from ..milestones import milestones_of
 from ..models import Animal, Rescue
 from ..species_collections import collections_of, completed, rescued_species
@@ -21,7 +21,7 @@ def _animal_page(row: tuple[Rescue, Animal], number: int, total: int) -> discord
     embed.description = animal_header(animal)
     embed.add_field(
         name="Aura",
-        value=f"{format_appeal(rescue.appeal)} · {reserve_income(animal.rarity, rescue.appeal)} {CURRENCY_NAME}/h comme animal-totem",
+        value=f"{format_appeal(rescue.appeal)} · {reserve_income(animal.rarity, rescue.appeal)} {currency(animal.world)}/h comme animal-totem",
         inline=False,
     )
     # Keeps the Wikipedia credit animal_embed sets.
@@ -138,11 +138,11 @@ class Profile(commands.Cog):
             title=f"Profil de {target.display_name}",
             description=(
                 f"Score : **{format_number(score)}**\nMilestones : **{len(reached)}/{len(milestones_of(world))}**"
-                + (f" (+{milestone_bonus(len(reached))} % de {CURRENCY_NAME})" if reached else "")
+                + (f" (+{milestone_bonus(len(reached))} % de {currency(world)})" if reached else "")
                 + f"\nBadges : {badges}\n"
                 f"Espèces : **{found}/{pool_size}**"
                 + (f" · collections : **{len(completed(species))}/{len(collections)}**" if collections else "") + "\n"
-                f"Totems : **{reserve.used}/{reserve.max_slots}**, {format_rate(reserve.rate)} {CURRENCY_NAME}/h"
+                f"Totems : **{reserve.used}/{reserve.max_slots}**, {format_rate(reserve.rate)} {currency(world)}/h"
                 + format_reserve_bonus(reserve)
             ),
             color=MENU_COLOR,

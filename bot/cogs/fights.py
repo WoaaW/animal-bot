@@ -18,7 +18,7 @@ from ..combat import (
 )
 from ..config import PREFIX
 from ..db import SessionLocal
-from ..economy import CURRENCY_NAME
+from ..economy import currency
 from ..items import (
     ITEM, ITEM_RARITIES, ITEMS_BY_RARITY, ITEMS_PER_ANIMAL, equip, equipped_on, format_item, item_effect, item_name, items_of, unequip,
 )
@@ -204,7 +204,7 @@ def result_lines(outcome: zones.FightOutcome) -> list[str]:
     lines = [f"🏆 **Victoire !** Combat {zones.code(level)} " + ("remporté." if outcome.first else "regagné.")]
     if outcome.items:
         loot = " · ".join(format_item(i, RARITY_LABEL) for i in outcome.items)
-        lines.append(f"🎁 **+{format_number(outcome.berries)}** {CURRENCY_NAME} · {loot}")
+        lines.append(f"🎁 **+{format_number(outcome.berries)}** {currency(2)} · {loot}")
     if not outcome.first:
         lines.append(
             f"Victoires rejouées avec butin restantes aujourd'hui : {outcome.replays_left}/{zones.REPLAY_WINS}."
@@ -237,7 +237,7 @@ def zone_embed(number: int, won: int, replays: int, animals: dict[str, Animal]) 
     embed = discord.Embed(title=f"{zone.emoji} {title} · {zone.name}", description="\n".join(lines), color=ZONE_COLOR)
     embed.add_field(
         name="🎁 Butin",
-        value=f"1re victoire : **{format_number(zone.berries)}** {CURRENCY_NAME} et 1 item "
+        value=f"1re victoire : **{format_number(zone.berries)}** {currency(2)} et 1 item "
               f"(boss : {format_number(zone.berries * zones.BOSS_BERRIES)} et {zones.BOSS_ITEMS} items)\n"
               f"Combat rejoué : {format_number(zone.berries * zones.REPLAY_BERRIES_PCT // 100)} et 1 item, "
               f"encore {replays}/{zones.REPLAY_WINS} fois aujourd'hui\n"

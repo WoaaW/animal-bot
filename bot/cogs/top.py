@@ -7,7 +7,7 @@ from sqlalchemy import select
 from .. import milestones, worlds
 from ..db import SessionLocal
 from ..dinosaurs import DINO_TIER, dino_bonus, is_active
-from ..economy import CURRENCY_NAME, CURRENCY_WORD, animal_score, milestone_bonus, reserve_income, reserve_rate
+from ..economy import CURRENCY_WORD, animal_score, currency, currency_word, milestone_bonus, reserve_income, reserve_rate
 from ..models import PlayerState, Rescue
 from ..species_collections import collections_of, completed, total_bonus
 from .rolls import MENU_COLOR, format_number, format_rate
@@ -145,13 +145,13 @@ class Top(commands.Cog):
         # One page per ranking. Mentions inside embeds show names without pinging.
         rankings = [
             ("Score", "Score", _ranking(score, format_number, ctx.author.id)),
-            ("Revenu", f"Revenu des totems ({CURRENCY_NAME}/h)", _ranking(income, format_rate, ctx.author.id)),
+            ("Revenu", f"Revenu des totems ({currency(world)}/h)", _ranking(income, format_rate, ctx.author.id)),
             *([(
                 "Collections",
                 f"Collections complétées (sur {len(collections_of(world))})",
                 _ranking(collections, str, ctx.author.id),
             )] if collections_of(world) else []),  # none past the first world
-            ("Baies", f"{CURRENCY_NAME} récoltées en tout", _ranking(earned, format_number, ctx.author.id)),
+            (currency_word(world).capitalize(), f"{currency(world)} récoltées en tout", _ranking(earned, format_number, ctx.author.id)),
         ]
         pages = [
             (

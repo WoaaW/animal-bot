@@ -6,7 +6,6 @@ from ..db import SessionLocal
 from ..stats import format_stats
 from ..economy import (
     CLAIM_REGEN_SECONDS,
-    CURRENCY_NAME,
     CURRENCY_WORD,
     UPGRADES,
     PlayerStatus,
@@ -22,6 +21,7 @@ from ..economy import (
     buy_fossil,
     buy_upgrade,
     collect_reserve,
+    currency,
     get_reserve_status,
     get_status,
     hatch_fossils,
@@ -95,9 +95,13 @@ def _level(status: PlayerStatus, upgrade: str) -> int:
     }[upgrade]
 
 
+def _currency(status: PlayerStatus) -> str:
+    return currency(1 if status.first_world else 2)
+
+
 def _cost(status: PlayerStatus, upgrade: str) -> str:
     level = _level(status, upgrade)
-    return "maximum atteint" if upgrade_maxed(upgrade, level) else f"{format_number(upgrade_price(upgrade, level))} {CURRENCY_NAME}"
+    return "maximum atteint" if upgrade_maxed(upgrade, level) else f"{format_number(upgrade_price(upgrade, level))} {_currency(status)}"
 
 
 def _progress(status: PlayerStatus, upgrade: str) -> str:
@@ -132,7 +136,7 @@ def shop_embed(status: PlayerStatus) -> discord.Embed:
 
     embed = discord.Embed(
         title="Boutique",
-        description=f"Tu as **{format_number(status.points)}** {CURRENCY_NAME}.",
+        description=f"Tu as **{format_number(status.points)}** {_currency(status)}.",
         color=MENU_COLOR,
     )
     # upgrade -> (field name, field value). A maxed upgrade shows where the
@@ -216,7 +220,7 @@ def shop_embed(status: PlayerStatus) -> discord.Embed:
         name, value = fields[upgrade]
         embed.add_field(name=name, value=f"{_progress(status, upgrade)}\n{value}", inline=False)
     if status.dinos.fossils:
-        embed.add_field(name=f"⛏️ Fouilles — {format_number(dinosaurs.FOSSIL_PRICE)} {CURRENCY_NAME}", value=_fossil_text(status), inline=False)
+        embed.add_field(name=f"⛏️ Fouilles — {format_number(dinosaurs.FOSSIL_PRICE)} {_currency(status)}", value=_fossil_text(status), inline=False)
     elif status.fossils:
         name = "⛏️ Fossiles" if status.first_world else f"{words.dig} {words.fragments.capitalize()}"
         embed.add_field(name=name, value=_fossil_text(status), inline=False)
@@ -340,7 +344,7 @@ class ShopView(discord.ui.View):
                 message = "Tu as déjà fouillé aujourd'hui !"
             else:
                 message = (
-                    f"Pas assez de {CURRENCY_NAME} : un fragment coûte {format_number(dinosaurs.FOSSIL_PRICE)}, "
+                    f"Pas assez de {_currency(self.status)} : un fragment coûte {format_number(dinosaurs.FOSSIL_PRICE)}, "
                     f"tu en as {format_number(self.status.points)}."
                 )
             await interaction.followup.send(message, ephemeral=True)
@@ -411,7 +415,7 @@ class ShopView(discord.ui.View):
             else:
                 price = upgrade_price(upgrade, from_level)
                 message = (
-                    f"Pas assez de {CURRENCY_NAME} : ça coûte {format_number(price)}, "
+                    f"Pas assez de {_currency(self.status)} : ça coûte {format_number(price)}, "
                     f"tu en as {format_number(self.status.points)}."
                 )
             await interaction.followup.send(message, ephemeral=True)
@@ -485,12 +489,12 @@ class Economy(commands.Cog):
         if status.next_claim_in:
             claims += f" (prochain dans {format_wait(status.next_claim_in)})"
         await ctx.send(
-            f"Tu as **{format_number(status.points)}** {CURRENCY_NAME}.\n"
+            f"Tu as **{format_number(status.points)}** {_currency(status)}.\n"
             f"Rolls : **{status.rolls_left}/{status.max_rolls}**"
             + (f" (+{status.bonus_rolls} bonus)" if status.bonus_rolls else "")
             + f" (recharge dans {format_wait(seconds_until_reset())}).\n"
             f"{claims}\n"
-            f"Totems : **{reserve.used}/{reserve.max_slots}**, {format_rate(reserve.rate)} {CURRENCY_NAME}/h"
+            f"Totems : **{reserve.used}/{reserve.max_slots}**, {format_rate(reserve.rate)} {_currency(status)}/h"
             + format_reserve_bonus(reserve)
             + ", "
             f"**{reserve.pending}** à récolter (avec `/totem` ou `/shop`).\n"
@@ -516,7 +520,7 @@ class Economy(commands.Cog):
             status = await get_status(session, gid, ctx.author.id)
 
         view = ShopView(ctx.author.id, gid, status)
-        content = f"Tu as récolté **{format_number(paid)}** {CURRENCY_NAME} grâce à tes totems !" if paid else None
+        content = f"Tu as récolté **{format_number(paid)}** {_currency(status)} grâce à tes totems !" if paid else None
         view.message = await ctx.send(content, embed=shop_embed(status), view=view)
 
 
