@@ -17,7 +17,7 @@ class SynergyTests(unittest.TestCase):
         self.assertEqual(hits_by(result, "Pierce")[0],
                          hit(defense=100 * (1 - it.AIGUISER_POISON_PIERCE)))
         self.assertEqual(events(result, "hurt")[1].amount, hit(100 * (1 - it.AMBRE_POISON_STEP)))
-        self.assertTrue(any("Ambre poisseuse renforcée" in e.text for e in events(result, "item")))
+        self.assertTrue(any("Bave de Lickitoad, plus forte" in e.text for e in events(result, "item")))
 
     def test_poison_only_helps_against_the_poisoned(self):
         first, second = boss(hp=10**6), boss(hp=10**6)
@@ -167,5 +167,5 @@ class AffinityTests(unittest.TestCase):
 
     def test_suggestions_use_current_equipment(self):
         self.assertFalse(suggestions("peinture", [(1, ("silex",))]))
-        self.assertIn("Baies séchées", suggestions("peinture", [(1, ("baies",))])[0])
+        self.assertIn("Mûres de Bramblewisp", suggestions("peinture", [(1, ("baies",))])[0])
         self.assertTrue(all(families_of(k) for k in it.ITEM))

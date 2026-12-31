@@ -609,7 +609,7 @@ class AbilityTests(unittest.TestCase):
         self.assertEqual(amounts(play(other(), who("Drakenvamp")), "heal"), [min(HIT, HIT * P["Drakenvamp"].steal)])
 
     def test_ossuarion(self):
-        # Nobody attacks in round 2 (Sablier gelé): the skeleton falls by itself.
+        # Nobody attacks in round 2 (Sablier d'Ymir): the skeleton falls by itself.
         result = play(other(hp=100, defense=1), who("Ossuarion", items=("ere_glaciaire",)), foes=boss(attack=200), rounds=4)
         self.assertEqual([r.team_hp[0] for r in result.rounds], [100 * P["Ossuarion"].share, 0, 0, 0])
         self.assertEqual(len(events(result, "revive")), 1)

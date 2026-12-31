@@ -87,7 +87,7 @@ ABILITIES = {
     else Ability(e["ability"], e["effect"], playable=False)
     for e in ENTRIES
 }
-# What an Os gravé may give: the abilities of the common and uncommon creatures.
+# What a Coffret de Mimic may give: the abilities of the common and uncommon creatures.
 ENGRAVABLE = tuple(e["name"] for e in ENTRIES if e["rarity"] in ("common", "uncommon") and not e.get("boss"))
 
 

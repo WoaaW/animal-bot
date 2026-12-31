@@ -164,12 +164,12 @@ class Admin(commands.Cog):
         # Discord caps autocomplete at 25 choices.
         return [app_commands.Choice(name=n, value=n) for n in names if needle in _fold(n)][:25]
 
-    # Same quoting as /admin animal on the prefix side: !admin item "Os gravé" @membre
+    # Same quoting as /admin animal on the prefix side: !admin item "Coffret de Mimic" @membre
     @admin.command(name="item", description="Donne un item de combat à un joueur (debug).")
     @app_commands.describe(
         item="L'item à donner",
         member="Le joueur (toi par défaut)",
-        ability="La capacité de l'Os gravé (au hasard par défaut)",
+        ability="La capacité du Coffret de Mimic (au hasard par défaut)",
     )
     async def give_item_cmd(
         self, ctx: commands.Context, item: str, member: discord.Member | None = None, ability: str | None = None,
@@ -189,7 +189,7 @@ class Admin(commands.Cog):
         if ability:
             engraved = next((n for n in ENGRAVABLE if _fold(ability) in (_fold(POWERS[n].label), _fold(n))), None)
             if engraved is None:
-                await ctx.send(f"L'Os gravé ne peut pas porter « {ability} ».", ephemeral=True)
+                await ctx.send(f"Le Coffret de Mimic ne peut pas contenir « {ability} ».", ephemeral=True)
                 return
         async with SessionLocal() as session:
             if not has_stats(await worlds.world_of(session, gid)):

@@ -5,7 +5,7 @@
 No Discord, database or production work. Four equally rare three-star
 fighters (two front, two back), same profiles/stats/boss for each
 paired comparison. Control equipment is drawn at the same rarity per slot
-as the build (no Libellule des géants in these four-slot comparisons).
+as the build (no Sandale de Daidarabotchi in these four-slot comparisons).
 """
 import argparse
 import csv

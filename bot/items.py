@@ -4,7 +4,7 @@ copy at most, never twice the same on one copy. Their effects are played by
 the fight engine (bot/combat.py), which reads the numbers below; only one
 mythic item works per team (the first, front row first).
 
-Each kind has its rarity (each zone has its chances for them, `Zone.drops`). The Os gravé carries a creature's ability
+Each kind has its rarity (each zone has its chances for them, `Zone.drops`). The Coffret de Mimic carries a creature's ability
 (bot/abilities.py), drawn when it drops (`Item.ability`)."""
 
 import random
@@ -19,6 +19,9 @@ from .bestiary import ENGRAVABLE
 from .models import Item, Rescue
 
 ITEMS_PER_ANIMAL = 2
+
+# The keys are stored in the database and name the images (bot/data/emojis/):
+# they never change, unlike the names, which come from the bestiary's creatures.
 
 # Effects, read by bot/combat.py and quoted in the descriptions.
 SILEX_ATK = 0.10
@@ -92,97 +95,104 @@ class ItemKind:
 
 ITEMS = (
     # Common: plain stats.
-    ItemKind("silex", "Pierre tranchante", "🪨", "common", f"+{_pct(SILEX_ATK)} d'Attaque"),
-    ItemKind("eclat_carapace", "Éclat de carapace", "🛡️", "common", f"+{_pct(CARAPACE_DEF)} de Défense (+{_pct(CARAPACE_SHIELD_DEF)} avec un bouclier)"),
-    ItemKind("os_moelle", "Os à moelle", "🦴", "common", f"+{_pct(MOELLE_HP)} de PV"),
-    ItemKind("duvet", "Duvet", "🪶", "common", f"+{_pts(DUVET_DODGE)} points d'Esquive ; après une esquive, +0,25 de jauge (une fois par tour)"),
-    ItemKind("baies", "Baies séchées", "🫐", "common", f"soigne {_pct(BAIES_HEAL)} de ses PV max à la fin de chaque tour"),
-    ItemKind("braise", "Braise", "🔥", "common", f"sa première attaque normale fait +{_pct(BRAISE_FIRST - 1)} de dégâts"),
-    ItemKind("peau", "Peau de bête", "🧥", "common", f"-{_pct(1 - PEAU_SWEEP)} de dégâts subis par les balayages"),
-    ItemKind("tendon", "Tendon séché", "🦵", "common", f"+{_pct(TENDON_SPEED)} de Vitesse"),
-    ItemKind("obsidienne", "Obsidienne", "🔺", "common", f"+{_pts(OBSIDIENNE_CRIT)} points de Critique"),
+    ItemKind("silex", "Silex de Flinthare", "🪨", "common", f"+{_pct(SILEX_ATK)} d'Attaque"),
+    ItemKind("eclat_carapace", "Ardoise de Slateback", "🛡️", "common", f"+{_pct(CARAPACE_DEF)} de Défense (+{_pct(CARAPACE_SHIELD_DEF)} avec un bouclier)"),
+    ItemKind("os_moelle", "Gelée de slime", "🍮", "common", f"+{_pct(MOELLE_HP)} de PV"),
+    ItemKind("duvet", "Touffe de Quickpaw", "🐇", "common", f"+{_pts(DUVET_DODGE)} points d'Esquive ; après une esquive, +0,25 de jauge (une fois par tour)"),
+    ItemKind("baies", "Mûres de Bramblewisp", "🍇", "common", f"soigne {_pct(BAIES_HEAL)} de ses PV max à la fin de chaque tour"),
+    ItemKind("braise", "Braise de Scorchy", "🔥", "common", f"sa première attaque normale fait +{_pct(BRAISE_FIRST - 1)} de dégâts"),
+    ItemKind("peau", "Laine de Woolhorn", "🧶", "common", f"-{_pct(1 - PEAU_SWEEP)} de dégâts subis par les balayages"),
+    ItemKind("tendon", "Brise en bocal", "🌬️", "common", f"+{_pct(TENDON_SPEED)} de Vitesse"),
+    ItemKind("obsidienne", "Obsidienne de la Forge", "🔺", "common", f"+{_pts(OBSIDIENNE_CRIT)} points de Critique"),
     # Uncommon: conditions.
-    ItemKind("croc_lait", "Croc de lait", "🦷", "uncommon",
+    ItemKind("croc_lait", "Croc de Sabreflare", "🦷", "uncommon",
              f"+{_pct(CROC_LAIT_DMG - 1)} de dégâts pendant les {CROC_LAIT_ROUNDS} premiers tours"),
-    ItemKind("coquille_oeuf", "Coquille d'œuf", "🥚", "uncommon", "annule le premier coup reçu"),
-    ItemKind("cuir_epineux", "Cuir épineux", "🌵", "uncommon", f"renvoie {_pct(CUIR_REFLECT)} des PV perdus et {_pct(CUIR_SHIELD_REFLECT)} des dégâts absorbés par son bouclier"),
-    ItemKind("racine", "Racine amère", "🍂", "uncommon",
+    ItemKind("coquille_oeuf", "Coquille de Spiralback", "🐌", "uncommon", "annule le premier coup reçu"),
+    ItemKind("cuir_epineux", "Épines de Prickler", "🌵", "uncommon", f"renvoie {_pct(CUIR_REFLECT)} des PV perdus et {_pct(CUIR_SHIELD_REFLECT)} des dégâts absorbés par son bouclier"),
+    ItemKind("racine", "Fruit de Verdantmane", "🍎", "uncommon",
              f"la première fois qu'il passe sous {_pct(RACINE_BELOW)} de PV (sacrifice compris), se soigne de {_pct(RACINE_HEAL)} de ses PV max"),
-    ItemKind("galet", "Galet de rivière", "🪨", "uncommon", f"+{_pct(GALET_DEF)} de Défense à l'avant"),
-    ItemKind("dent_requin", "Dent de requin", "🦈", "uncommon", f"+{_pts(DENT_CRIT)} points de Critique ; son critique prépare la prochaine attaque normale réussie d'un autre allié : +{_pct(DENT_RELAY)} de dégâts (une fois par tour pour l'équipe)"),
-    ItemKind("ambre_poisseuse", "Ambre poisseuse", "🍯", "uncommon",
+    ItemKind("galet", "Roc des Pics Brisés", "⛰️", "uncommon", f"+{_pct(GALET_DEF)} de Défense à l'avant"),
+    ItemKind("dent_requin", "Dent de Razormaw", "🦈", "uncommon", f"+{_pts(DENT_CRIT)} points de Critique ; son critique prépare la prochaine attaque normale réussie d'un autre allié : +{_pct(DENT_RELAY)} de dégâts (une fois par tour pour l'équipe)"),
+    ItemKind("ambre_poisseuse", "Bave de Lickitoad", "👅", "uncommon",
              f"chaque coup réduit l'Attaque de l'ennemi touché de {_pct(AMBRE_STEP)}, ou {_pct(AMBRE_POISON_STEP)} s'il est déjà empoisonné (max. -{_pct(AMBRE_MAX)})"),
-    ItemKind("empreinte", "Empreinte de dragon", "🐾", "uncommon", f"+{_pct(EMPREINTE_ATK)} d'Attaque à l'arrière ; si un autre allié attaque normalement deux fois dans le tour, +{_pct(EMPREINTE_RELAY)} de dégâts au prochain coup normal réussi (une fois par tour)"),
+    ItemKind("empreinte", "Empreinte de Yeti", "👣", "uncommon", f"+{_pct(EMPREINTE_ATK)} d'Attaque à l'arrière ; si un autre allié attaque normalement deux fois dans le tour, +{_pct(EMPREINTE_RELAY)} de dégâts au prochain coup normal réussi (une fois par tour)"),
     # Rare: builds.
-    ItemKind("os_grave", "Os gravé", "🏷️", "rare", "donne en plus à son porteur la capacité gravée dessus, celle d'une créature commune ou peu commune"),
-    ItemKind("resine", "Résine de conifère", "🌲", "rare",
+    ItemKind("os_grave", "Coffret de Mimic", "📦", "rare", "donne en plus à son porteur la capacité enfermée dedans, celle d'une créature commune ou peu commune"),
+    ItemKind("resine", "Sève de Grovewarden", "🍯", "rare",
              f"à chaque coup réussi, soigne l'allié le plus blessé de {_pct(RESINE_HEAL)} de ses PV max"),
-    ItemKind("pierre_aiguiser", "Pierre à aiguiser", "🔪", "rare",
+    ItemKind("pierre_aiguiser", "Plume de Razortail", "🪶", "rare",
              f"ses coups ignorent {_pct(AIGUISER_PIERCE)} de la Défense de l'ennemi, ou {_pct(AIGUISER_POISON_PIERCE)} s'il est empoisonné"),
-    ItemKind("ammonite", "Conque en spirale", "🐚", "rare", f"chaque {AMMONITE_EVERY}ᵉ attaque normale déclenche un coup gratuit à {_pct(AMMONITE_DMG)} de puissance"),
-    ItemKind("bouclier_ecailles", "Bouclier d'écailles", "🛡️", "rare",
+    ItemKind("ammonite", "Triple croc d'Hydra", "🔱", "rare", f"chaque {AMMONITE_EVERY}ᵉ attaque normale déclenche un coup gratuit à {_pct(AMMONITE_DMG)} de puissance"),
+    ItemKind("bouclier_ecailles", "Carapace de Glacierback", "🧊", "rare",
              f"commence avec un bouclier de {_pct(BOUCLIER_SHIELD)} de ses PV max"),
-    ItemKind("cri_ralliement", "Cri de ralliement", "📯", "rare",
+    ItemKind("cri_ralliement", "Fil de Spectrula", "🕸️", "rare",
              f"+{_pct(RALLIEMENT_ATK)} d'Attaque par allié définitivement KO (max. +{_pct(RALLIEMENT_MAX)})"),
-    ItemKind("dard", "Dard venimeux", "🦂", "rare",
+    ItemKind("dard", "Dard d'Hornette", "🐝", "rare",
              f"chaque coup empoisonne : l'ennemi perd {_pct(DARD_PCT)} de l'Attaque du porteur par tour "
              f"et par cumul (jusqu'à {DARD_STACKS})"),
-    ItemKind("peinture", "Fresque ancienne", "🎨", "rare",
+    ItemKind("peinture", "Ramure de Duskhorn", "🦌", "rare",
              f"tant qu'il est debout, +{_pct(PEINTURE_ATK)} d'Attaque pour toute l'équipe, et chaque soin effectif prépare le prochain coup normal réussi de l'allié soigné : +{_pct(PEINTURE_RELAY)} de dégâts (une fois par allié et par tour)"),
     # Epic: strong.
-    ItemKind("oeuf_fossile", "Œuf de phénix", "🥚", "epic", f"revient une fois à {_pct(OEUF_REVIVE)} de PV ; son prochain coup normal réussi fait +{_pct(OEUF_REBIRTH_DMG)} de dégâts"),
-    ItemKind("griffe_faucille", "Griffe de wyverne", "🗡️", "epic",
+    ItemKind("oeuf_fossile", "Cendres de Garunix", "⚱️", "epic", f"revient une fois à {_pct(OEUF_REVIVE)} de PV ; son prochain coup normal réussi fait +{_pct(OEUF_REBIRTH_DMG)} de dégâts"),
+    ItemKind("griffe_faucille", "Faux de Sickle Mantis", "🗡️", "epic",
              f"+{_pts(GRIFFE_CRIT)} points de Critique, et ses critiques font ×{_pts(GRIFFE_MULT * 10)} au lieu de ×1,5"),
-    ItemKind("coeur_lave", "Cœur de lave", "🌋", "epic", f"+{_pct(LAVE_STEP)} d'Attaque par tour ; +{_pct(LAVE_WOUNDED_ATK)} supplémentaires sous 50 % de PV"),
-    ItemKind("corne_defi", "Corne de défi", "📣", "epic",
+    ItemKind("coeur_lave", "Cœur de Basaltor", "❤️‍🔥", "epic", f"+{_pct(LAVE_STEP)} d'Attaque par tour ; +{_pct(LAVE_WOUNDED_ATK)} supplémentaires sous 50 % de PV"),
+    ItemKind("corne_defi", "Leurre de Lanternmaw", "🏮", "epic",
              f"les ennemis le visent en priorité, même à l'arrière ; +{_pct(CORNE_DEF)} de Défense et +{_pct(CORNE_HP)} de PV"),
-    ItemKind("machoire", "Mâchoire broyeuse", "🦴", "epic",
+    ItemKind("machoire", "Mâchoire de Death Worm", "🪱", "epic",
              f"chaque coup réduit la Défense de l'ennemi touché de {_pct(MACHOIRE_STEP)} pour toute l'équipe "
              f"(jusqu'à -{_pct(MACHOIRE_MAX)})"),
-    ItemKind("reflet_glace", "Reflet de glace", "🧊", "epic",
+    ItemKind("reflet_glace", "Miroir d'Hexcat", "🪞", "epic",
              f"+{_pts(REFLET_DODGE)} points d'Esquive ; contre-attaque à {_pct(REFLET_DMG)} après une esquive (une fois par tour)"),
-    ItemKind("hurlement", "Hurlement de la meute", "🐺", "epic",
+    ItemKind("hurlement", "Hurlement de Winterfang", "🐺", "epic",
              f"toute l'équipe a +{_pct(HURLEMENT_ATK)} d'Attaque pendant les {HURLEMENT_ROUNDS} premiers tours"),
-    ItemKind("fougere", "Fougère enchantée", "🌿", "epic",
+    ItemKind("fougere", "Fleur d'Alicorn", "🌸", "epic",
              f"au début de chaque tour, soigne toute l'équipe de {_pct(FOUGERE_HEAL)} de ses PV max"),
-    ItemKind("orbe_sang", "Orbe de sang", "⚖️", "epic",
+    ItemKind("orbe_sang", "Calice de Drakenvamp", "🍷", "epic",
              f"+{_pct(ORBE_DMG - 1)} de dégâts, mais sacrifie {_pct(ORBE_COST)} de ses PV max par coup réussi (ne descend jamais sous 1 PV)"),
     # Legendary: very strong.
-    ItemKind("crane_ancetre", "Crâne de l'ancêtre", "💀", "legendary",
+    ItemKind("crane_ancetre", "Perle de Kitsune", "🔮", "legendary",
              "la capacité de son porteur compte double"),
-    ItemKind("fulgurite", "Fulgurite", "⚡", "legendary",
+    ItemKind("fulgurite", "Fulgurite des Dunes", "⚡", "legendary",
              f"le premier critique normal de l'équipe à chaque tour fait frapper gratuitement "
              f"{FULGURITE_STRIKES} autres alliés"),
-    ItemKind("coeur_volcan", "Cœur de volcan", "🌋", "legendary",
+    ItemKind("coeur_volcan", "Cratère de la Forge", "🌋", "legendary",
              f"quand un ennemi balaie, il entre en éruption ({_pct(VOLCAN_DMG)} de son Attaque) et l'étourdit : "
              "il saute son action suivante"),
-    ItemKind("sang_froid", "Sang-froid", "🩸", "legendary",
+    ItemKind("sang_froid", "Rubis de Carbuncle", "💎", "legendary",
              f"empêche un coup fatal par allié pendant les {SANG_FROID_ROUNDS} premiers tours (reste à 1 PV)"),
-    ItemKind("plume_quetzal", "Plume de Quetzalcóatl", "🪽", "legendary",
+    ItemKind("plume_quetzal", "Aile de Scarlet Wyrm", "🪽", "legendary",
              f"immunisé au balayage, et Vitesse ×{_pts(PLUME_SPEED * 10)} à l'arrière"),
-    ItemKind("instinct_horde", "Instinct de horde", "🐘", "legendary",
+    ItemKind("instinct_horde", "Collier d'Inferni", "🐕", "legendary",
              f"+{_pct(HORDE_STEP)} d'Attaque et de Défense par allié debout (lui compris)"),
-    ItemKind("souffle_glaciaire", "Souffle glacial", "❄️", "legendary",
+    ItemKind("souffle_glaciaire", "Souffle d'Helida", "❄️", "legendary",
              f"réduit l'Attaque des ennemis de {_pct(GLACIAIRE_ATK)} et augmente les dégâts du poison de {_pct(GLACIAIRE_POISON)}"),
     # Mythic: they change the rules. One works per team.
-    ItemKind("meteorite", "Étoile déchue", "☄️", "mythic",
+    ItemKind("meteorite", "Flèche de Sagittarius", "🏹", "mythic",
              f"si des ennemis tiennent encore à la fin, impact : {_pct(METEORITE_PCT)} des PV perdus et des dégâts absorbés par l'équipe, plus {_pct(METEORITE_SACRIFICE)} des PV sacrifiés"),
-    ItemKind("moustique", "Familier d'ambre", "🦟", "mythic",
+    ItemKind("moustique", "Reflet de Gemini", "♊", "mythic",
              f"un clone du boss (sinon du premier ennemi), à {_pct(CLONE_PCT)} de ses forces, combat à tes côtés sans déclencher de relais ni d'attaques gratuites"),
-    ItemKind("lazare", "Poisson de Lazare", "🐟", "mythic", f"chaque allié qui tombe revient une fois à {_pct(LAZARE_REVIVE)} de PV"),
-    ItemKind("pangee", "Globe des origines", "🌍", "mythic",
+    ItemKind("lazare", "Bâton d'Ophiuchus", "⚕️", "mythic", f"chaque allié qui tombe revient une fois à {_pct(LAZARE_REVIVE)} de PV"),
+    ItemKind("pangee", "Larme de Tiamat", "💧", "mythic",
              "les capacités de toute l'équipe comptent double"),
-    ItemKind("ere_glaciaire", "Sablier gelé", "⏳", "mythic", "les ennemis n'agissent qu'un tour sur deux"),
-    ItemKind("carbonifere", "Libellule des géants", "🦗", "mythic",
+    ItemKind("ere_glaciaire", "Sablier d'Ymir", "⏳", "mythic", "les ennemis n'agissent qu'un tour sur deux"),
+    ItemKind("carbonifere", "Sandale de Daidarabotchi", "👡", "mythic",
              f"gigantisme : PV, Attaque et Défense ×{_pts(CARBONIFERE_MULT * 10)}, mais il occupe deux places d'équipe"),
-    ItemKind("chaine_alimentaire", "Chaîne alimentaire", "🍖", "mythic",
+    ItemKind("chaine_alimentaire", "Festin de Zeograth", "🍖", "mythic",
              f"gagne en Attaque {_pct(CHAINE_PCT)} des dégâts des autres alliés (max. +{_pct(CHAINE_CAP)} de son Attaque de base)"),
-    ItemKind("cambrien", "Scarabée du chaos", "🪲", "mythic", "à chaque tour, un allié au hasard gagne en plus la capacité d'une autre créature, jusqu'à la fin du combat"),
-    ItemKind("dernier_geant", "Couronne du dernier dragon", "🐲", "mythic",
+    ItemKind("cambrien", "Œil de Shaccad'Yoggoth", "👁️", "mythic", "à chaque tour, un allié au hasard gagne en plus la capacité d'une autre créature, jusqu'à la fin du combat"),
+    ItemKind("dernier_geant", "Couronne de Bahamut", "👑", "mythic",
              f"après un KO définitif, s'il reste seul : PV au maximum, Attaque ×{_pts(GEANT_ATK * 10)} et intouchable pendant "
              f"{GEANT_ROUNDS} tours"),
 )
 ITEM = {k.key: k for k in ITEMS}
+
+
+def named(key: str) -> str:
+    """"🐇 Touffe de Quickpaw", for the fights' messages."""
+    return f"{ITEM[key].emoji} {ITEM[key].label}"
+
+
 ITEM_RARITIES = ("common", "uncommon", "rare", "epic", "legendary", "mythic")
 ITEMS_BY_RARITY: dict[str, list[ItemKind]] = {}
 for _kind in ITEMS:
@@ -190,7 +200,7 @@ for _kind in ITEMS:
 async def give_item(session, scope: int, user_id: int, rarity: str | None = None, *,
                     kind: str | None = None, ability: str | None = None) -> Item:
     """A new item in the player's bag: of that rarity and a random kind, or
-    of that kind (/admin item). The Os gravé's ability is drawn unless given.
+    of that kind (/admin item). The Coffret de Mimic's ability is drawn unless given.
     Doesn't commit."""
     chosen = ITEM[kind] if kind else random.choice(ITEMS_BY_RARITY[rarity])
     ability = (ability or random.choice(ENGRAVABLE)) if chosen.key == "os_grave" else None
@@ -266,18 +276,18 @@ def unequip_rescue(rescue_id):
 
 
 def _engraved(item: Item) -> str:
-    """" (Croque-cheville)", the Os gravé's ability."""
+    """" (Croque-cheville)", the Coffret de Mimic's ability."""
     return f" ({POWERS[item.ability].label})" if item.ability in POWERS else ""
 
 
 def item_name(item: Item) -> str:
-    """"🏷️ Os gravé (Croque-cheville)"."""
+    """"📦 Coffret de Mimic (Croque-cheville)"."""
     kind = ITEM.get(item.kind)
     return (f"{kind.emoji} {kind.label}" if kind else item.kind) + _engraved(item)
 
 
 def item_effect(item: Item) -> str:
-    """What it does; for an Os gravé, what its ability does."""
+    """What it does; for a Coffret de Mimic, what its ability does."""
     kind = ITEM.get(item.kind)
     if item.ability in POWERS:
         return f"donne en plus la capacité de {item.ability} : {POWERS[item.ability].effect()}"
@@ -286,7 +296,7 @@ def item_effect(item: Item) -> str:
 
 def item_option(item: Item) -> tuple[str, str | None]:
     """The label and icon of an item in a select menu, whose labels can't
-    show custom emojis: ("Os gravé (Croque-cheville)", its emoji)."""
+    show custom emojis: ("Coffret de Mimic (Croque-cheville)", its emoji)."""
     kind = ITEM.get(item.kind)
     label = (kind.label if kind else item.kind) + _engraved(item)
     return label[:100], kind.emoji if kind else None

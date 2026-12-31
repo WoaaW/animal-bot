@@ -58,15 +58,15 @@ class ItemPageTests(unittest.TestCase):
         shown = text(item_pages(owned, {9: "Smilodon"}, MEMBER))
         places = [shown.index(x) for x in ("Équipés", "`#5`", "Smilodon", "Sac · mythique", "`#2`", "Sac · commun", "`#1` `#3`")]
         self.assertEqual(places, sorted(places))
-        self.assertIn("Pierre tranchante ×2", shown)
-        self.assertNotIn("Duvet ×", shown)
+        self.assertIn("Silex de Flinthare ×2", shown)
+        self.assertNotIn("Touffe de Quickpaw ×", shown)
 
     def test_engraved_bones_are_grouped_by_ability(self):
         owned = [item(n, "os_grave", "rare", ability=a) for n, a in ((1, "Fangrot"), (2, "Loamy"), (3, "Fangrot"))]
         shown = text(item_pages(owned, {}, MEMBER))
         self.assertIn("`#1` `#3`", shown)
-        self.assertEqual(shown.count("Os gravé"), 2)
-        self.assertIn("Os gravé (Croque-cheville)", shown)
+        self.assertEqual(shown.count("Coffret de Mimic"), 2)
+        self.assertIn("Coffret de Mimic (Croque-cheville)", shown)
         self.assertIn(POWERS["Fangrot"].effect(), shown)
 
     def test_many_identical_items(self):
@@ -96,8 +96,8 @@ class CatalogueTests(unittest.TestCase):
         for kind in ITEMS:
             self.assertEqual(shown.count(f"**{kind.label}**"), 1, kind.key)
             self.assertIn(f"*{kind.description}*", shown)
-        self.assertIn("✅ 🪨 **Pierre tranchante** ×2\n", shown)
-        self.assertIn("**Globe des origines**\n", shown)  # equipped ones count too
+        self.assertIn("✅ 🪨 **Silex de Flinthare** ×2\n", shown)
+        self.assertIn("**Larme de Tiamat**\n", shown)  # equipped ones count too
         self.assertEqual(shown.count("✅"), 2)
         self.assertIn("2/50", pages[0].title)
         places = [shown.index(f"**{RARITY_LABEL[r].capitalize()}**") for r in ITEM_RARITIES]

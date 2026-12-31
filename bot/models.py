@@ -299,7 +299,7 @@ class Item(Base):
     user_id: Mapped[int] = mapped_column(BigInteger)
     kind: Mapped[str] = mapped_column(String(20))  # a key of items.ITEMS
     rarity: Mapped[str] = mapped_column(String(20))  # the kind's (items.ITEMS)
-    # The Os gravé's ability (a creature's name, a key of abilities.POWERS),
+    # The Coffret de Mimic's ability (a creature's name, a key of abilities.POWERS),
     # drawn when it drops. (An old unused `trait` column may linger.)
     ability: Mapped[str | None] = mapped_column(String(40), nullable=True)
     rescue_id: Mapped[int | None] = mapped_column(ForeignKey("rescues.id"), nullable=True, index=True)

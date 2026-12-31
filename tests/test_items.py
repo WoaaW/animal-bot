@@ -127,7 +127,7 @@ class ItemTests(unittest.TestCase):
         result = fight(ally("dent_requin", crit=1000, speed=200), other())
         self.assertEqual(hits_by(result, "Holder"), [hit(mult=CRIT_MULT)] * 2)
         self.assertEqual(hits_by(result, "Other"), [hit(mult=1 + it.DENT_RELAY)])
-        self.assertEqual(len([e for e in events(result, "item") if "Dent de requin" in e.text]), 1)
+        self.assertEqual(len([e for e in events(result, "item") if "Dent de Razormaw" in e.text]), 1)
 
     def test_ambre_poisseuse(self):
         # Three attacks a round, no sweep in the first two.
@@ -414,7 +414,7 @@ class CombinationTests(unittest.TestCase):
 
     def test_the_egg_comes_before_lazare(self):
         result = fight(ally("oeuf_fossile", "lazare", hp=10), rounds=6)
-        self.assertEqual(["œuf" in e.text for e in events(result, "revive")], [True, False])
+        self.assertEqual(["Cendres" in e.text for e in events(result, "revive")], [True, False])
         self.assertFalse(member(result).alive)
 
     def test_shell_before_shield(self):

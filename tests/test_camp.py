@@ -262,7 +262,7 @@ class CampTests(support.DatabaseFileTests):
         custom = {"item_silex": "<:item_silex_abcdef:1234567890123456789>", "profile_armored": "<:profile_armored_abcdef:1234567890123456780>"}
         await self.make_team()
         with patch.dict(emojis._custom, custom, clear=True):
-            for page, label, icon in (("items", "Pierre tranchante", 1234567890123456789), ("team", "Spiralback", 1234567890123456780),
+            for page, label, icon in (("items", "Silex de Flinthare", 1234567890123456789), ("team", "Spiralback", 1234567890123456780),
                                       ("collection", "Spiralback", 1234567890123456780)):
                 await self.view.go(page)
                 await self.view.render()
@@ -452,7 +452,7 @@ class CampTests(support.DatabaseFileTests):
             embed = await self.pick(2, self.item_id, ids[1])
             self.assertEqual(await self.worn(self.copies[0]), {self.item_id, ids[1]})
             self.assertEqual(self.ticked(2), {self.item_id, ids[1]})
-            self.assertIn("Os à moelle", str(embed.to_dict()))
+            self.assertIn("Gelée de slime", str(embed.to_dict()))
             await self.pick(2, ids[1], ids[2])  # one swapped for another
             self.assertEqual(await self.worn(self.copies[0]), {ids[1], ids[2]})
             self.assertIn("dans le sac", str((await self.pick(2)).to_dict()))
@@ -476,7 +476,7 @@ class CampTests(support.DatabaseFileTests):
         await self.view.open_animal(self.copies[0].id)
         await self.view.render()
         options = {int(o.value): o.label for o in self.select(2).options}
-        self.assertEqual(sum(label.startswith("Pierre tranchante") for label in options.values()), 1)
+        self.assertEqual(sum(label.startswith("Silex de Flinthare") for label in options.values()), 1)
         self.assertTrue(options[self.item_id].endswith("×3"))
         self.assertLessEqual(set(engraved), set(options))
         self.assertIn("deux fois", str((await self.pick(2, *engraved)).to_dict()))
@@ -561,7 +561,7 @@ class CampTests(support.DatabaseFileTests):
         self.assertIn("Tous les items", self.labels())
         await self.view.go("catalogue")
         first = await self.view.render()
-        self.assertIn("✅ 🪨 **Pierre tranchante**", first.description)
+        self.assertIn("✅ 🪨 **Silex de Flinthare**", first.description)
         self.assertIn("Retour au sac", self.labels())
         self.view.index = 99  # an old "Suivant"
         self.assertIn("Mythique", (await self.view.render()).description)
@@ -626,10 +626,10 @@ class CampTests(support.DatabaseFileTests):
         await self.view.go("items")
         embed = await self.view.render()
         self.assertIn("1 objets", embed.title)
-        self.assertIn("Pierre tranchante", embed.description)
+        self.assertIn("Silex de Flinthare", embed.description)
         await self.view.open_item(self.item_id)
         embed = await self.view.render()
-        self.assertIn("Pierre tranchante", embed.title)
+        self.assertIn("Silex de Flinthare", embed.title)
         self.assertNotIn("Retirer l'objet", self.labels())
         await self.view.pick_holder()
         self.assertIn("Spiralback", (await self.view.render()).description)

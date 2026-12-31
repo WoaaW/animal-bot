@@ -89,7 +89,7 @@ class EmojiTests(unittest.TestCase):
         self.everything_custom()
         name = item_name(Item(kind="os_grave", rarity="rare", ability="Fangrot"))
         self.assertEqual(len(MARKUP.findall(name)), 1)
-        self.assertEqual(emojis.plain(name), f"{ITEM['os_grave'].standard_emoji} Os gravé (Croque-cheville)")
+        self.assertEqual(emojis.plain(name), f"{ITEM['os_grave'].standard_emoji} Coffret de Mimic (Croque-cheville)")
 
     def test_power_in_info(self):
         """The longest /info stats field: every emoji custom, many copies."""

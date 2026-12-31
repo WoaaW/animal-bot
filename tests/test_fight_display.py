@@ -91,7 +91,7 @@ class SummaryTests(unittest.TestCase):
             self.assertIn(f"⚔️ {hits[name]:,}".replace(",", " "), mine)
         self.assertIn(f"Venin, brûlures et autres effets d'équipe · ⚔️ {venom}", mine)
         self.assertIn(f"{result.damage} dégâts infligés", flat(embed.description))
-        self.assertIn("Dard venimeux", value(embed, "🎒"))
+        self.assertIn("Dard d'Hornette", value(embed, "🎒"))
         self.assertIn("☠️ KO (Tour ", value(embed, "⚔️"))
 
     def test_abilities(self):
