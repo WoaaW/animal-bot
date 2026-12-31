@@ -41,6 +41,11 @@ GALET_DEF = 0.40            # front row
 DENT_CRIT, DENT_RELAY = 100, 0.30  # tenths of a percent; damage of an ally's next attack
 AMBRE_STEP, AMBRE_POISON_STEP, AMBRE_MAX = 0.02, 0.03, 0.20   # the enemy's attack, per hit, whole team
 EMPREINTE_ATK, EMPREINTE_RELAY = 0.20, 0.15        # back row
+BULLE_SHIELD = 0.30         # of the frailest's max hp, start of the fight
+SUIE_PCT, SUIE_ROUNDS = 0.20, 2      # of the holder's attack, per round
+CRINIERE_DMG = 0.15         # the team's hits on a burning enemy
+CRINIERE_PCT, CRINIERE_ROUNDS = 0.30, 3    # its own burn, start of the fight
+OEIL_DMG = 0.15             # the team's hits on a stunned or frozen enemy
 RESINE_HEAL = 0.08          # of the most wounded ally's max hp, at each of its attacks
 AIGUISER_PIERCE, AIGUISER_POISON_PIERCE = 0.20, 0.35      # of the enemy's defense ignored
 AMMONITE_DMG = 0.70
@@ -116,6 +121,8 @@ ITEMS = (
     ItemKind("ambre_poisseuse", "Bave de Lickitoad", "👅", "uncommon",
              f"chaque coup réduit l'Attaque de l'ennemi touché de {_pct(AMBRE_STEP)}, ou {_pct(AMBRE_POISON_STEP)} s'il est déjà empoisonné (max. -{_pct(AMBRE_MAX)})"),
     ItemKind("empreinte", "Empreinte de Yeti", "👣", "uncommon", f"+{_pct(EMPREINTE_ATK)} d'Attaque à l'arrière ; si un autre allié attaque normalement deux fois dans le tour, +{_pct(EMPREINTE_RELAY)} de dégâts au prochain coup normal réussi (une fois par tour)"),
+    ItemKind("bulle", "Bulle de Bubbly", "🫧", "uncommon",
+             f"au début du combat, donne à la créature de l'équipe qui a le moins de PV un bouclier de {_pct(BULLE_SHIELD)} de ses PV max"),
     # Rare: builds.
     ItemKind("os_grave", "Coffret de Mimic", "📦", "rare", "donne en plus à son porteur la capacité enfermée dedans, celle d'une créature commune ou peu commune"),
     ItemKind("resine", "Sève de Grovewarden", "🍯", "rare",
@@ -132,6 +139,8 @@ ITEMS = (
              f"et par cumul (jusqu'à {DARD_STACKS})"),
     ItemKind("peinture", "Ramure de Duskhorn", "🦌", "rare",
              f"tant qu'il est debout, +{_pct(PEINTURE_ATK)} d'Attaque pour toute l'équipe, et chaque soin effectif prépare le prochain coup normal réussi de l'allié soigné : +{_pct(PEINTURE_RELAY)} de dégâts (une fois par allié et par tour)"),
+    ItemKind("suie", "Suie de Cinderbat", "🦇", "rare",
+             f"chaque coup brûle l'ennemi : il perd {_pct(SUIE_PCT)} de l'Attaque du porteur par tour, pendant {SUIE_ROUNDS} tours"),
     # Epic: strong.
     ItemKind("oeuf_fossile", "Cendres de Garunix", "⚱️", "epic", f"revient une fois à {_pct(OEUF_REVIVE)} de PV ; son prochain coup normal réussi fait +{_pct(OEUF_REBIRTH_DMG)} de dégâts"),
     ItemKind("griffe_faucille", "Faux de Sickle Mantis", "🗡️", "epic",
@@ -150,6 +159,12 @@ ITEMS = (
              f"au début de chaque tour, soigne toute l'équipe de {_pct(FOUGERE_HEAL)} de ses PV max"),
     ItemKind("orbe_sang", "Calice de Drakenvamp", "🍷", "epic",
              f"+{_pct(ORBE_DMG - 1)} de dégâts, mais sacrifie {_pct(ORBE_COST)} de ses PV max par coup réussi (ne descend jamais sous 1 PV)"),
+    ItemKind("criniere", "Crinière d'Hellmane", "🦁", "epic",
+             f"les coups de l'équipe font +{_pct(CRINIERE_DMG)} de dégâts aux ennemis qui brûlent ; au début du combat, brûle le premier "
+             f"ennemi ({_pct(CRINIERE_PCT)} de l'Attaque du porteur par tour, {CRINIERE_ROUNDS} tours)"),
+    ItemKind("oeil_fetero", "Œil de Fetero", "🐓", "epic",
+             f"les coups de l'équipe font +{_pct(OEIL_DMG)} de dégâts aux ennemis étourdis ou gelés ; étourdit le premier ennemi "
+             "qui touche son porteur (une fois par combat)"),
     # Legendary: very strong.
     ItemKind("crane_ancetre", "Perle de Kitsune", "🔮", "legendary",
              "la capacité de son porteur compte double"),

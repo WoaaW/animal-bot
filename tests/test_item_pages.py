@@ -99,7 +99,7 @@ class CatalogueTests(unittest.TestCase):
         self.assertIn("✅ 🪨 **Silex de Flinthare** ×2\n", shown)
         self.assertIn("**Larme de Tiamat**\n", shown)  # equipped ones count too
         self.assertEqual(shown.count("✅"), 2)
-        self.assertIn("2/50", pages[0].title)
+        self.assertIn(f"2/{len(ITEMS)}", pages[0].title)
         places = [shown.index(f"**{RARITY_LABEL[r].capitalize()}**") for r in ITEM_RARITIES]
         self.assertEqual(places, sorted(places))
         for number, page in enumerate(pages, 1):
@@ -152,7 +152,7 @@ class CommandTests(DatabaseFileTests):
             self.assertIsInstance(view, PaginatorView)
             await cog.items_all.callback(cog, ctx)
             everything = sent[-1]["view"]
-            self.assertIn("50/50", everything.pages[0].title)
+            self.assertIn(f"{len(ITEMS)}/{len(ITEMS)}", everything.pages[0].title)
             everything.stop()
             self.assertGreater(len(view.pages), 1)
             self.assertEqual(view.owner_id, 1)

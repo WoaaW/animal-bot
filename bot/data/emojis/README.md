@@ -43,6 +43,7 @@ même s'ils parlent encore de l'ancien item (le bot les retrouve par là).
 | `item_dent_requin` | 🦈 | Dent de Razormaw | Dent de requin | une dent de requin | oui |
 | `item_ambre_poisseuse` | 👅 | Bave de Lickitoad | Ambre poisseuse | une flaque de bave qui colle et s'étire | à refaire |
 | `item_empreinte` | 👣 | Empreinte de Yeti | Empreinte de dragon | une grande empreinte de pied dans la neige | à refaire |
+| `item_bulle` | 🫧 | Bulle de Bubbly | nouveau | une grosse bulle bleue avec un reflet | à dessiner |
 | `item_os_grave` | 📦 | Coffret de Mimic | Os gravé | un petit coffre avec des dents | à refaire |
 | `item_resine` | 🍯 | Sève de Grovewarden | Résine de conifère | une goutte de sève dorée | oui |
 | `item_pierre_aiguiser` | 🪶 | Plume de Razortail | Pierre à aiguiser | une plume en métal, tranchante comme une lame | à refaire |
@@ -51,6 +52,7 @@ même s'ils parlent encore de l'ancien item (le bot les retrouve par là).
 | `item_cri_ralliement` | 🕸️ | Fil de Spectrula | Cri de ralliement | une bobine de fil de lumière pâle | à refaire |
 | `item_dard` | 🐝 | Dard d'Hornette | Dard venimeux | un dard de guêpe jaune et noir | oui |
 | `item_peinture` | 🦌 | Ramure de Duskhorn | Fresque ancienne | des bois de cerf pâles qui luisent | à refaire |
+| `item_suie` | 🦇 | Suie de Cinderbat | nouveau | un petit tas de suie noire avec des braises | à dessiner |
 | `item_oeuf_fossile` | ⚱️ | Cendres de Garunix | Œuf de phénix | un tas de cendres d'où sort une flamme | à refaire |
 | `item_griffe_faucille` | 🗡️ | Faux de Sickle Mantis | Griffe de wyverne | une patte de mante en forme de faux | à refaire |
 | `item_coeur_lave` | ❤️‍🔥 | Cœur de Basaltor | Cœur de lave | un cœur de basalte fendu de lave | oui |
@@ -60,6 +62,8 @@ même s'ils parlent encore de l'ancien item (le bot les retrouve par là).
 | `item_hurlement` | 🐺 | Hurlement de Winterfang | Hurlement de la meute | une tête de loup blanc aux yeux rouges, qui hurle | à refaire |
 | `item_fougere` | 🌸 | Fleur d'Alicorn | Fougère enchantée | une fleur qui perce la neige | à refaire |
 | `item_orbe_sang` | 🍷 | Calice de Drakenvamp | Orbe de sang | une coupe d'or remplie de rouge | à refaire |
+| `item_criniere` | 🦁 | Crinière d'Hellmane | nouveau | une touffe de crinière en flammes | à dessiner |
+| `item_oeil_fetero` | 🐓 | Œil de Fetero | nouveau | un œil de reptile jaune, pupille fendue | à dessiner |
 | `item_crane_ancetre` | 🔮 | Perle de Kitsune | Crâne de l'ancêtre | une perle lumineuse entourée d'un feu follet | à refaire |
 | `item_fulgurite` | ⚡ | Fulgurite des Dunes | Fulgurite | une pierre traversée par un éclair | oui |
 | `item_coeur_volcan` | 🌋 | Cratère de la Forge | Cœur de volcan | un volcan en éruption | oui |

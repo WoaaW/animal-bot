@@ -145,6 +145,8 @@ class Fighter:
     empreinte_pending: bool = False
     rebirth_pending: bool = False
     sang_froid_used: bool = False
+    gaze_used: bool = False
+    bubble: int = 0  # what's left in its shield of the Bulle de Bubbly's
     # An enemy's state: attack and defense lost (Ambre, Mâchoire), whether it
     # loses its next turn, then what the abilities do to it.
     enemy: bool = False
@@ -153,7 +155,7 @@ class Fighter:
     stunned: bool = False
     skipped_round: int = -9  # the last one it lost its turn, being stunned
     venom: dict[int, "Dose"] = field(default_factory=dict, compare=False, repr=False)  # by source
-    burns: dict[int, "Dose"] = field(default_factory=dict, compare=False, repr=False)
+    burns: dict[object, "Dose"] = field(default_factory=dict, compare=False, repr=False)
     cuts: dict[int, float] = field(default_factory=dict)  # attack lost to abilities, by ability
     breaks: dict[int, float] = field(default_factory=dict)  # defense, likewise
     buried: bool = False  # can't be hit this round
@@ -302,7 +304,7 @@ class _Fight:
                 f.shield = round(f.max_hp * it.BOUCLIER_SHIELD)
         if "moustique" in self.held:
             clone = Fighter(
-                f"Clone de {boss.name}", "🦟", max(1, round(boss.body_hp * it.CLONE_PCT)),
+                f"Clone de {boss.name}", ITEM["moustique"].emoji, max(1, round(boss.body_hp * it.CLONE_PCT)),
                 max(1, round(boss.attack * boss.damage_mult * it.CLONE_PCT)),
                 max(1, round(boss.defense * it.CLONE_PCT)), 0,
                 summoned=True, image=boss.image,
@@ -420,12 +422,17 @@ class _Fight:
         else:
             dose.stacks, dose.value = min(cap, dose.stacks + 1), value
 
-    def burn(self, enemy: Fighter, owner: Fighter, source: Power, value: float, rounds: int) -> None:
+    def burn(self, enemy: Fighter, owner: Fighter, source: "str | Power", value: float, rounds: int) -> None:
         """`value` hit points lost at the end of this round and the next ones."""
-        enemy.burns[id(source)] = Dose(owner, source, value, until=max(self.number, 1) + rounds - 1)
+        enemy.burns[(source, id(owner)) if isinstance(source, str) else id(source)] = Dose(owner, source, value, until=max(self.number, 1) + rounds - 1)
 
     def burning(self, enemy: Fighter) -> bool:
         return any(d.until >= self.number for d in enemy.burns.values())
+
+    def dazed(self, enemy: Fighter) -> bool:
+        """Stunned or frozen: from the hit to the end of the round it loses."""
+        return (enemy.stunned or enemy.skipped_round == self.number
+                or ("ere_glaciaire" in self.held and self.number % 2 == 0))
 
     def strongest(self) -> Fighter | None:
         foes = self.enemies_up()
@@ -535,7 +542,7 @@ class _Fight:
             f.root_used = True
             healed = self.heal(f, f.max_hp * it.RACINE_HEAL)
             self.credit("racine", "PV restaurés", healed)
-            self.log("heal", f"🍂 {f.name} mâche sa racine : +{healed}", f, f, healed)
+            self.log("heal", f"{named('racine')} : {f.name} récupère {healed} PV.", f, f, healed)
             self.after_heal(f, healed)
 
     @staticmethod
@@ -596,6 +603,12 @@ class _Fight:
                 damage *= it.PEAU_SWEEP
             for call in self.each("taken_cut"):
                 damage *= 1 - call(attacker, defender, sweep)
+        if ours:
+            for kind, factor, met in (("criniere", it.CRINIERE_DMG, self.burning), ("oeil_fetero", it.OEIL_DMG, self.dazed)):
+                if kind in self.held and met(defender):
+                    before = min(defender.hp, max(1, round(damage)))
+                    damage *= 1 + factor
+                    self.credit(kind, "dégâts bonus", min(defender.hp, max(1, round(damage))) - before)
         notes = []
         if ours and stone > it.AIGUISER_PIERCE:
             normal_defense = self.enemy_defense(defender) * kept * (1 - it.AIGUISER_PIERCE)
@@ -639,12 +652,12 @@ class _Fight:
         if notes:
             line += " (" + " · ".join(notes) + ")"
         heals = []
-        if attacker.has("resine"):
+        if attacker.has("resine") and self.standing():  # Bonehare may strike after the last one's fall
             target = min(self.standing(), key=lambda g: g.hp / g.max_hp)
             healed = self.heal(target, target.max_hp * it.RESINE_HEAL)
             if healed:
                 self.credit("resine", "PV restaurés", healed)
-                line += f" (🌲 {target.name} +{healed})"
+                line += f" ({ITEM['resine'].emoji} {target.name} +{healed})"
                 heals.append((target, healed))
         self.log("crit" if crit else "attack", line, attacker, enemy, damage)
         for target, healed in heals:
@@ -663,6 +676,8 @@ class _Fight:
             enemy.softened = min(it.MACHOIRE_MAX, enemy.softened + it.MACHOIRE_STEP)
         if attacker.has("dard"):
             self.poison(enemy, attacker, "dard", self.attack_of(attacker) * it.DARD_PCT, it.DARD_STACKS)
+        if attacker.has("suie"):
+            self.burn(enemy, attacker, "suie", self.attack_of(attacker) * it.SUIE_PCT, it.SUIE_ROUNDS)
         if attacker.has("orbe_sang") and attacker.alive:
             before = attacker.hp
             attacker.hp = max(1, attacker.hp - round(attacker.max_hp * it.ORBE_COST))
@@ -721,7 +736,7 @@ class _Fight:
             return False
         if f.has("coquille_oeuf") and not f.shell_used:
             f.shell_used = True
-            self.log("block", f"🥚 La coquille de {f.name} encaisse le coup.", f, f)
+            self.log("block", f"{named('coquille_oeuf')} : {f.name} ne sent rien.", f, f)
             return False
         if not redirected:
             for call in self.each("guard"):
@@ -731,7 +746,11 @@ class _Fight:
         lost, absorbed = self.lose(f, damage, enemy, verb)
         if (lost or absorbed) and f.has("cuir_epineux") and enemy.alive:
             self.direct(enemy, lost * it.CUIR_REFLECT + absorbed * it.CUIR_SHIELD_REFLECT,
-                        f"🌵 Les épines de {f.name} blessent {enemy.name}", f, source="cuir_epineux")
+                        f"{named('cuir_epineux')} : {enemy.name} se pique sur {f.name}", f, source="cuir_epineux")
+        if f.has("oeil_fetero") and not f.gaze_used and self.stun(enemy):
+            f.gaze_used = True
+            self.credit("oeil_fetero", "ennemis étourdis", 1)
+            self.log("item", f"{named('oeil_fetero')} : {enemy.name} croise le regard de {f.name} et se fige.", f, enemy)
         for power, call in tuple(self.hooks["struck"]):
             # Its own fall doesn't stop what being hit triggers.
             if self.works(power) or power.owner is f:
@@ -763,8 +782,11 @@ class _Fight:
         f.hp -= damage
         self.taken += damage
         self.absorbed += absorbed
+        burst = min(absorbed, f.bubble)
+        f.bubble -= burst
+        self.credit("bulle", "dégâts absorbés", burst)
         if f.has("bouclier_ecailles"):
-            self.credit("bouclier_ecailles", "dégâts absorbés", absorbed)
+            self.credit("bouclier_ecailles", "dégâts absorbés", absorbed - burst)
         line = f"{attacker.emoji} {attacker.name} {verb} {f.name} : -{damage}" + (f" (🛡️ {absorbed} absorbés)" if absorbed else "")
         line += note
         if not f.alive:
@@ -866,7 +888,7 @@ class _Fight:
 
     def enemy_turn(self, enemy: Fighter, sweeps: bool) -> None:
         if "ere_glaciaire" in self.held and self.number % 2 == 0:
-            self.log("skip", f"🧊 {enemy.name} est pris dans la glace.", enemy)
+            self.log("skip", f"{named('ere_glaciaire')} : {enemy.name} est pris dans la glace.", enemy)
             return
         if enemy.stunned:
             enemy.stunned = False
@@ -929,7 +951,7 @@ class _Fight:
             healed = sum(amount for _, amount in restored)
             if healed:
                 self.credit("fougere", "PV restaurés", healed)
-                self.log("heal", f"🌿 La fougère enchantée soigne l'équipe : +{healed}", holder, None, healed)
+                self.log("heal", f"{named('fougere')} : l'équipe récupère {healed} PV.", holder, None, healed)
                 for g, amount in restored:
                     self.after_heal(g, amount)
         for call in self.each("round_start"):
@@ -946,7 +968,7 @@ class _Fight:
                 healed = self.heal(f, f.max_hp * it.BAIES_HEAL)
                 if healed:
                     self.credit("baies", "PV restaurés", healed)
-                    self.log("heal", f"🌿 Les baies soignent {f.name} : +{healed} PV.", f, f, healed)
+                    self.log("heal", f"{named('baies')} : {f.name} récupère {healed} PV.", f, f, healed)
                     self.after_heal(f, healed)
         for call in self.each("round_end"):
             call()
@@ -959,7 +981,7 @@ class _Fight:
             return
         if "souffle_glaciaire" in self.held:
             base = min(enemy.hp, max(1, round(sum(d.stacks * d.value for d in doses))))
-            dealt = self.wear(enemy, doses, f"🦂 Le venin renforcé par le souffle glacial ronge {enemy.name}",
+            dealt = self.wear(enemy, doses, f"🦂 Le venin ronge {enemy.name}, plus fort avec {named('souffle_glaciaire')}",
                               1 + it.GLACIAIRE_POISON, base)
             self.credit("souffle_glaciaire", "dégâts bonus (venin)", dealt - base)
         else:
@@ -999,12 +1021,27 @@ class _Fight:
                                         [f.max_hp for f in self.team]))
         self.events = []
 
+    def unpack(self) -> None:
+        """What the items do as the fight starts."""
+        for f in list(self.team):
+            # A boss's ability may have felled them all already.
+            frail = min((g for g in self.standing() if not g.summoned), key=lambda g: g.hp, default=None)
+            if frail and f.has("bulle"):
+                amount = round(frail.max_hp * it.BULLE_SHIELD)
+                frail.shield += amount
+                frail.bubble += amount
+                self.log("item", f"{named('bulle')} : une bulle protège {frail.name} ({amount} PV).", f, frail)
+            if f.has("criniere") and (enemy := self.target()):
+                self.burn(enemy, f, "criniere", self.attack_of(f) * it.CRINIERE_PCT, it.CRINIERE_ROUNDS)
+                self.log("item", f"{named('criniere')} : {enemy.name} prend feu.", f, enemy)
+
     def play(self) -> FightResult:
         start_hp = sum(e.hp for e in self.enemies)
         self.pool_fell = bool(self.reserve) and self.enemies_left() == [0]  # already fallen: nothing to announce
         for power in tuple(self.powers):
             if "start" in power.hooked:
                 power.start()
+        self.unpack()
         for number in range(1, self.max_rounds + 1):
             if not self.enemies_up() or not self.standing():
                 break
@@ -1020,7 +1057,7 @@ class _Fight:
         if "meteorite" in self.held and self.enemies_up() and impact:
             for enemy in self.enemies_up():  # what the first can't take falls on the next
                 if impact > 0:
-                    impact -= self.direct(enemy, impact, f"☄️ L'étoile s'abat sur {enemy.name}", source="meteorite")
+                    impact -= self.direct(enemy, impact, f"{named('meteorite')} : elle retombe sur {enemy.name}", source="meteorite")
             self.snapshot("**Impact !**")
         self.result.won = not any(hp > 0 for hp in self.enemies_left())
         self.result.damage = start_hp + self.arrived - sum(e.hp for e in self.enemies)

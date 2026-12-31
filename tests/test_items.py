@@ -10,7 +10,7 @@ import support  # noqa: F401  first: it sets the environment
 from bot import items as it
 from bot.abilities import POWERS
 from bot.combat import (
-    BACK, BACK_DAMAGE, CRIT_MULT, FRONT, MUTATIONS, team_fighter, team_slots, working_items,
+    BACK, BACK_DAMAGE, CRIT_MULT, FRONT, MUTATIONS, _Fight, team_fighter, team_slots, working_items,
 )
 from bot.items import ITEM, ITEMS
 from bot.models import Animal, Rescue
@@ -140,7 +140,37 @@ class ItemTests(unittest.TestCase):
         self.assertEqual(hits_by(fight(ally("empreinte", row=BACK)), "Holder"), [hit(100 * (1 + it.EMPREINTE_ATK))])
         self.assertEqual(hits_by(fight(ally("empreinte")), "Holder"), [HIT])
 
+    def test_bulle(self):
+        team = [ally("bulle", row=BACK), other("Frail", hp=100), other("Third", row=BACK)]
+        result = fight(*team)
+        shield = round(100 * it.BULLE_SHIELD)
+        self.assertEqual((hurt(result, "Frail"), result.item_stats["bulle"]), ([HIT - shield], {"dégâts absorbés": shield}))
+        self.assertIn("protège Frail", events(result, "item")[0].text)
+        # Nobody left to protect, a boss having struck first: no crash.
+        self.assertFalse(fight(ally("bulle", hp=1), enemy=boss()).won)
+        sim = _Fight([ally("bulle")], [boss()], Dice(), 1)
+        sim.team[0].hp = 0
+        sim.unpack()
+        self.assertEqual(sim.events, [])
+        # Its holder when it's the frailest, never the clone; next to its own shield.
+        result = fight(ally("bulle", "bouclier_ecailles", hp=100), other(row=BACK, items=("moustique",)), enemy=boss(hp=100))
+        own = round(100 * it.BOUCLIER_SHIELD)
+        self.assertEqual(hurt(result), [max(0, HIT - shield - own)])
+        self.assertEqual(result.item_stats["bulle"], {"dégâts absorbés": shield})
+        self.assertEqual(result.item_stats["bouclier_ecailles"], {"dégâts absorbés": min(own, HIT - shield)})
+
     # ------------------------------------------------------------ rare
+
+    def test_suie(self):
+        burn = round(100 * it.SUIE_PCT)
+        result = fight(ally("suie", hp=10**6), rounds=4)  # renewed by each hit, never piled up
+        self.assertEqual([e.amount for e in events(result, "effect")], [burn] * 4)
+        result = fight(ally("suie", hp=10**6, speed=34), rounds=5)  # one hit, in round 3
+        self.assertEqual([len([e for e in r.events if e.kind == "effect"]) for r in result.rounds],
+                         [0, 0, *[1] * it.SUIE_ROUNDS, *[0] * (3 - it.SUIE_ROUNDS)])
+        result = fight(ally("suie"), other(items=("suie",)))
+        self.assertEqual([e.amount for e in events(result, "effect")], [2 * burn])
+        self.assertEqual(result.item_stats["suie"], {"dégâts directs": 2 * burn})
 
     def test_os_grave(self):
         def copy(name, items=()):
@@ -165,6 +195,11 @@ class ItemTests(unittest.TestCase):
         self.assertEqual(healed, [("Other", round(500 * it.RESINE_HEAL))] * 2)
         result = fight(other(hp=500), ally("resine", row=BACK), enemy=boss(attack=400))
         self.assertEqual([e.amount for e in events(result, "heal")], [round(500 * it.RESINE_HEAL)])
+
+    def test_resine_with_nobody_left(self):
+        result = fight(ally("resine", hp=1, abilities=("Bonehare",)))
+        self.assertFalse(result.won)
+        self.assertEqual(len(hits_by(result, "Holder")), 1)  # its last blow, healing nobody
 
     def test_pierre_aiguiser(self):
         result = fight(ally("pierre_aiguiser"), other())
@@ -265,6 +300,26 @@ class ItemTests(unittest.TestCase):
         self.assertEqual(result.rounds[1].team_hp, [1000 - 2 * (HIT + round(1000 * it.ORBE_COST))])
         # Its cost never knocks it out.
         self.assertEqual(fight(ally("orbe_sang", hp=HIT + 1)).rounds[0].team_hp, [1])
+
+    def test_criniere(self):
+        result = fight(ally("criniere", hp=10**6), other(hp=10**6), rounds=it.CRINIERE_ROUNDS + 1)
+        for name in ("Holder", "Other"):
+            self.assertEqual(hits_by(result, name), [hit(mult=1 + it.CRINIERE_DMG)] * it.CRINIERE_ROUNDS + [HIT])
+        self.assertEqual([e.amount for e in events(result, "effect")], [round(100 * it.CRINIERE_PCT)] * it.CRINIERE_ROUNDS)
+        # Both burns of one holder.
+        result = fight(ally("criniere", "suie"))
+        self.assertEqual([e.amount for e in events(result, "effect")], [round(100 * (it.CRINIERE_PCT + it.SUIE_PCT))])
+
+    def test_oeil_fetero(self):
+        result = fight(ally("oeil_fetero", hp=10**6), other(row=BACK, hp=10**6), rounds=4)
+        more = 1 + it.OEIL_DMG
+        self.assertEqual(hits_by(result, "Holder"), [hit(mult=more), hit(mult=more), HIT, HIT])
+        self.assertEqual(hits_by(result, "Other"), [hit(mult=BACK_DAMAGE * m) for m in (more, more, 1, 1)])
+        self.assertEqual([len([e for e in r.events if e.kind == "skip"]) for r in result.rounds], [0, 1, 0, 0])  # once a fight
+        self.assertEqual(result.item_stats["oeil_fetero"]["ennemis étourdis"], 1)
+        # Frozen by the Sablier d'Ymir counts too.
+        result = fight(ally("oeil_fetero", row=BACK), other(items=("ere_glaciaire",), hp=10**6), rounds=2)
+        self.assertEqual(hits_by(result, "Other"), [HIT, hit(mult=more)])
 
     # ------------------------------------------------------------ legendary
 

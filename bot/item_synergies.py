@@ -11,9 +11,11 @@ from .items import ITEM
 FAMILIES = {
     "🎯 Prédation": ("obsidienne", "dent_requin", "griffe_faucille", "fulgurite", "pierre_aiguiser", "chaine_alimentaire", "silex", "croc_lait", "hurlement"),
     "🦂 Venin": ("dard", "ambre_poisseuse", "machoire", "pierre_aiguiser", "souffle_glaciaire", "ere_glaciaire"),
-    "🛡️ Bastion": ("eclat_carapace", "os_moelle", "peau", "galet", "coquille_oeuf", "cuir_epineux", "bouclier_ecailles", "corne_defi", "meteorite", "carbonifere", "coeur_volcan", "instinct_horde"),
+    "🛡️ Bastion": ("eclat_carapace", "os_moelle", "peau", "galet", "coquille_oeuf", "cuir_epineux", "bulle", "bouclier_ecailles", "corne_defi", "meteorite", "carbonifere", "coeur_volcan", "instinct_horde"),
     "🌿 Symbiose": ("baies", "racine", "resine", "peinture", "fougere", "os_grave", "crane_ancetre", "pangee", "cambrien"),
     "⚡ Frénésie": ("tendon", "duvet", "braise", "empreinte", "ammonite", "reflet_glace", "plume_quetzal", "fulgurite", "moustique"),
+    "🔥 Brasier": ("suie", "criniere", "braise", "coeur_lave", "tendon"),
+    "💫 Contrôle": ("oeil_fetero", "coeur_volcan", "ere_glaciaire", "corne_defi"),
     "🩸 Sacrifice": ("orbe_sang", "cri_ralliement", "coeur_lave", "oeuf_fossile", "sang_froid", "lazare", "dernier_geant", "meteorite", "baies", "racine"),
 }
 
@@ -52,6 +54,10 @@ AFFINITIES = (
     Affinity("⚡ Frénésie", "plume_quetzal", "empreinte", "À l'arrière, les attaques rapides préparent un allié.", "other"),
     Affinity("⚡ Frénésie", "tendon", "dard", "Accumule le poison plus rapidement.", "same"),
     Affinity("⚡ Frénésie", "ammonite", "resine", "Les coups supplémentaires offrent d'autres soins.", "same"),
+    Affinity("🔥 Brasier", "suie", "criniere", "La brûlure de l'un augmente les dégâts de toute l'équipe."),
+    Affinity("💫 Contrôle", "coeur_volcan", "oeil_fetero", "Les ennemis étourdis subissent davantage de dégâts."),
+    Affinity("💫 Contrôle", "ere_glaciaire", "oeil_fetero", "Les ennemis gelés subissent davantage de dégâts."),
+    Affinity("💫 Contrôle", "corne_defi", "oeil_fetero", "Attire l'ennemi qui croisera son regard.", "same"),
     Affinity("🩸 Sacrifice", "orbe_sang", "racine", "Le sacrifice peut déclencher le soin d'urgence.", "same"),
     Affinity("🩸 Sacrifice", "orbe_sang", "baies", "Compense une partie des PV sacrifiés.", "same"),
     Affinity("🩸 Sacrifice", "orbe_sang", "coeur_lave", "Les PV bas renforcent l'Attaque.", "same"),
