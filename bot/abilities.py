@@ -32,7 +32,7 @@ HOOKS = (
     "sure_hit",       # (f, enemy) → True: can't be dodged
     "crit_mult",      # (f) what its critical hits are multiplied by (the best counts)
     # The team's attacks.
-    "pick_target",    # (f) → the enemy it attacks instead of the first
+    "pick_target",    # (f) → the enemy it attacks, unless one is marked
     "landed",         # (f, enemy, damage, crit, free) a hit went through
     "followup",       # (f, enemy) after a normal attack, dodged or not
     "foe_fell",       # (enemy, killer)
@@ -197,6 +197,9 @@ class Power:
             self.fight.credit(self, "actions annulées", 1)
             self.say(f"{enemy.name} {why}.", enemy)
 
+    def mark(self, enemy) -> None:
+        self.fight.mark(enemy, self, self.owner)
+
     def cut(self, enemy, step: float, cap: float) -> None:
         """The enemy loses attack for good."""
         enemy.cuts[id(self)] = min(cap, enemy.cuts.get(id(self), 0) + step)
@@ -346,13 +349,13 @@ class _(Power):
         return self.atk * sum("foret" in g.tags for g in self.fight.team)
 
 
-@of("Imperial Widow", "Toile impériale", "Le premier ennemi n'agit pas au 1er tour, puis perd {step:%} d'Attaque par tour (max. -{most:%}).")
+@of("Imperial Widow", "Toile impériale", "Prend l'ennemi le plus fort dans sa toile : il n'agit pas au 1er tour, puis perd {step:%} d'Attaque par tour (max. -{most:%}).")
 class _(Power):
     step, most = 0.02, 0.10
     learned = {"step": (0.03, 0.04), "most": (0.15, 0.20)}
 
     def start(self):
-        self.caught = self.fight.target()
+        self.caught = self.fight.strongest()
         if self.caught:
             self.stun(self.caught, "est pris dans la toile")
 
@@ -406,7 +409,7 @@ class _(Power):
 
 @of("Kitsune", "Neuf queues", "Neuf queues brûlent à la place de ses PV : chacune absorbe jusqu'à {each:%} de ses PV, puis frappe l'ennemi à {mult:%}.")
 class _(Power):
-    tails, each, mult = 9, 0.10, 0.8
+    tails, each, mult = 9, 0.10, 0.95
 
     def guard(self, enemy, f, damage, sweep):
         if f is not self.owner or self.count >= self.tails:
@@ -527,12 +530,12 @@ class _(Power):
             self.say(f"{enemy.name} est empoisonné.", enemy)
 
 
-@of("Razortail", "Piqué", "Vise l'ennemi qui a le moins de PV au lieu du premier de la file, et lui fait +{dmg:%} de dégâts.")
+@of("Razortail", "Piqué", "Plonge derrière la première ligne : vise l'ennemi le plus faible de l'arrière, et fait +{dmg:%} de dégâts.")
 class _(Power):
-    dmg = 0.25
+    dmg = 0.45
 
     def pick_target(self, f):
-        return min(self.fight.foes(), key=lambda e: e.hp) if f is self.owner else None
+        return min(self.fight.behind(), key=lambda e: e.hp, default=None) if f is self.owner else None
 
     def damage_pct(self, f, enemy):
         return self.dmg if f is self.owner else 0
@@ -634,10 +637,13 @@ class _(Power):
         return self.speed if f is self.slowest else 0
 
 
-@of("Pinchling", "Pince tenace", "Après son coup, le prochain allié à frapper la même cible fait +{dmg:%} de dégâts.")
+@of("Pinchling", "Pince tenace", "Tient l'ennemi qu'il touche : le prochain allié qui attaque le vise et lui fait +{dmg:%} de dégâts.")
 class _(Power):
     dmg = 0.22
     pinched = None
+
+    def pick_target(self, f):
+        return self.pinched if f is not self.owner and self.fight.within_reach(self.pinched) else None
 
     def damage_pct(self, f, enemy):
         return self.dmg if enemy is self.pinched and f is not self.owner else 0
@@ -712,14 +718,14 @@ class _(Power):
             self.poison(enemy, self.dose, self.cap)
 
 
-@of("Spheria", "Arc électrique", "Chaque attaque rebondit sur un 2e ennemi à {second:%}, ou sur le même à {alone:%} s'il est seul.")
+@of("Spheria", "Arc électrique", "Chaque attaque rebondit sur un autre ennemi à {second:%}, ou sur le même à {alone:%} s'il est seul.")
 class _(Power):
     second, alone = 0.6, 0.35
 
     def followup(self, f, enemy):
         if f is self.owner:
             others = self.others(enemy)
-            self.strike(others[0] if others else enemy, self.second if others else self.alone, "électrise")
+            self.strike(self.fight.rng.choice(others) if others else enemy, self.second if others else self.alone, "électrise")
 
 
 @of("Hydra", "Trois têtes", "Attaque trois fois de suite : un coup normal, puis deux à {mult:%}.")
@@ -729,7 +735,7 @@ class _(Power):
     def followup(self, f, enemy):
         if f is self.owner:
             for _ in range(2):
-                self.strike(self.fight.target(), self.mult, "mord")
+                self.strike(self.fight.again(enemy), self.mult, "mord")
 
 
 @of("Razormaw", "Odeur du sang", "+{atk:%} d'Attaque pour chaque ennemi KO ou sous la moitié de ses PV.")
@@ -860,13 +866,13 @@ class _(Power):
 
 @of("Zappy", "Électricité statique", "Une attaque sur {every} lance une étincelle gratuite à {mult:%}.")
 class _(Power):
-    every, mult = 3, 0.8
+    every, mult = 3, 0.6
 
     def followup(self, f, enemy):
         if f is self.owner:
             self.count += 1
             if self.count % self.every == 0:
-                self.strike(self.fight.target(), self.mult, "électrise")
+                self.strike(self.fight.again(enemy), self.mult, "électrise")
 
 
 @of("Quillback", "Volée d'épines", "Quand il est touché, chaque ennemi perd {share:%} de son Attaque en PV.")
@@ -921,17 +927,18 @@ class _(Power):
             self.direct(enemy, enemy.hp, f"{enemy.name} est achevé")
 
 
-@of("Khepri", "Boule solaire", "Stocke {share:%} des PV perdus par l'équipe et les rend au premier ennemi tous les {every} tours.")
+@of("Khepri", "Boule solaire", "Stocke {share:%} des PV perdus par l'équipe ; tous les {every} tours, la boule roule sur la première ligne ennemie, qui se les partage.")
 class _(Power):
-    share, every = 0.04, 3
+    share, every = 0.03, 3
 
     def struck(self, enemy, f, damage):
         self.count += damage * self.share
 
     def round_end(self):
-        enemy = self.fight.target()
-        if self.fight.number % self.every == 0 and self.count >= 1 and enemy:
-            self.direct(enemy, self.count, f"la boule s'écrase sur {enemy.name}")
+        line = self.fight.first_line()
+        if self.fight.number % self.every == 0 and self.count >= 1 and line:
+            for enemy in line:
+                self.direct(enemy, self.count / len(line), f"la boule roule sur {enemy.name}")
             self.count = 0
 
 
@@ -999,13 +1006,13 @@ class _(Power):
             self.direct(enemy, enemy.hp, f"{enemy.name} est avalé")
 
 
-@of("Zeograth", "Superprédateur", "+{dmg:%} de dégâts ; prend la capacité du premier ennemi ordinaire, puis de chaque ennemi ordinaire qui tombe.")
+@of("Zeograth", "Superprédateur", "+{dmg:%} de dégâts ; prend la capacité de l'ennemi ordinaire le plus fort, puis de chaque ennemi ordinaire qui tombe.")
 class _(Power):
     dmg = 0.50
 
     def start(self):
         self.taken = set()
-        first = next((e for e in self.fight.foes() if not e.boss), None)
+        first = max((e for e in self.fight.foes() if not e.boss), key=lambda e: e.attack * e.damage_mult, default=None)
         if first:
             self._take(first)
 
@@ -1036,15 +1043,15 @@ class _(Power):
     def followup(self, f, enemy):
         if f is self.owner:
             for _ in range(2):
-                self.strike(self.fight.target(), self.mult, "cogne")
+                self.strike(self.fight.again(enemy), self.mult, "cogne")
 
 
-@of("Frostling", "Souffle froid", "-{less:%} d'Attaque pour tous les ennemis pendant {rounds} tours.")
+@of("Frostling", "Souffle froid", "Tant qu'il est debout, la première ligne ennemie perd {less:%} d'Attaque.")
 class _(Power):
-    less, rounds = 0.05, 2
+    less = 0.04
 
     def enemy_cut(self, enemy):
-        return self.less if self.fight.number <= self.rounds else 0
+        return self.less if any(enemy is e for e in self.fight.first_line()) else 0
 
 
 @of("Scarfwaddle", "Glissade", "Évite toujours le premier balayage.")
@@ -1061,7 +1068,7 @@ class _(Power):
 
 @of("Chillwing", "Écho", "+{dodge:pts} points d'Esquive pour toute la ligne arrière.")
 class _(Power):
-    dodge = 100
+    dodge = 130
 
     def dodge_pts(self, f):
         return self.dodge if f.row == 2 else 0
@@ -1104,9 +1111,17 @@ class _(Power):
     defense_pct = speed_pct = attack_pct
 
 
-@of("Winterfang", "Chasse blanche", "+{crit:p} points de Critique contre une cible déjà frappée ce tour-ci.")
+@of("Winterfang", "Chasse blanche", "Suit la meute : vise l'ennemi qu'un allié vient de frapper ce tour-ci, avec +{crit:p} points de Critique.")
 class _(Power):
     crit = 0.40
+    prey = None
+
+    def landed(self, f, enemy, damage, crit, free):
+        self.prey = enemy
+
+    def pick_target(self, f):
+        fresh = id(self.prey) in self.fight.hit_this_round
+        return self.prey if f is self.owner and fresh and self.fight.within_reach(self.prey) else None
 
     def crit_pts(self, f, enemy):
         return self.crit if f is self.owner and id(enemy) in self.fight.hit_this_round else 0
@@ -1133,7 +1148,7 @@ class _(Power):
 
     def followup(self, f, enemy):
         if f is self.owner:
-            self.strike(self.fight.target(), self.mult, "tranche", pierce=1.0)
+            self.strike(self.fight.again(enemy), self.mult, "tranche", pierce=1.0)
 
 
 @of("Rimehorn", "Charge gelée", "+{crit:p} points de Critique ; ses critiques étourdissent.")
@@ -1156,10 +1171,13 @@ class _(Power):
         return self.less if (self.fight.number - 1) % 4 < 2 else 0
 
 
-@of("Yeti", "Avalanche", "+{step:%} de dégâts à chaque coup d'affilée sur la même cible (max. +{most:%}).")
+@of("Yeti", "Avalanche", "S'acharne sur sa cible jusqu'à ce qu'elle tombe : +{step:%} de dégâts à chaque coup d'affilée (max. +{most:%}).")
 class _(Power):
     step, most = 0.60, 1.8
     aimed = None
+
+    def pick_target(self, f):
+        return self.aimed if f is self.owner and self.fight.within_reach(self.aimed) else None
 
     def damage_pct(self, f, enemy):
         return min(self.most, self.step * self.count) if f is self.owner and enemy is self.aimed else 0
@@ -1218,14 +1236,15 @@ class _(Power):
 # ---------------------------------------------------------------- Forge du Volcan
 
 
-@of("Volkid", "Petite éruption", "Explose quand il tombe : le premier ennemi perd {mult:%} de son Attaque en PV.")
+@of("Volkid", "Petite éruption", "Explose quand il tombe : chaque ennemi de la première ligne perd {mult:%} de son Attaque en PV.")
 class _(Power):
     posthumous = True
-    mult = 1.6
+    mult = 1.3
 
     def ally_fell(self, f):
-        if f is self.owner and (enemy := self.fight.target()):
-            self.direct(enemy, self.fight.attack_of(f) * self.mult, f"{f.name} explose sur {enemy.name}")
+        if f is self.owner:
+            for enemy in self.fight.first_line():
+                self.direct(enemy, self.fight.attack_of(f) * self.mult, f"{f.name} explose sur {enemy.name}")
 
 
 @of("Pumiwool", "Toison de pierre", "Le premier coup reçu est réduit de {less:%}.")
@@ -1269,7 +1288,7 @@ class _(Power):
             self.burn(enemy, self.dose, self.rounds)
 
 
-@of("Ashvulture", "Charognard", "+{dmg:%} de dégâts contre un ennemi sous {below:%} de PV ; quand un ennemi tombe, attaque aussitôt le suivant.")
+@of("Ashvulture", "Charognard", "+{dmg:%} de dégâts contre un ennemi sous {below:%} de PV ; quand un ennemi tombe, en attaque aussitôt un autre.")
 class _(Power):
     dmg, below = 0.40, 0.4
 
@@ -1325,7 +1344,7 @@ class _(Power):
 
 @of("Sabreflare", "Crocs chauffés", "+{crit:p} points de Critique, et ses critiques font {times:x} au lieu de ×1,5.")
 class _(Power):
-    crit, times = 0.15, 2.2
+    crit, times = 0.15, 2.4
 
     def crit_pts(self, f, enemy):
         return self.crit if f is self.owner else 0
@@ -1433,7 +1452,7 @@ class _(Power):
 
 @of("Lick O'Wisp", "Coup de langue", "Chaque coup a {chance:%} de chances d'étourdir l'ennemi… de dégoût.")
 class _(Power):
-    chance = 0.12
+    chance = 0.10
 
     def landed(self, f, enemy, damage, crit, free):
         if f is self.owner and enemy.alive and self.fight.rng.random() < self.chance:
@@ -1472,15 +1491,20 @@ class _(Power):
         return min(self.most, self.step * self.count) if f is self.owner else 0
 
 
-@of("Eyewing", "Œil grand ouvert", "Pendant {rounds} tours, les ennemis ne peuvent plus esquiver et subissent {dmg:%} de dégâts en plus.")
+@of("Eyewing", "Œil grand ouvert", "Marque l'ennemi le plus faible au début du combat. Un ennemi marqué ne peut plus esquiver et subit {dmg:%} de dégâts en plus.")
 class _(Power):
-    rounds, dmg = 3, 0.08
+    dmg = 0.03
+    learned = {"dmg": (0.05, 0.08)}
+
+    def start(self):
+        if not self.fight.has_mark() and (foes := self.fight.foes()):
+            self.mark(min(foes, key=lambda e: e.hp))
 
     def sure_hit(self, f, enemy):
-        return self.fight.number <= self.rounds
+        return enemy is self.fight.marked
 
     def damage_pct(self, f, enemy):
-        return self.dmg if self.fight.number <= self.rounds else 0
+        return self.dmg if enemy is self.fight.marked else 0
 
 
 @of("Tenteye", "Tentacules curieux", "Son 1er coup empoisonne ({dose:%} de son Attaque par tour) ; attaque une 2e fois, à {mult:%}, une cible empoisonnée ou brûlée.")
@@ -1511,15 +1535,23 @@ class _(Power):
             self.once()
 
 
-@of("Gigaraven", "Mauvais présage", "Les ennemis sous {below:%} de PV subissent {dmg:%} de dégâts en plus.")
+@of("Gigaraven", "Mauvais présage", "Un ennemi que l'équipe fait passer sous {below:%} de PV est marqué, et subit {dmg:%} de dégâts en plus.")
 class _(Power):
     below, dmg = 0.4, 0.20
+
+    def start(self):
+        self.doomed = set()
+
+    def landed(self, f, enemy, damage, crit, free):
+        if enemy.alive and enemy.hp < enemy.max_hp * self.below and id(enemy) not in self.doomed:
+            self.doomed.add(id(enemy))
+            self.mark(enemy)
 
     def damage_pct(self, f, enemy):
         return self.dmg if enemy.hp < enemy.max_hp * self.below else 0
 
 
-@of("Spectrula", "Fil spectral", "{share:%} des dégâts faits à un ennemi blessent aussi le suivant ; un ennemi seul subit {alone:%} de dégâts en plus.")
+@of("Spectrula", "Fil spectral", "{share:%} des dégâts faits à un ennemi en blessent aussi un autre ; un ennemi seul subit {alone:%} de dégâts en plus.")
 class _(Power):
     share, alone = 0.20, 0.10
 
@@ -1529,7 +1561,8 @@ class _(Power):
     def landed(self, f, enemy, damage, crit, free):
         others = self.others(enemy)
         if others and damage * self.share >= 1:
-            self.direct(others[0], damage * self.share, f"le fil blesse {others[0].name}")
+            other = self.fight.rng.choice(others)
+            self.direct(other, damage * self.share, f"le fil blesse {other.name}")
 
 
 @of("Atrox", "Statue", "Une fois, sous {below:%} de PV, se change en pierre : intouchable pendant {rounds} tours.")
@@ -1572,7 +1605,7 @@ class _(Power):
         if f is self.owner:
             for i in range(2):
                 others = self.others(enemy)
-                self.strike(others[i % len(others)] if others else self.fight.target(), self.mult, "irradie")
+                self.strike(others[i % len(others)] if others else self.fight.again(enemy), self.mult, "irradie")
 
 
 @of("Merem", "Regard du vide", "Pendant les {rounds} premiers tours, le boss perd sa capacité et l'ennemi le plus fort {less:%} de son Attaque.")
@@ -1648,7 +1681,7 @@ class _Sign(Power):
     sign = True
 
 
-@of("Aries", "Bélier de feu", "Attaque avant les ennemis, avec +{dmg:%} de dégâts ; quand sa cible tombe, il charge la suivante.")
+@of("Aries", "Bélier de feu", "Attaque avant les ennemis, avec +{dmg:%} de dégâts ; quand sa cible tombe, il en charge une autre.")
 class _(_Sign):
     dmg = 0.80
 
@@ -1687,7 +1720,7 @@ class _(_Sign):
 
 @of("Taurus", "Force tranquille", "+{atk:%} d'Attaque ; gagne à chaque tour un bouclier de {amount:%} de ses PV et ne peut pas être gelé.")
 class _(_Sign):
-    atk = 0.25
+    atk = 0.35
 
     def attack_pct(self, f):
         return self.atk if f is self.owner else 0
@@ -1857,7 +1890,7 @@ class _(_Boss):
                 self.say(f"{victim.name} résiste au froid.", victim)
 
 
-@of("Moltenbrood", "Couvée", "Tous les 3 tours, appelle un petit qui se place devant elle ({hp:%} de ses PV, {dmg:%} de ses dégâts).")
+@of("Moltenbrood", "Couvée", "Tous les 3 tours, appelle un petit qui se place à l'avant, devant elle ({hp:%} de ses PV, {dmg:%} de ses dégâts).")
 class _(_Boss):
     hp, dmg = 0.12, 0.4
 

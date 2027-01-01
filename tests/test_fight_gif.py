@@ -18,7 +18,8 @@ from PIL import Image
 from bot import fight_gif, pictures, zones
 from bot.bestiary import ENTRIES, HABITATS, picture_name, seed_entry
 from bot.cogs import fights
-from bot.combat import simulate
+from bot.combat import BACK, FRONT, enemy_fighter, simulate, team_fighter
+from bot.models import Rescue
 from bot.zone_tuning import STAGES, load, random_team
 from discord.http import handle_message_parameters
 
@@ -104,6 +105,30 @@ class TimelineTests(unittest.TestCase):
                 theirs, ours = ([at for a in time.actors if a.side == side for at, _ in a.attacks if start <= at < following]
                                 for side in (1, 0))
                 self.assertTrue(theirs or ours)
+
+    def test_rows_and_mark(self):
+        """Both rows stand on their side, the back one shoots, the mark follows its enemy."""
+        team = [team_fighter(Rescue(appeal=3), ANIMALS[n], row, items) for n, row, items in (
+            ("Noxluff", FRONT, [("encre", None)]), ("Nipwing", BACK, []))]
+        foes = [enemy_fighter(ANIMALS["Mobun"], 3, .1, name=f"Mobun {n}", row=FRONT if n < 3 else BACK) for n in range(6)]
+        result = simulate(team, foes, random.Random(3))
+        scene = fight_gif.Scene(json.loads(json.dumps(fight_gif.script(result, "foret"))))
+        time, actors = scene.time, scene.actors
+        front, back = ([a for a in actors if a.side and a.front is ahead] for ahead in (True, False))
+        self.assertEqual((len(front), len(back)), (3, 3))
+        self.assertLess(max(a.x for a in actors if not a.side), min(a.x for a in front))
+        self.assertLess(max(a.x for a in front), min(a.x for a in back))
+        self.assertTrue(all(0 < a.x < fight_gif.WIDTH and 0 < a.y < fight_gif.HEIGHT for a in actors))
+        shooters = {actors[source] for _, source, _ in time.shots}
+        self.assertTrue(shooters & set(back))
+        self.assertFalse(any(a.front for a in shooters))
+        marks = [e for r in result.rounds for e in r.events if e.kind == "mark"]
+        self.assertEqual([actors[n].name for _, n in time.marks], [e.target.name for e in marks])
+        at, number = time.marks[0]
+        self.assertEqual((time.marked(at - 1), time.marked(at)), (None, number))
+        fell = actors[number].lives[-1][1]
+        if fell is not None:
+            self.assertNotEqual(time.marked(fell), number)
 
     def test_plain_text(self):
         for text, wanted in (

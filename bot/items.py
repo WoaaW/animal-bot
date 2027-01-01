@@ -46,6 +46,7 @@ SUIE_PCT, SUIE_ROUNDS = 0.20, 2      # of the holder's attack, per round
 CRINIERE_DMG = 0.15         # the team's hits on a burning enemy
 CRINIERE_PCT, CRINIERE_ROUNDS = 0.30, 3    # its own burn, start of the fight
 OEIL_DMG = 0.15             # the team's hits on a stunned or frozen enemy
+ENCRE_DMG = 0.06            # the team's hits on the marked enemy
 RESINE_HEAL = 0.08          # of the most wounded ally's max hp, at each of its attacks
 AIGUISER_PIERCE, AIGUISER_POISON_PIERCE = 0.20, 0.35      # of the enemy's defense ignored
 AMMONITE_DMG = 0.70
@@ -141,6 +142,9 @@ ITEMS = (
              f"tant qu'il est debout, +{_pct(PEINTURE_ATK)} d'Attaque pour toute l'équipe, et chaque soin effectif prépare le prochain coup normal réussi de l'allié soigné : +{_pct(PEINTURE_RELAY)} de dégâts (une fois par allié et par tour)"),
     ItemKind("suie", "Suie de Cinderbat", "🦇", "rare",
              f"chaque coup brûle l'ennemi : il perd {_pct(SUIE_PCT)} de l'Attaque du porteur par tour, pendant {SUIE_ROUNDS} tours"),
+    ItemKind("encre", "Encre d'Inkfin", "🦑", "rare",
+             f"marque l'ennemi que son porteur touche : toute l'équipe le vise, même à l'arrière, jusqu'à ce qu'il tombe, "
+             f"et lui fait +{_pct(ENCRE_DMG)} de dégâts"),
     # Epic: strong.
     ItemKind("oeuf_fossile", "Cendres de Garunix", "⚱️", "epic", f"revient une fois à {_pct(OEUF_REVIVE)} de PV ; son prochain coup normal réussi fait +{_pct(OEUF_REBIRTH_DMG)} de dégâts"),
     ItemKind("griffe_faucille", "Faux de Sickle Mantis", "🗡️", "epic",
@@ -160,8 +164,8 @@ ITEMS = (
     ItemKind("orbe_sang", "Calice de Drakenvamp", "🍷", "epic",
              f"+{_pct(ORBE_DMG - 1)} de dégâts, mais sacrifie {_pct(ORBE_COST)} de ses PV max par coup réussi (ne descend jamais sous 1 PV)"),
     ItemKind("criniere", "Crinière d'Hellmane", "🦁", "epic",
-             f"les coups de l'équipe font +{_pct(CRINIERE_DMG)} de dégâts aux ennemis qui brûlent ; au début du combat, brûle le premier "
-             f"ennemi ({_pct(CRINIERE_PCT)} de l'Attaque du porteur par tour, {CRINIERE_ROUNDS} tours)"),
+             f"les coups de l'équipe font +{_pct(CRINIERE_DMG)} de dégâts aux ennemis qui brûlent ; au début du combat, brûle un ennemi "
+             f"de la première ligne ({_pct(CRINIERE_PCT)} de l'Attaque du porteur par tour, {CRINIERE_ROUNDS} tours)"),
     ItemKind("oeil_fetero", "Œil de Fetero", "🐓", "epic",
              f"les coups de l'équipe font +{_pct(OEIL_DMG)} de dégâts aux ennemis étourdis ou gelés ; étourdit le premier ennemi "
              "qui touche son porteur (une fois par combat)"),
@@ -186,7 +190,7 @@ ITEMS = (
     ItemKind("meteorite", "Flèche de Sagittarius", "🏹", "mythic",
              f"si des ennemis tiennent encore à la fin, impact : {_pct(METEORITE_PCT)} des PV perdus et des dégâts absorbés par l'équipe, plus {_pct(METEORITE_SACRIFICE)} des PV sacrifiés"),
     ItemKind("moustique", "Reflet de Gemini", "♊", "mythic",
-             f"un clone du boss (sinon du premier ennemi), à {_pct(CLONE_PCT)} de ses forces, combat à tes côtés sans déclencher de relais ni d'attaques gratuites"),
+             f"un clone du boss (sinon de l'ennemi le plus fort), à {_pct(CLONE_PCT)} de ses forces, combat à tes côtés sans déclencher de relais ni d'attaques gratuites"),
     ItemKind("lazare", "Bâton d'Ophiuchus", "⚕️", "mythic", f"chaque allié qui tombe revient une fois à {_pct(LAZARE_REVIVE)} de PV"),
     ItemKind("pangee", "Larme de Tiamat", "💧", "mythic",
              "les capacités de toute l'équipe comptent double"),

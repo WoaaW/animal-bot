@@ -25,7 +25,7 @@ def guide_embed(world: int) -> discord.Embed | None:
         title=f"{WORLD[2].emoji} Bienvenue dans {WORLD[2].name} !",
         description=(
             f"Ici, tu repars de zéro : la monnaie, ce sont les **{currency(2)}**, et la boutique et la réserve sont propres à ce monde. "
-            "Les commandes que tu connais y marchent pareil. Ton ancien monde t'attend, intact : "
+            "Tes commandes y marchent pareil. Ton ancien monde t'attend : "
             f"`{PREFIX}world 1`.\n\n"
             "Fini les vrais animaux : ici vivent **des créatures de légende, et elles se battent !**"
         ),
@@ -33,7 +33,7 @@ def guide_embed(world: int) -> discord.Embed | None:
     )
     embed.add_field(
         name="🎲 1. Sauve des créatures",
-        value=f"Avec `{PREFIX}rc`, comme avant. Chaque créature a ses stats de combat, résumées par sa puissance 💪 : "
+        value=f"Avec `{PREFIX}rc`. Chaque créature a ses stats de combat, résumées par sa puissance 💪 : "
               "plus elle est rare et plus son aura est haute, plus elle est forte.",
         inline=False,
     )
@@ -47,15 +47,16 @@ def guide_embed(world: int) -> discord.Embed | None:
         name="🐾 3. Forme ton équipe",
         value=f"Autant de créatures que de places ({places} au départ, plus dans `{PREFIX}shop`). "
               f"L'avant encaisse : mets-y tes {tanks}. L'arrière ({MAX_BACK} au plus) frappe "
-              f"{round((BACK_DAMAGE - 1) * 100)} % plus fort tant que l'avant tient.",
+              f"{round((BACK_DAMAGE - 1) * 100)} % plus fort tant que l'avant tient. Les ennemis aussi.",
         inline=False,
     )
     embed.add_field(
         name="✨ 4. Joue avec les capacités",
-        value="Chaque créature a la sienne, active tant qu'elle est debout. Deux exemplaires de la même créature ne "
+        value="Chaque créature a la sienne, active tant qu'elle est debout. Deux mêmes créatures ne "
               "s'additionnent pas.\n"
               "**Poison** : des PV perdus à chaque tour, jusqu'à la fin. **Brûlure** : pareil, quelques tours. "
-              "**Étourdi** ou **gelé** : l'ennemi perd son prochain tour, puis y résiste deux tours.",
+              "**Étourdi** ou **gelé** : l'ennemi perd son prochain tour, puis y résiste deux tours. "
+              "**Marqué** : toute l'équipe le vise.",
         inline=False,
     )
     embed.add_field(
@@ -67,7 +68,7 @@ def guide_embed(world: int) -> discord.Embed | None:
     embed.add_field(
         name="⚔️ 6. Traverse les zones",
         value=f"{len(ZONES)} zones de {FIGHTS_PER_ZONE} combats, un boss au bout de chacune : "
-              f"lis bien sa capacité. Tu as {DAILY_TRIES} essais par jour sur ton prochain combat. "
+              f"lis sa capacité. Tu as {DAILY_TRIES} essais par jour sur ton prochain combat. "
               f"Gagner rapporte des runes et un item, et {REPLAY_WINS} combats par jour se rejouent.",
         inline=False,
     )

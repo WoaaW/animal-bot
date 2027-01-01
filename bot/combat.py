@@ -3,10 +3,11 @@ zone's fight (bot/zones.py), one or several.
 
 The team is chosen from the player's reserve (not the totems), as many
 creatures as they have totem places, each in the front or the back row. Each
-round the enemies act first, then the team. The enemies hit the front row
-first, the back row only once the front has fallen; the back row hits harder
-while the front still stands. The team attacks the enemies one after the
-other, in their order.
+round the enemies act first, then the team. The enemies stand in two rows
+too. Each side attacks someone at random in the other's front row, and in its
+back row only once the front has fallen; a back row hits harder while its
+front still stands. The whole team attacks a marked enemy (`mark`) wherever
+it stands, until it falls.
 
 Every creature has a speed: each round it adds it to a gauge and attacks once
 per whole point there (0.25: once every four rounds; 2: twice a round), and
@@ -71,6 +72,7 @@ def team_slots(kinds_by_member: list[tuple[str, ...]]) -> int:
 FRONT, BACK = 1, 2  # Rescue.team values (0: not in the team)
 ROW_LABEL = {FRONT: "Avant", BACK: "Arrière"}
 MAX_BACK = 3              # the back row holds this many at most
+MAX_ENEMY_ROW = 3         # and each of the enemies' rows
 BACK_DAMAGE = 1.25        # the back row's damage while the front still stands
 # A gauge worth an attack. Not quite 1: adding 0.60 five times gives
 # 2.9999999999999996, which would cost the third attack.
@@ -111,7 +113,7 @@ class Fighter:
     dodge: int  # tenths of a percent
     crit: int = 0  # tenths of a percent
     speed: int = 100  # hundredths of an attack per round
-    row: int = FRONT  # FRONT or BACK; the boss's is FRONT
+    row: int = FRONT  # FRONT or BACK
     items: tuple[str, ...] = ()  # kinds (bot/items.py)
     abilities: tuple[str, ...] = ()  # creatures' names (abilities.POWERS): its own first, then a Coffret de Mimic's
     level: int = 0  # its own ability's growth step, from its rank (stats.ability_level)
@@ -192,12 +194,12 @@ def team_fighter(rescue, animal, row: int, items=()) -> Fighter:
 
 
 def enemy_fighter(animal, hp_mult: float = 1.0, damage_mult: float = 1.0, *, name: str | None = None,
-                  boss: bool = False) -> Fighter:
+                  boss: bool = False, row: int = FRONT) -> Fighter:
     """An animal as an enemy. It acts once a round, and never lands critical hits."""
     own = {s.key: stat_value(animal, ENEMY_LEVEL, s.key) for s in STATS}
     return Fighter(
         name or animal.name, profile_of(animal).emoji, max(1, round(own["hp"] * hp_mult)),
-        own["attack"], own["defense"], own["dodge"], abilities=(animal.scientific_name,),
+        own["attack"], own["defense"], own["dodge"], row=row, abilities=(animal.scientific_name,),
         body_hp=own["hp"], damage_mult=damage_mult, boss=boss, image=animal.image_url,
     )
 
@@ -211,9 +213,9 @@ def enemy_fighter(animal, hp_mult: float = 1.0, damage_mult: float = 1.0, *, nam
 # shell, immunity, flight), "ko", "revive", "heal", "item" (an item or an
 # ability doing something special), "effect" (damage ignoring defense: poison,
 # thorns, impact), "sweep", "skip" (an enemy loses its turn), "fall" (an
-# enemy is down).
+# enemy is down), "mark" (an enemy is marked: the team attacks it).
 EVENT_KINDS = ("attack", "crit", "hurt", "dodge", "block", "ko", "revive", "heal", "item", "effect",
-               "sweep", "skip", "fall")
+               "sweep", "skip", "fall", "mark")
 
 
 @dataclass
@@ -244,8 +246,7 @@ class FightResult:
     won: bool  # every enemy fell (pool mode: the pool is empty)
     damage: int  # dealt to the enemies
     team: list[Fighter]
-    # In the order the team attacks them.
-    enemies: list[Fighter]
+    enemies: list[Fighter]  # front row first
     rounds: list[Round] = field(default_factory=list)
     initial_team_hp: list[int] = field(default_factory=list)
     item_stats: dict[str, dict[str, int]] = field(default_factory=dict)
@@ -265,10 +266,12 @@ class FightResult:
 class _Fight:
     def __init__(self, team: list[Fighter], enemies: list[Fighter], rng: random.Random, max_rounds: int,
                  pool: int | None = None):
+        enemies = sorted(enemies, key=lambda e: e.row)  # front row first (stable)
         self.rng, self.enemies, self.max_rounds = rng, enemies, max_rounds
         for e in enemies:
             e.enemy = True
-        boss = next((e for e in enemies if e.boss), enemies[0])
+        boss = self.strongest()
+        self.marked: Fighter | None = None  # the enemy the whole team attacks
         # Pool mode (one enemy; for the group raids planned, unused for now):
         # the enemy's hit points are what's left of a shared pool,
         # but the attack goes on once it's empty (hit points kept above 0 by
@@ -362,11 +365,11 @@ class _Fight:
         ))
 
     def enemy_reserve(self, boss: Fighter, name: str, hp: float, damage: float) -> Fighter:
-        """An enemy that will come later, in front of the boss (`arrive`)."""
+        """An enemy that will come later, in the front row (`arrive`)."""
         young = Fighter(name, boss.emoji, max(1, round(boss.max_hp * hp)), boss.attack, boss.defense, 0,
                         damage_mult=boss.damage_mult * damage, enemy=True, absent=True, image=boss.image)
         young.hp = 0
-        self.enemies.insert(next(i for i, e in enumerate(self.enemies) if e is boss), young)
+        self.enemies.insert(sum(e.row == FRONT for e in self.enemies), young)
         return young
 
     def arrive(self, enemy: Fighter) -> None:
@@ -467,11 +470,41 @@ class _Fight:
 
     def foes(self) -> list[Fighter]:
         """The enemies that can be hit."""
-        return [e for e in self.enemies if e.alive and not e.buried]
+        return [e for e in self.enemies if self.within_reach(e)]
+
+    @staticmethod
+    def within_reach(enemy: Fighter | None) -> bool:
+        return enemy is not None and enemy.alive and not enemy.buried
+
+    def first_line(self) -> list[Fighter]:
+        """Those the team reaches: the front row, then the back one."""
+        foes = self.foes()
+        return [e for e in foes if e.row == FRONT] or foes
+
+    def behind(self) -> list[Fighter]:
+        return [e for e in self.foes() if e.row == BACK]
 
     def target(self) -> Fighter | None:
-        """Who the team attacks: the first enemy standing, in their order."""
-        return next((e for e in self.enemies if e.alive and not e.buried), None)
+        """Who the team attacks: the marked enemy, or one of the first line at random."""
+        if self.within_reach(self.marked):
+            return self.marked
+        line = self.first_line()
+        return self.rng.choice(line) if line else None
+
+    def again(self, enemy: Fighter) -> Fighter | None:
+        """Who a second hit goes to: the same enemy, or another if it fell."""
+        return enemy if self.within_reach(enemy) else self.target()
+
+    def mark(self, enemy: Fighter, source: "str | Power", owner: Fighter) -> None:
+        """The whole team attacks it until it falls, or another is marked."""
+        if enemy.alive and enemy is not self.marked:
+            self.marked = enemy
+            self.credit(source, "ennemis marqués", 1)
+            by = named(source) if isinstance(source, str) else f"✨ {source.label}"
+            self.log("mark", f"{by} : {enemy.name} est marqué !", owner, enemy)
+
+    def has_mark(self) -> bool:
+        return self.marked is not None and self.marked.alive
 
     def front_stands(self) -> bool:
         return any(f.alive and f.row == FRONT for f in self.team)
@@ -599,12 +632,15 @@ class _Fight:
                 damage *= it.ORBE_DMG
             damage *= 1 + self.total("damage_pct", attacker, defender)
         else:
+            if attacker.row == BACK and any(e.alive and e.row == FRONT for e in self.enemies):
+                damage *= BACK_DAMAGE
             if sweep and defender.has("peau"):
                 damage *= it.PEAU_SWEEP
             for call in self.each("taken_cut"):
                 damage *= 1 - call(attacker, defender, sweep)
         if ours:
-            for kind, factor, met in (("criniere", it.CRINIERE_DMG, self.burning), ("oeil_fetero", it.OEIL_DMG, self.dazed)):
+            for kind, factor, met in (("criniere", it.CRINIERE_DMG, self.burning), ("oeil_fetero", it.OEIL_DMG, self.dazed),
+                                      ("encre", it.ENCRE_DMG, lambda e: e is self.marked)):
                 if kind in self.held and met(defender):
                     before = min(defender.hp, max(1, round(damage)))
                     damage *= 1 + factor
@@ -678,6 +714,8 @@ class _Fight:
             self.poison(enemy, attacker, "dard", self.attack_of(attacker) * it.DARD_PCT, it.DARD_STACKS)
         if attacker.has("suie"):
             self.burn(enemy, attacker, "suie", self.attack_of(attacker) * it.SUIE_PCT, it.SUIE_ROUNDS)
+        if attacker.has("encre") and not free and not self.has_mark():
+            self.mark(enemy, "encre", attacker)
         if attacker.has("orbe_sang") and attacker.alive:
             before = attacker.hp
             attacker.hp = max(1, attacker.hp - round(attacker.max_hp * it.ORBE_COST))
@@ -696,7 +734,7 @@ class _Fight:
             self.dent_source = attacker
             self.log("item", f"{named('dent_requin')} : {attacker.name} prépare le coup d'un allié.", attacker)
         if (crit and "fulgurite" in self.held and not free and not attacker.summoned
-                and self.fulgurite_round != self.number and self.target()):
+                and self.fulgurite_round != self.number and self.foes()):
             others = [f for f in self.standing() if f is not attacker and not f.summoned]
             if others:
                 self.fulgurite_round = self.number
@@ -838,8 +876,11 @@ class _Fight:
     # ------------------------------------------------ turns
 
     def pick(self, f: Fighter) -> Fighter | None:
-        """Who `f` attacks."""
-        return next((t for call in self.each("pick_target") if (t := call(f))), None) or self.target()
+        """Who `f` attacks: a mark comes before its own choice."""
+        if not self.within_reach(self.marked):
+            if target := next((t for call in self.each("pick_target") if (t := call(f))), None):
+                return target
+        return self.target()
 
     def team_attack(self, f: Fighter) -> None:
         f.attacks += 1
@@ -855,16 +896,16 @@ class _Fight:
                         self.log("item", f"{named('empreinte')} : {f.name} prépare le prochain coup de {g.name}.", f, g)
         for call in self.each("followup"):
             call(f, target)
-        if f.has("ammonite") and f.attacks % it.AMMONITE_EVERY == 0 and f.alive and (target := self.target()):
+        if f.has("ammonite") and f.attacks % it.AMMONITE_EVERY == 0 and f.alive and (target := self.again(target)):
             self.hit(f, target, mult=it.AMMONITE_DMG, verb="frappe encore", free=True, source="ammonite")
 
     def act(self, f: Fighter) -> None:
         """A team member's turn: its attacks of the round."""
-        if not f.alive or f.frozen or f.acted_round == self.number or not self.target():
+        if not f.alive or f.frozen or f.acted_round == self.number or not self.foes():
             return
         f.acted_round = self.number
         f.gauge += self.speed_of(f)
-        while f.gauge >= FULL_GAUGE and f.alive and self.target():
+        while f.gauge >= FULL_GAUGE and f.alive and self.foes():
             f.gauge -= 1
             self.team_attack(f)
 
@@ -1069,10 +1110,9 @@ class _Fight:
 def simulate(team: list[Fighter], enemies: list[Fighter] | Fighter, rng: random.Random | None = None,
              max_rounds: int = MAX_ROUNDS, pool: int | None = None) -> FightResult:
     """Play a fight to the end: every enemy falls (won), the team falls or
-    `max_rounds` pass. The team attacks the enemies one after the other, in
-    their order. The fighters are changed in place (bonuses, hit points); the
-    result's team is in fight order, front row first, with the Reflet de Gemini's
-    clone at the end. With `pool`, the only enemy starts with that many hit
+    `max_rounds` pass. The fighters are changed in place (bonuses, hit points); the
+    result's team and enemies are in fight order, front row first, with the
+    Reflet de Gemini's clone at the end. With `pool`, the only enemy starts with that many hit
     points but the attack goes on once they're gone: the result's damage
     counts it all, its rounds show the pool, and `won` says it's empty."""
     enemies = [enemies] if isinstance(enemies, Fighter) else list(enemies)

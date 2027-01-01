@@ -8,8 +8,8 @@ import unittest
 import support  # noqa: F401  first: it sets the environment
 
 from bot.combat import (
-    BACK, EVENT_KINDS, FRONT, MAX_DODGE, MAX_ROUNDS, Fighter, enemy_fighter, simulate,
-    team_fighter,
+    BACK, BACK_DAMAGE, EVENT_KINDS, FRONT, MAX_DODGE, MAX_ROUNDS, Fighter, _Fight, enemy_fighter,
+    simulate, team_fighter,
 )
 from bot import items as it
 from bot.abilities import POWERS
@@ -55,6 +55,50 @@ def events(result, *kinds):
 
 def hits_by(result, name):
     return [e.amount for e in events(result, "attack", "crit") if e.actor.name == name]
+
+
+class EnemyRowTests(unittest.TestCase):
+    """The enemies' two rows, and who the team attacks."""
+
+    def test_front_then_back(self):
+        for seed in range(30):
+            foes = [fighter("B", 120, row=BACK), fighter("F1", 120), fighter("F2", 120)]
+            result = simulate([fighter(hp=10**6), fighter("X", 10**6)], foes, random.Random(seed), 20)
+            self.assertEqual([e.name for e in result.enemies], ["F1", "F2", "B"])  # front row first
+            fell = [e.target.name for e in events(result, "fall")]
+            self.assertEqual((len(fell), fell[-1]), (3, "B"), seed)
+            standing = {"F1", "F2"}
+            for e in events(result, "attack", "fall"):
+                if e.kind == "fall":
+                    standing.discard(e.target.name)
+                elif e.target.row == BACK:
+                    self.assertFalse(standing)
+
+    def test_targets_are_drawn_at_random(self):
+        first = set()
+        for seed in range(40):
+            result = simulate([fighter(hp=10**6)], [boss() for _ in range(3)], random.Random(seed), 1)
+            first.add(next(n for n, e in enumerate(result.enemies) if e is events(result, "attack")[0].target))
+        self.assertEqual(first, {0, 1, 2})
+
+    def test_their_back_row_hits_harder_behind_their_front(self):
+        foes = [fighter("F", 40), fighter("B", 10**6, row=BACK)]
+        result = simulate([fighter(hp=10**6)], foes, Dice(), 2)  # F falls in the first round
+        self.assertEqual([e.amount for e in events(result, "hurt") if e.actor.name == "B"], [round(50 * BACK_DAMAGE), 50])
+
+    def test_a_marked_enemy_comes_first(self):
+        front, back = fighter("F", 10**6), fighter("B", 10**6, row=BACK)
+        sim = _Fight([fighter()], [front, back], Dice(), 1)
+        self.assertIs(sim.target(), front)
+        sim.mark(back, "encre", sim.team[0])
+        self.assertIs(sim.target(), back)
+        sim.mark(front, "encre", sim.team[0])  # one at a time
+        self.assertIs(sim.target(), front)
+        sim.mark(back, "encre", sim.team[0])
+        back.buried = True  # out of reach for now
+        self.assertTrue(sim.target() is front and sim.has_mark())
+        back.buried, back.hp = False, 0
+        self.assertTrue(sim.target() is front and not sim.has_mark())
 
 
 class DamageTests(unittest.TestCase):

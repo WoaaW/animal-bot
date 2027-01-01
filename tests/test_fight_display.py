@@ -44,6 +44,15 @@ class RoundTests(unittest.TestCase):
         self.assertEqual([f.name for f in pages[0].fields], ["⚔️ Adversaires", "🛡️ Avant", "🏹 Arrière"])
         self.assertIn("☠️ KO", value(pages[0], "⚔️"))
 
+    def test_the_enemies_rows(self):
+        """Named only when there are two."""
+        result = simulate([fighter("A")], [boss(row=BACK), fighter("F"), fighter("G")], Dice(), 2)
+        for shown in (value(round_pages(result, scene())[0], "⚔️"), value(summary_embed(result, scene()), "⚔️")):
+            places = [shown.index(text) for text in ("🛡️ Avant", "**F**", "**G**", "🏹 Arrière", "**Boss**")]
+            self.assertEqual(places, sorted(places))
+        result = simulate([fighter("A")], [fighter("F"), fighter("G")], Dice(), 2)
+        self.assertNotIn("Avant", value(round_pages(result, scene())[0], "⚔️"))
+
     def test_the_result_stays_in_sight(self):
         result = simulate([fighter()], boss(), Dice(), 2)
         for page in round_pages(result, scene(headline=2)):

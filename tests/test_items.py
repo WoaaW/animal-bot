@@ -172,6 +172,30 @@ class ItemTests(unittest.TestCase):
         self.assertEqual([e.amount for e in events(result, "effect")], [2 * burn])
         self.assertEqual(result.item_stats["suie"], {"dégâts directs": 2 * burn})
 
+    def test_encre(self):
+        more = 1 + it.ENCRE_DMG
+        # The holder's hit marks; the others attack that enemy, even from behind it.
+        front, back = boss(hp=10**6), boss(hp=120, row=BACK)
+        sim = _Fight([ally("encre"), other()], [front, back], Dice(), 1)
+        self.assertIsNone(sim.marked)
+        sim.hit(sim.team[0], back)
+        self.assertIs(sim.marked, back)
+        self.assertIs(sim.pick(sim.team[1]), back)
+        sim.hit(sim.team[0], front)  # one mark at a time, until it falls
+        self.assertIs(sim.marked, back)
+        sim.hit(sim.team[1], back)
+        sim.hit(sim.team[1], back)
+        self.assertFalse(back.alive or sim.has_mark())
+        self.assertIs(sim.pick(sim.team[1]), front)
+        sim.hit(sim.team[0], front)
+        self.assertIs(sim.marked, front)
+        # The hit that marks gets nothing, the whole team's next ones do.
+        result = fight(ally("encre", hp=10**6), other(hp=10**6), rounds=2)
+        self.assertEqual(hits_by(result, "Holder"), [HIT, hit(mult=more)])
+        self.assertEqual(hits_by(result, "Other"), [hit(mult=more)] * 2)
+        self.assertEqual(len(events(result, "mark")), 1)
+        self.assertEqual(result.item_stats["encre"]["ennemis marqués"], 1)
+
     def test_os_grave(self):
         def copy(name, items=()):
             who = Animal(name=name, scientific_name=name, taxa="|foret|", rarity="rare", world=2)

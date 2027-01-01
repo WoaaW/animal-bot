@@ -15,7 +15,7 @@ from bot import teams, worlds, zones
 from bot.bestiary import ENTRIES, HABITATS
 from bot.cogs import fights as fights_cog
 from bot.cogs.fight_display import Scene, round_pages, summary_embed
-from bot.combat import FRONT, simulate, team_fighter
+from bot.combat import BACK, FRONT, MAX_ENEMY_ROW, simulate, team_fighter
 from bot.economy import get_status
 from bot.models import Animal, Item, Rescue
 from bot.stats import STAT_BASE
@@ -72,8 +72,11 @@ class ListTests(unittest.TestCase):
             made = zones.enemies_of(level, animals)
             self.assertEqual(len({e.name for e in made}), len(made))
             self.assertEqual([e.boss for e in made].count(True), zones.is_boss(level))
+            own = zones.fight_of(level)
+            self.assertEqual([e.row for e in made], [FRONT] * len(own.front) + [BACK] * len(own.back))
+            self.assertLessEqual(max(len(own.front), len(own.back)), MAX_ENEMY_ROW)
         self.assertEqual(zones.enemies_text(15, animals), "Pinchling ×3")
-        self.assertEqual(zones.enemies_text(28, animals), "Sickle Mantis + 👑 Tremorak")
+        self.assertEqual(zones.enemies_text(28, animals), "Sickle Mantis, derrière : 👑 Tremorak")
 
 
 class ProgressTests(DatabaseFileTests):

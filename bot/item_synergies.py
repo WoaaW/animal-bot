@@ -9,7 +9,7 @@ from .items import ITEM
 
 
 FAMILIES = {
-    "🎯 Prédation": ("obsidienne", "dent_requin", "griffe_faucille", "fulgurite", "pierre_aiguiser", "chaine_alimentaire", "silex", "croc_lait", "hurlement"),
+    "🎯 Prédation": ("obsidienne", "dent_requin", "griffe_faucille", "fulgurite", "pierre_aiguiser", "chaine_alimentaire", "silex", "croc_lait", "hurlement", "encre"),
     "🦂 Venin": ("dard", "ambre_poisseuse", "machoire", "pierre_aiguiser", "souffle_glaciaire", "ere_glaciaire"),
     "🛡️ Bastion": ("eclat_carapace", "os_moelle", "peau", "galet", "coquille_oeuf", "cuir_epineux", "bulle", "bouclier_ecailles", "corne_defi", "meteorite", "carbonifere", "coeur_volcan", "instinct_horde"),
     "🌿 Symbiose": ("baies", "racine", "resine", "peinture", "fougere", "os_grave", "crane_ancetre", "pangee", "cambrien"),

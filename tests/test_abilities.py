@@ -40,6 +40,13 @@ def chief(name, **more):
     return fighter(name, more.pop("hp", 10**6), abilities=(name,), boss=True, **more)
 
 
+class Last(Dice):
+    """The last of any choice."""
+
+    def choice(self, options):
+        return options[-1]
+
+
 class Later(Dice):
     """`first` rolls of NEVER, then `roll`."""
 
@@ -135,6 +142,8 @@ class AbilityTests(unittest.TestCase):
         result = play(who("Imperial Widow"), rounds=2)
         self.assertEqual(rounds_with(result, "skip"), [1])
         self.assertEqual(hurt(result, "Imperial Widow"), [hit(100 * (1 - P["Imperial Widow"].step))])
+        result = play(who("Imperial Widow"), foes=[boss(), boss(attack=200)])  # the strongest
+        self.assertEqual([e.actor.attack for e in events(result, "skip")], [200])
 
     def test_grovewarden(self):
         result = play(other(), who("Grovewarden", hp=5000))
@@ -202,9 +211,10 @@ class AbilityTests(unittest.TestCase):
         self.assertEqual(amounts(play(who("Hornette")), "effect"), [])
 
     def test_razortail(self):
-        result = play(who("Razortail"), foes=[boss(), boss(hp=500)])
-        self.assertIs(events(result, "attack")[0].target, result.enemies[1])
+        result = play(who("Razortail"), foes=[boss(hp=100), boss(row=BACK), boss(hp=500, row=BACK)])
+        self.assertEqual(events(result, "attack")[0].target.max_hp, 500)
         self.near(hits_by(result, "Razortail"), [HIT * (1 + P["Razortail"].dmg)])
+        self.near(hits_by(play(who("Razortail")), "Razortail"), [HIT * (1 + P["Razortail"].dmg)])  # nobody behind
 
     def test_ringhorn(self):
         result = play(who("Ringhorn"), other(row=BACK), other("X"), foes=boss(attack=1), rounds=10)
@@ -243,6 +253,12 @@ class AbilityTests(unittest.TestCase):
     def test_pinchling(self):
         result = play(who("Pinchling"), other(), other("X"))
         self.near(hits_by(result, "Other") + hits_by(result, "X"), [HIT * (1 + P["Pinchling"].dmg), HIT])
+        # The next one attacks it, whoever chance would choose.
+        result = play(who("Pinchling"), other(), other("X"), foes=[boss(), boss()], dice=Last())
+        self.assertEqual([e.target is result.enemies[1] for e in events(result, "attack")], [True] * 3)
+        sim = _Fight([who("Pinchling"), other()], [boss(), boss()], Dice(), 1)
+        sim.hit(sim.team[0], sim.enemies[1])
+        self.assertIs(sim.pick(sim.team[1]), sim.enemies[1])
 
     def test_gulpwing(self):
         self.assertEqual(play(who("Gulpwing"), foes=boss(hp=10)).berries, P["Gulpwing"].berries)
@@ -346,6 +362,11 @@ class AbilityTests(unittest.TestCase):
         result = play(who("Khepri"), rounds=3)
         self.assertEqual(rounds_with(result, "effect"), [3])
         self.near(amounts(result, "effect"), [125 * P["Khepri"].share])
+        # Shared among the front row, whoever stands behind.
+        result = play(who("Khepri", hp=10**6), foes=[boss(), boss(), boss(attack=1, row=BACK)], rounds=3)
+        rolled = events(result, "effect")
+        self.assertEqual([e.target is t for e, t in zip(rolled, result.enemies)], [True, True])
+        self.assertEqual((len(rolled), rolled[0].amount), (2, rolled[1].amount))
 
     def test_uraeus(self):
         self.assertEqual(hurt(play(who("Uraeus"), rounds=2), "Uraeus"), [HIT, hit(100 * (1 - P["Uraeus"].step))])
@@ -392,9 +413,10 @@ class AbilityTests(unittest.TestCase):
 
     def test_frostling(self):
         cold = hit(100 * (1 - P["Frostling"].less))
-        rounds = P["Frostling"].rounds
-        self.assertEqual(hurt(play(who("Frostling"), rounds=5), "Frostling")[:2], [cold, cold])
-        self.assertEqual((rounds, hurt(play(who("Frostling"), rounds=5), "Frostling")[3:]), (2, [HIT, HIT]))
+        self.assertEqual(hurt(play(who("Frostling"), rounds=3), "Frostling"), [cold, cold, round(cold / 2)])
+        # The front row only, while it stands.
+        result = play(who("Frostling"), foes=[boss(), boss(row=BACK)])
+        self.near(hurt(result, "Frostling"), [cold, HIT * BACK_DAMAGE])
 
     def test_scarfwaddle(self):
         self.assertEqual(rounds_with(play(who("Scarfwaddle"), rounds=6), "block"), [3])
@@ -425,6 +447,10 @@ class AbilityTests(unittest.TestCase):
         roll = P["Winterfang"].crit - 0.01
         self.assertEqual(len(events(play(other(), who("Winterfang"), roll=roll), "crit")), 1)
         self.assertEqual(len(events(play(who("Winterfang"), other(), roll=roll), "crit")), 0)  # nobody hit before
+        sim = _Fight([who("Winterfang"), other()], [boss(), boss()], Dice(), 1)
+        sim.hit(sim.team[1], sim.enemies[1])
+        self.assertIs(sim.pick(sim.team[0]), sim.enemies[1])  # it follows the pack
+        self.assertIs(sim.pick(sim.team[1]), sim.enemies[0])
 
     def test_glacierback(self):
         result = play(who("Glacierback"), other(), rounds=6)
@@ -444,6 +470,11 @@ class AbilityTests(unittest.TestCase):
     def test_yeti(self):
         y = P["Yeti"]
         self.near(hits_by(play(who("Yeti"), rounds=5), "Yeti"), [HIT * (1 + min(y.most, y.step * n)) for n in range(5)])
+        sim = _Fight([who("Yeti")], [boss(), boss()], Dice(), 1)
+        sim.hit(sim.team[0], sim.enemies[1])
+        self.assertIs(sim.pick(sim.team[0]), sim.enemies[1])  # until it falls
+        sim.enemies[1].hp = 0
+        self.assertIs(sim.pick(sim.team[0]), sim.enemies[0])
 
     def test_amarok(self):
         result = play(who("Amarok"), rounds=4)
@@ -464,7 +495,10 @@ class AbilityTests(unittest.TestCase):
     # ------------------------------------------------ Forge du Volcan
 
     def test_volkid(self):
-        self.assertEqual(amounts(play(who("Volkid", hp=10)), "effect"), [100 * P["Volkid"].mult])
+        blast = 100 * P["Volkid"].mult
+        self.assertEqual(amounts(play(who("Volkid", hp=10)), "effect"), [blast])
+        result = play(who("Volkid", hp=10), foes=[boss(), boss(), boss(row=BACK)])
+        self.assertEqual([(e.amount, e.target.row) for e in events(result, "effect")], [(blast, 1)] * 2)
 
     def test_pumiwool(self):
         self.near(hurt(play(who("Pumiwool"), rounds=2), "Pumiwool"), [HIT * (1 - P["Pumiwool"].less), HIT])
@@ -559,8 +593,11 @@ class AbilityTests(unittest.TestCase):
 
     def test_eyewing(self):
         e = P["Eyewing"]
-        result = play(who("Eyewing"), other(), foes=boss(dodge=600), rounds=5, roll=0.3)
-        self.near(hits_by(result, "Other"), [HIT * (1 + e.dmg)] * e.rounds)
+        foes = [boss(dodge=600), boss(hp=300, dodge=600, row=BACK)]  # the weakest, even behind
+        result = play(who("Eyewing"), other(), foes=foes, rounds=2, roll=0.3)
+        self.assertEqual([e.target.max_hp for e in events(result, "attack")], [300] * 4)
+        self.near(hits_by(result, "Other"), [HIT * (1 + e.dmg)] * 2)
+        self.assertEqual(hits_by(play(other(), foes=[boss(dodge=600)], roll=0.3), "Other"), [])
 
     def test_tenteye(self):
         t = P["Tenteye"]
@@ -577,7 +614,18 @@ class AbilityTests(unittest.TestCase):
         self.assertEqual(len(hurt(play(who("Mimic")), "Mimic")), 1)
 
     def test_gigaraven(self):
-        self.near(hits_by(play(who("Gigaraven"), other(), foes=wounded(1000, 300)), "Other"), [HIT * (1 + P["Gigaraven"].dmg)])
+        g = P["Gigaraven"]
+        self.near(hits_by(play(who("Gigaraven"), other(), foes=wounded(1000, 300)), "Other"), [HIT * (1 + g.dmg)])
+        # The one brought under the threshold is marked, once.
+        sim = _Fight([who("Gigaraven"), other()], [boss(), wounded(1000, round(1000 * g.below) + 10)], Dice(), 1)
+        sim.powers[0].start()
+        self.assertFalse(sim.has_mark())
+        sim.hit(sim.team[1], sim.enemies[1])
+        self.assertIs(sim.marked, sim.enemies[1])
+        self.assertIs(sim.pick(sim.team[0]), sim.enemies[1])
+        sim.mark(sim.enemies[0], "encre", sim.team[0])
+        sim.hit(sim.team[1], sim.enemies[1])
+        self.assertIs(sim.marked, sim.enemies[0])
 
     def test_spectrula(self):
         s = P["Spectrula"]
@@ -719,10 +767,14 @@ class AbilityTests(unittest.TestCase):
 
     def test_moltenbrood(self):
         m = P["Moltenbrood"]
-        result = play(other(), foes=chief("Moltenbrood", hp=1000), rounds=3)
+        result = play(other(), foes=chief("Moltenbrood", hp=1000, row=BACK), rounds=3)
         self.assertEqual([len([hp for hp in r.enemy_hp if hp >= 0]) for r in result.rounds], [1, 1, 2])
         self.assertEqual(events(result, "attack")[-1].target.name, "Petit de Moltenbrood")
-        self.near(hurt(result, "Other")[2:], sorted([HIT * m.dmg, HIT / 2]))
+        self.near(hurt(result, "Other")[2:], sorted([HIT * m.dmg, HIT / 2 * BACK_DAMAGE]))
+        # They stand in front of her.
+        young = [e for e in result.enemies if e is not result.boss]
+        self.assertEqual({e.row for e in young}, {1})
+        self.assertIs(result.enemies[-1], result.boss)
 
     def test_shaccad_yoggoth(self):
         s = P["Shaccad'Yoggoth"]
@@ -743,6 +795,7 @@ class RuleTests(unittest.TestCase):
             text = power.effect()
             self.assertNotRegex(text, r"[{}]", name)
             self.assertIsNone(re.search(r"(?<![\d,])0 (%|points)|\d\.\d", text), text)
+            self.assertNotRegex(text, "premier ennemi(?! qui)")  # they have no order
             self.assertLessEqual(len(text), 200, name)
         for power in POWERS.values():  # a misspelled hook would never be called
             public = {k for k in vars(power) if callable(getattr(power, k)) and not k.startswith("_")}

@@ -7,8 +7,8 @@
 
 A creature fights in a team of five (its four allies drawn in its rarity,
 with their abilities), with and without its own ability, same stats and
-dice, against a boss alone and against three enemies, in the front and in
-the back row. The gain is how much stronger (hit points × damage) the enemies
+dice, against a boss alone and against three enemies (two in front, one
+behind), in the front and in the back row. The gain is how much stronger (hit points × damage) the enemies
 must be to cancel what the ability brought, in %; the row shown is the best.
 With --growth, what it's worth once grown (ranks 3 and 5, abilities.GROWTH),
 its rank's stats left out, which should follow about +25 % and +50 %."""
@@ -65,7 +65,7 @@ def case(animal, row, enemies, hp, damage, seed, able=True, level=0):
         team[0] = replace(team[0], level=level)
     alone = enemies == 1
     foes = [enemy_fighter(rng.choice(pool), hp * (1 if alone else 0.4), damage * (1 if alone else 0.45),
-                          name=f"Enemy {n}", boss=alone) for n in range(enemies)]
+                          name=f"Enemy {n}", boss=alone, row=BACK if n == 2 else FRONT) for n in range(enemies)]
     for e in foes:
         e.abilities = e.abilities if not alone else ()
     total = sum(e.max_hp for e in foes)

@@ -24,6 +24,7 @@ from ..models import Animal, Item, Rescue
 from ..ranks import progress_text, raise_rank, rank_plans
 from ..stats import STATS, ability_level, format_value, has_stats, power, power_emoji, profile_of, rank_of, stat_of
 from .adventure_pages import AdventurePages
+from .fight_display import by_row
 from .fights import boss_line, catalogue_pages, closed_text, result_lines, show_fight, tries_text, zone_embed
 from .ranks import CHANGED, rank_embed
 from .world_guide import guide_embed
@@ -710,9 +711,9 @@ class CampView(AdventurePages, discord.ui.View):
         enemies = zones.enemies_of(level, animals)
         embed = discord.Embed(
             title=f"{zone.emoji} Combat {zones.code(level)}" + (" · Boss" if zones.is_boss(level) else ""),
-            description="\n".join(
-                f"{'👑 ' if e.boss else ''}{e.emoji} **{e.name}** · {format_number(e.max_hp)} PV" for e in enemies
-            ), color=COLOR)
+            description="\n".join(by_row(enemies, {
+                id(e): f"{'👑 ' if e.boss else ''}{e.emoji} **{e.name}** · {format_number(e.max_hp)} PV" for e in enemies
+            })), color=COLOR)
         main = next((e for e in enemies if e.boss), enemies[0])
         if main.image:
             embed.set_thumbnail(url=main.image)
@@ -721,7 +722,8 @@ class CampView(AdventurePages, discord.ui.View):
         embed.add_field(name="Ton équipe", value=" · ".join(a.name for _, a in team)[:1024] or "Vide : forme-la d'abord.",
                         inline=False)
         if len(enemies) > 1:
-            embed.set_footer(text="Ton équipe attaque les ennemis dans cet ordre.")
+            embed.set_footer(text="Ton équipe attaque au hasard, l'avant d'abord." if any(e.row == BACK for e in enemies)
+                             else "Ton équipe attaque au hasard.")
         away = [(r, a) for r, a in team if adventures.is_away(r)]
         if away:
             embed.add_field(name="Pas de combat pour l'instant", value=adventures.away_text(away, f"{PREFIX}adventure"), inline=False)

@@ -53,6 +53,7 @@ même s'ils parlent encore de l'ancien item (le bot les retrouve par là).
 | `item_dard` | 🐝 | Dard d'Hornette | Dard venimeux | un dard de guêpe jaune et noir | oui |
 | `item_peinture` | 🦌 | Ramure de Duskhorn | Fresque ancienne | des bois de cerf pâles qui luisent | à refaire |
 | `item_suie` | 🦇 | Suie de Cinderbat | nouveau | un petit tas de suie noire avec des braises | à dessiner |
+| `item_encre` | 🦑 | Encre d'Inkfin | nouveau | une éclaboussure d'encre noire, en forme de cible | à dessiner |
 | `item_oeuf_fossile` | ⚱️ | Cendres de Garunix | Œuf de phénix | un tas de cendres d'où sort une flamme | à refaire |
 | `item_griffe_faucille` | 🗡️ | Faux de Sickle Mantis | Griffe de wyverne | une patte de mante en forme de faux | à refaire |
 | `item_coeur_lave` | ❤️‍🔥 | Cœur de Basaltor | Cœur de lave | un cœur de basalte fendu de lave | oui |

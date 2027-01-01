@@ -13,6 +13,7 @@ from .rolls import format_number
 
 BAR_CELLS = 10
 SMALL_BAR = 5  # the team's
+ROW_ICON = {FRONT: "🛡️", BACK: "🏹"}
 LOG_CHARS = 2600  # of a round's log on a page (the description holds 4096, an embed 6000)
 FIELD_CHARS = 1000
 
@@ -86,6 +87,14 @@ def _enemies_title(result: FightResult, enemy_hp: list[int]) -> str:
     return "👑 Boss" if result.boss.boss and count == 1 else "⚔️ Adversaire" + "s" * (count > 1)
 
 
+def by_row(fighters: list[Fighter], shown: dict[int, str]) -> list[str]:
+    """Each one's text (by id, only those to show), under its row's name when there are two rows."""
+    rows = [[shown[id(f)] for f in fighters if f.row == row and id(f) in shown] for row in (FRONT, BACK)]
+    if not all(rows):
+        return rows[0] + rows[1]
+    return [f"-# {ROW_ICON[FRONT]} {ROW_LABEL[FRONT]}", *rows[0], f"-# {ROW_ICON[BACK]} {ROW_LABEL[BACK]}", *rows[1]]
+
+
 def _picture(embed: discord.Embed, result: FightResult) -> None:
     if result.boss.image:
         embed.set_thumbnail(url=result.boss.image)
@@ -100,11 +109,11 @@ def _round_embed(result: FightResult, scene: Scene, rnd: Round, header: str, log
         title=scene.title, color=scene.color,
         description="\n".join([*scene.result[:scene.headline], "", f"__**{header}**__", log, *filter(None, [scene.note])]),
     )
-    embed.add_field(name=_enemies_title(result, rnd.enemy_hp), inline=False, value="\n".join(
-        f"{'👑 ' if f.boss else ''}{f.emoji} **{names[id(f)]}** · "
+    embed.add_field(name=_enemies_title(result, rnd.enemy_hp), inline=False, value="\n".join(by_row(result.enemies, {
+        id(f): f"{'👑 ' if f.boss else ''}{f.emoji} **{names[id(f)]}** · "
         + (f"{bar(min(hp, f.max_hp), f.max_hp)} {format_number(hp)}/{format_number(f.max_hp)} PV" if hp > 0 else "☠️ KO")
         for f, hp in zip(result.enemies, rnd.enemy_hp) if hp >= 0
-    ))
+    })))
     caps = rnd.team_max_hp or [f.max_hp for f in result.team]
     for row in (FRONT, BACK):
         members = [
@@ -113,7 +122,7 @@ def _round_embed(result: FightResult, scene: Scene, rnd: Round, header: str, log
             for f, hp, cap in zip(result.team, rnd.team_hp, caps) if f.row == row
         ]
         if members:
-            _add_lines(embed, f"{'🛡️' if row == FRONT else '🏹'} {ROW_LABEL[row]}", members)
+            _add_lines(embed, f"{ROW_ICON[row]} {ROW_LABEL[row]}", members)
     _picture(embed, result)
     return embed
 
@@ -185,9 +194,9 @@ def summary_embed(result: FightResult, scene: Scene) -> discord.Embed:
         team.append(f"🦂 Venin, brûlures et autres effets d'équipe · ⚔️ {format_number(shared)}")
     _add_lines(embed, "🐾 Ton équipe", team)
     enemy_hp = last.enemy_hp if last else [f.hp for f in result.enemies]
-    _add_lines(embed, _enemies_title(result, enemy_hp), [
-        _fighter_summary(result, f, hp, names[id(f)]) for f, hp in zip(result.enemies, enemy_hp) if hp >= 0
-    ])
+    _add_lines(embed, _enemies_title(result, enemy_hp), by_row(result.enemies, {
+        id(f): _fighter_summary(result, f, hp, names[id(f)]) for f, hp in zip(result.enemies, enemy_hp) if hp >= 0
+    }))
     def told(metrics: dict[str, int]) -> str:
         return " · ".join(f"{format_number(value)} {label}" for label, value in metrics.items())
 

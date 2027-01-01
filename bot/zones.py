@@ -27,7 +27,7 @@ from typing import NamedTuple
 from sqlalchemy import case, or_, select, update
 
 from .bestiary import WORLD, ZONES as ZONE_PLACES
-from .combat import Fighter, FightResult, enemy_fighter, simulate, team_fighter
+from .combat import BACK, FRONT, MAX_ENEMY_ROW, Fighter, FightResult, enemy_fighter, simulate, team_fighter
 from .economy import SPECIAL_ROLL_TZ, add_points
 from .items import ITEM_RARITIES, give_item
 from .models import Animal, Item, PlayerState
@@ -43,11 +43,16 @@ BOSS_HP, BOSS_DAMAGE = 2.0, 1.3
 
 @dataclass(frozen=True)
 class Fight:
-    # Scientific names, in the order the team attacks them; a boss fight's
-    # boss is the zone's.
-    enemies: tuple[str, ...]
+    # Scientific names, MAX_ENEMY_ROW at most in each row; a boss fight's boss
+    # is the zone's.
+    front: tuple[str, ...]
+    back: tuple[str, ...]
     hp: float
     damage: float
+
+    @property
+    def enemies(self) -> tuple[str, ...]:
+        return self.front + self.back
 
 
 @dataclass(frozen=True)
@@ -67,67 +72,68 @@ def _habitat(key: str, boss: str, berries: int, drops: dict[str, int], fights: t
 
 ZONES = (
     _habitat("foret", "Jubokko", 300, {"common": 75, "uncommon": 20, "rare": 5}, (
-        Fight(("Noxluff",), 0.0629, 5.82),
-        Fight(("Nipwing",), 0.187, 2.15),
-        Fight(("Catermoth",), 0.109, 1.99),
-        Fight(("Mobun", "Mobun"), 0.0869, 1.64),
-        Fight(("Duskhorn",), 0.0915, 3.61),
-        Fight(("Bramblewisp", "Mandrake"), 0.103, 3.82),
-        Fight(("Jubokko",), 0.163, 3.13),
+        Fight(("Noxluff",), (), 0.0629, 5.82),
+        Fight(("Nipwing",), (), 0.187, 2.15),
+        Fight(("Catermoth",), (), 0.109, 1.99),
+        Fight(("Mobun", "Mobun"), (), 0.0869, 1.64),
+        Fight(("Duskhorn",), (), 0.0915, 3.61),
+        Fight(("Mandrake",), ("Bramblewisp",), 0.103, 3.82),
+        Fight(("Jubokko",), (), 0.163, 3.13),
     )),
     _habitat("montagne", "Daidarabotchi", 500, {"common": 35, "uncommon": 45, "rare": 15, "epic": 5}, (
-        Fight(("Spiralback",), 0.247, 14.9),
-        Fight(("Quickpaw", "Woolhorn"), 0.221, 7.82),
-        Fight(("Greyfang",), 0.522, 3.53),
-        Fight(("Grumblehorn", "Grumblehorn"), 0.177, 4.38),
-        Fight(("Argus",), 0.738, 8.24),
-        Fight(("Bristletusk", "Greathorn"), 0.168, 3.13),
-        Fight(("Woolhorn", "Daidarabotchi", "Woolhorn"), 0.0994, 2.22),
+        Fight(("Spiralback",), (), 0.247, 14.9),
+        Fight(("Woolhorn",), ("Quickpaw",), 0.221, 7.82),
+        Fight(("Greyfang",), (), 0.522, 3.53),
+        Fight(("Grumblehorn", "Grumblehorn"), (), 0.177, 4.38),
+        Fight(("Argus",), (), 0.738, 8.24),
+        Fight(("Bristletusk", "Greathorn"), (), 0.168, 3.13),
+        Fight(("Woolhorn", "Woolhorn"), ("Daidarabotchi",), 0.0994, 2.22),
     )),
     _habitat("mer", "Leviathan", 1000, {"common": 10, "uncommon": 35, "rare": 40, "epic": 13, "legendary": 2}, (
-        Fight(("Pinchling", "Pinchling", "Pinchling"), 0.177, 16.9),
-        Fight(("Tortoad",), 0.537, 21.1),
-        Fight(("Stingveil", "Lickitoad"), 0.555, 8.31),
-        Fight(("Hydra",), 0.388, 7.15),
-        Fight(("Piranos", "Piranos", "Piranos"), 0.458, 4.81),
-        Fight(("Spheria", "Razormaw"), 0.554, 5.24),
-        Fight(("Leviathan",), 0.487, 3.7),
+        Fight(("Pinchling", "Pinchling", "Pinchling"), (), 0.177, 16.9),
+        Fight(("Tortoad",), (), 0.537, 21.1),
+        Fight(("Lickitoad",), ("Stingveil",), 0.555, 8.31),
+        Fight(("Hydra",), (), 0.388, 7.15),
+        Fight(("Piranos", "Piranos", "Piranos"), (), 0.458, 4.81),
+        Fight(("Razormaw",), ("Spheria",), 0.554, 5.24),
+        Fight(("Leviathan",), (), 0.487, 3.7),
     )),
     _habitat("desert", "Tremorak", 2000, {"uncommon": 15, "rare": 40, "epic": 37, "legendary": 8}, (
-        Fight(("Quillback",), 0.883, 57.6),
-        Fight(("Flinthare", "Flinthare", "Flinthare"), 1.29, 23.3),
-        Fight(("Petsuchos",), 0.772, 14.8),
-        Fight(("Dunestrider", "Sandmaw"), 0.824, 11.8),
-        Fight(("Manticore",), 0.649, 35.8),
-        Fight(("Khepri", "Uraeus"), 0.862, 14.5),
-        Fight(("Sickle Mantis", "Tremorak"), 0.743, 6.52),
+        Fight(("Quillback",), (), 0.883, 57.6),
+        Fight(("Flinthare", "Flinthare"), ("Flinthare",), 1.29, 23.3),
+        Fight(("Petsuchos",), (), 0.772, 14.8),
+        Fight(("Dunestrider",), ("Sandmaw",), 0.824, 11.8),
+        Fight(("Manticore",), (), 0.649, 35.8),
+        Fight(("Khepri",), ("Uraeus",), 0.862, 14.5),
+        Fight(("Sickle Mantis",), ("Tremorak",), 0.743, 6.52),
     )),
     _habitat("glace", "Ymir", 4000, {"rare": 30, "epic": 45, "legendary": 25}, (
-        Fight(("Snugbear", "Scarfwaddle"), 0.963, 51.6),
-        Fight(("Winterfang", "Winterfang", "Winterfang"), 1.37, 18.7),
-        Fight(("Rimetalon",), 3.33, 22.7),
-        Fight(("Glacierback", "Rimehorn"), 0.987, 24.7),
-        Fight(("Frosty", "Sir Thaw", "Frosty"), 1.81, 51.0),
-        Fight(("Yeti", "Frostmane"), 1.39, 13.6),
-        Fight(("Glacierback", "Ymir", "Glacewing"), 0.679, 12.6),
+        Fight(("Snugbear",), ("Scarfwaddle",), 0.963, 51.6),
+        Fight(("Winterfang", "Winterfang"), ("Winterfang",), 1.37, 18.7),
+        Fight(("Rimetalon",), (), 3.33, 22.7),
+        Fight(("Glacierback", "Rimehorn"), (), 0.987, 24.7),
+        Fight(("Frosty", "Frosty"), ("Sir Thaw",), 1.81, 51.0),
+        Fight(("Yeti",), ("Frostmane",), 1.39, 13.6),
+        Fight(("Glacierback", "Ymir"), ("Glacewing",), 0.679, 12.6),
     )),
     _habitat("volcan", "Moltenbrood", 8000, {"rare": 15, "epic": 45, "legendary": 35, "mythic": 5}, (
-        Fight(("Lavashell", "Magmahorn"), 1.42, 76.4),
-        Fight(("Cinderbat",) * 4, 2.74, 28.8),
-        Fight(("Sabreflare", "Pyrachnid"), 2.85, 25.8),
-        Fight(("Basaltor", "Rocktail"), 1.37, 57.1),
-        Fight(("Hellmane", "Hellmane", "Pyrape"), 1.89, 18.5),
-        Fight(("Scarlet Wyrm", "Inferni"), 2.21, 16.6),
-        Fight(("Moltenbrood",), 2.82, 12.4),
+        Fight(("Lavashell", "Magmahorn"), (), 1.42, 76.4),
+        Fight(("Cinderbat", "Cinderbat"), ("Cinderbat", "Cinderbat"), 2.74, 28.8),
+        Fight(("Sabreflare",), ("Pyrachnid",), 2.85, 25.8),
+        Fight(("Basaltor", "Rocktail"), (), 1.37, 57.1),
+        Fight(("Hellmane", "Hellmane"), ("Pyrape",), 1.89, 18.5),
+        Fight(("Inferni",), ("Scarlet Wyrm",), 2.21, 16.6),
+        # Her young come and stand in front of her.
+        Fight((), ("Moltenbrood",), 2.82, 12.4),
     )),
     _habitat("abime", "Shaccad'Yoggoth", 15000, {"epic": 35, "legendary": 57, "mythic": 8}, (
-        Fight(("Bonehusk", "Ghostus", "Lick O'Wisp", "Hexcat"), 2.41, 61.4),
-        Fight(("Mimic", "Gigaraven"), 3.94, 113.0),
-        Fight(("Carrionfang",) * 3, 2.66, 21.0),
-        Fight(("Merem", "Velz"), 2.12, 46.3),
-        Fight(("Atrox", "Spectrula", "Tenteye"), 3.44, 59.2),
-        Fight(("Ossuarion", "Drakenvamp", "Cerberus"), 1.59, 10.8),
-        Fight(("Merem", "Shaccad'Yoggoth", "Drakenvamp"), 1.37, 12.7),
+        Fight(("Bonehusk", "Ghostus"), ("Lick O'Wisp", "Hexcat"), 2.41, 61.4),
+        Fight(("Mimic",), ("Gigaraven",), 3.94, 113.0),
+        Fight(("Carrionfang", "Carrionfang"), ("Carrionfang",), 2.66, 21.0),
+        Fight(("Merem",), ("Velz",), 2.12, 46.3),
+        Fight(("Atrox",), ("Spectrula", "Tenteye"), 3.44, 59.2),
+        Fight(("Ossuarion", "Cerberus"), ("Drakenvamp",), 1.59, 10.8),
+        Fight(("Merem", "Drakenvamp"), ("Shaccad'Yoggoth",), 1.37, 12.7),
     )),
 )
 LAST_LEVEL = len(ZONES) * FIGHTS_PER_ZONE
@@ -135,6 +141,7 @@ LAST_LEVEL = len(ZONES) * FIGHTS_PER_ZONE
 for _zone in ZONES:
     assert len(_zone.fights) == FIGHTS_PER_ZONE, f"{_zone.name}: {FIGHTS_PER_ZONE} fights"
     assert _zone.boss in _zone.fights[-1].enemies, f"{_zone.name}: the last fight is the boss's"
+    assert all(len(row) <= MAX_ENEMY_ROW for f in _zone.fights for row in (f.front, f.back)), f"{_zone.name}: rows too long"
     assert sum(_zone.drops.values()) == 100, f"{_zone.name}: drop chances must add up to 100"
     assert list(_zone.drops) == sorted(_zone.drops, key=ITEM_RARITIES.index), f"{_zone.name}: rarities in rising order"
 
@@ -184,25 +191,30 @@ async def zone_animals(session) -> dict[str, Animal]:
 
 
 def enemies_text(level: int, animals: dict[str, Animal]) -> str:
-    """"Loup sinistre ×3", "Glyptodon + 👑 Megatherium"."""
+    """"Pinchling ×3", "Sickle Mantis, derrière : 👑 Tremorak"."""
     boss = zone_of(level).boss if is_boss(level) else None
-    return " + ".join(
-        ("👑 " if n == boss else "") + (animals[n].name if n in animals else n) + (f" ×{count}" if count > 1 else "")
-        for n, count in Counter(fight_of(level).enemies).items()
-    )
+    rows = [
+        " + ".join(
+            ("👑 " if n == boss else "") + (animals[n].name if n in animals else n) + (f" ×{count}" if count > 1 else "")
+            for n, count in Counter(row).items()
+        )
+        for row in (fight_of(level).front, fight_of(level).back) if row
+    ]
+    return ", derrière : ".join(rows)
 
 
 def enemies_of(level: int, animals: dict[str, Animal]) -> list[Fighter]:
-    """The fighters of a level, those of the same species numbered."""
+    """The fighters of a level, front row first, those of the same species numbered."""
     fight, boss = fight_of(level), zone_of(level).boss if is_boss(level) else None
     counts, seen, fighters = Counter(fight.enemies), Counter(), []
-    for n in fight.enemies:
+    for position, n in enumerate(fight.enemies):
         seen[n] += 1
         # Alone, the fight's numbers are already the boss's.
         extra = n == boss and len(fight.enemies) > 1
         fighters.append(enemy_fighter(
             animals[n], fight.hp * (BOSS_HP if extra else 1), fight.damage * (BOSS_DAMAGE if extra else 1),
             name=f"{animals[n].name} {seen[n]}" if counts[n] > 1 else None, boss=n == boss,
+            row=FRONT if position < len(fight.front) else BACK,
         ))
     return fighters
 

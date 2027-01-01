@@ -163,6 +163,7 @@ class Timeline:
         self.shots: list[tuple[int, int, int]] = []  # frame, from, to
         self.sparks: list[tuple[int, int, bool]] = []  # frame, on, critical
         self.shakes: list[int] = []
+        self.marks: list[tuple[int, int]] = []  # frame, the enemy marked from then on
         self.rounds: list[int] = []  # first frames
         for actor, hp in zip(actors, data["start"]):
             if hp > 0:
@@ -202,7 +203,7 @@ class Timeline:
                     now = start + step + 2 * (kind == "sweep")
                 last = actor
                 if target is not None:
-                    if not self.actors[actor].front and not self.actors[actor].side:
+                    if not self.actors[actor].front:
                         self.shots.append((impact - 2, actor, target))
                     if kind != "dodge":
                         self.sparks.append((impact, target, kind == "crit"))
@@ -218,6 +219,8 @@ class Timeline:
                 self.labels.append((at, target, "Bloqué", "dodge"))
         elif kind == "sweep":
             self.shakes.append(at)
+        elif kind == "mark":
+            self.marks.append((at, target))
         if kind == "sweep":
             self.captions.append((at - 3, 2, plain(text)))
         elif kind in ("fall", "revive"):
@@ -228,7 +231,7 @@ class Timeline:
                 self.captions.append((at, 2, f"{abilities[0]} : {self.actors[actor].name} frappe {self.actors[target].name} !"))
             else:
                 self.captions.append((at, 2, abilities[-1]))
-        elif kind in ("item", "skip", "heal", "effect", "block") and text:
+        elif kind in ("item", "skip", "heal", "effect", "block", "mark") and text:
             self.captions.append((at, 1 if kind in ("effect", "skip") or "✨" not in text else 2, plain(text)))
 
     def _hit_points(self, kind: str, target: int | None, hp: list[int], at: int) -> None:
@@ -266,6 +269,11 @@ class Timeline:
     def caption(self, frame: int) -> str:
         text = next((t for at, _, t in reversed(self.captions) if at <= frame < at + 16), "")
         return text if frame < self.end else ""
+
+    def marked(self, frame: int) -> int | None:
+        """The enemy marked at that frame, while it stands."""
+        number = next((n for at, n in reversed(self.marks) if at <= frame), None)
+        return number if number is not None and self.actors[number].fallen(frame) is None else None
 
     def round(self, frame: int) -> int:
         return max(1, sum(at <= frame for at in self.rounds))
@@ -337,7 +345,10 @@ class Scene:
         team = [a for a in self.actors if not a.side]
         self._place([a for a in team if a.front], (134, 150, 138), 100, 190)
         self._place([a for a in team if not a.front], (50, 66, 46), 82, 176)
-        self._place([a for a in self.actors if a.side], (244, 304, 246), 94, 192)
+        foes = [a for a in self.actors if a.side]
+        front, back = [a for a in foes if a.front], [a for a in foes if not a.front]
+        self._place(front, (238, 226, 236) if back else (244, 304, 246), 94, 192)
+        self._place(back, (326, 312, 328), 84, 178)
         self.time = Timeline(data, self.actors)
 
     @staticmethod
@@ -407,7 +418,7 @@ class Scene:
                 continue
             n = min(n, len(RUN) - 1)
             dx, dy = forward * LEAP[n], 0
-            if target is not None and (actor.side or actor.front):  # it runs to its target and back
+            if target is not None and actor.front:  # it runs to its target and back
                 goal = self.actors[target]
                 near = goal.x - forward * (goal.wide // 2 + actor.wide // 3)
                 dx, dy = (near - actor.x) * RUN[n], (goal.y + 1 - actor.y) * RUN[n]
@@ -449,6 +460,11 @@ class Scene:
         for number, (x, y) in heads.items():
             if self.actors[number] is not self.boss:
                 self._bar(image, max(2, min(WIDTH - 32, x - 15)), max(20, y - 6), 30, 3, share[number], before[number])
+        if (marked := time.marked(n)) in heads:
+            x, y = heads[marked]
+            y = max(34, y - (5 if self.actors[marked] is self.boss else 10)) - (n // 3) % 2
+            draw.polygon([(x - 7, y - 10), (x + 7, y - 10), (x, y)], fill=self.ink["dark"])
+            draw.polygon([(x - 4, y - 8), (x + 4, y - 8), (x, y - 3)], fill=self.ink["red"])
         if (shake := next((n - at for at in time.shakes if 0 <= n - at < 3), None)) is not None:
             image = ImageChops.offset(image, (3, -3, 2)[shake], 0)
         seen: dict[int, int] = {}
