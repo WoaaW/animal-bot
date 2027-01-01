@@ -120,17 +120,17 @@ class TradeView(discord.ui.View):
                     await notify_unlock(member.send)
 
     def _failure_text(self, result: TradeResult) -> str:
-        who = f"<@{result.failed_user_id}>"
+        who, kind = f"<@{result.failed_user_id}>", worlds.kind_in(self.guild_id)
         if result.failure == "reserve":
             return f"Échange impossible : un animal de {who} est un de ses totems (`/totem remove`). L'offre reste ouverte."
         if result.failure == "away":
-            return f"Échange impossible : un animal de {who} est en aventure. L'offre reste ouverte."
+            return f"Échange impossible : {kind.one} de {who} est en aventure. L'offre reste ouverte."
         if result.failure == "limit":
             return (
                 f"Échange impossible : {who} a déjà fait ses {MAX_TRADES_PER_DAY} échanges du jour "
                 f"(recharge dans {format_wait(seconds_until_trade_reset())}). L'offre reste ouverte."
             )
-        return f"Échange annulé : un animal de {who} ne lui appartient plus."
+        return f"Échange annulé : {kind.one} de {who} ne lui appartient plus."
 
     @discord.ui.button(label="Accepter", style=discord.ButtonStyle.success)
     async def accept(self, interaction: discord.Interaction, button: discord.ui.Button):
@@ -216,7 +216,7 @@ class Trades(commands.Cog):
             return
         if not (offer.gives() or offer.wants()):
             await ctx.send(
-                f"Indique ce que tu donnes ou demandes (jusqu'à {MAX_TRADE_ANIMALS} animaux de chaque côté) : "
+                f"Indique ce que tu donnes ou demandes ({MAX_TRADE_ANIMALS} au plus de chaque côté) : "
                 "`give_animal`, `want_animal`.",
             )
             return

@@ -87,11 +87,11 @@ def item_pages(owned: list[Item], holders: dict[int, str], member: discord.abc.U
     )
     pages[0].add_field(
         name="Comment ça marche",
-        value=f"Chaque combat gagné (`{PREFIX}zones`) en donne. {ITEMS_PER_ANIMAL} items au plus par animal, "
+        value=f"Chaque combat gagné (`{PREFIX}zones`) en donne. {ITEMS_PER_ANIMAL} items au plus par créature, "
               "jamais deux fois le même, et un seul item mythique fonctionne par équipe.",
         inline=False,
     )
-    usage = f"{PREFIX}items equip <#n> <animal> · {PREFIX}items unequip <#n> · {PREFIX}items all"
+    usage = f"{PREFIX}items equip <#n> <créature> · {PREFIX}items unequip <#n> · {PREFIX}items all"
     for page in pages:
         page.set_footer(text=f"{page.footer.text} · {usage}" if page.footer.text else usage)
     return pages
@@ -353,7 +353,7 @@ def result_lines(outcome: zones.FightOutcome) -> list[str]:
         left = sum(hp for hp in result.rounds[-1].enemy_hp if hp > 0) if result.rounds else 1
         share = max(1, round(100 * left / sum(e.max_hp for e in result.enemies if not e.absent)))
         why = (
-            "Tous tes animaux sont tombés." if not any(f.alive for f in result.team)
+            "Toutes tes créatures sont tombées." if not any(f.alive for f in result.team)
             else f"Les {MAX_ROUNDS} tours sont passés."
         )
         return [f"💀 **Défaite.** {why} Il restait {share} % des PV adverses.", after_defeat(outcome.tries_left)]
@@ -482,7 +482,7 @@ class Fights(commands.Cog):
         if twice := teams.repeated_warning(team):
             warnings.append(twice)
         if len(kept) != len(team):
-            warnings.append("Certains animaux ne tiennent pas dans l’équipe de combat.")
+            warnings.append("Certaines créatures ne tiennent pas dans l’équipe de combat.")
         if any(adventures.is_away(r) for r, _ in team):
             warnings.append("Pas de combat tant qu'un membre de l'équipe est en aventure.")
         if warnings:
@@ -495,7 +495,7 @@ class Fights(commands.Cog):
                 inline=False,
             )
         embed.set_footer(
-            text=f"{PREFIX}team add <animal> [avant|arrière] · {PREFIX}team remove <animal> · "
+            text=f"{PREFIX}team add <créature> [avant|arrière] · {PREFIX}team remove <créature> · "
                  f"{PREFIX}team clear · {PREFIX}camp pour gérer tes exemplaires"
         )
         return embed
@@ -519,7 +519,7 @@ class Fights(commands.Cog):
         elif change.failure == "full":
             await ctx.send(
                 f"Ton équipe est complète ({change.size} place{'s' if change.size > 1 else ''}, plus dans `{PREFIX}shop`). "
-                f"Retire d'abord un animal avec `{PREFIX}team remove`."
+                f"Retire d'abord une créature avec `{PREFIX}team remove`."
             )
         elif change.failure == "back_full":
             await ctx.send(f"L'arrière est plein ({MAX_BACK} au plus) : place-le à l'avant.")
@@ -590,7 +590,7 @@ class Fights(commands.Cog):
             team = await teams.fighting_team(session, gid, ctx.author.id)
             if not team:
                 await session.rollback()
-                await ctx.send(f"Ton équipe est vide : `{PREFIX}team add <animal>`.")
+                await ctx.send(f"Ton équipe est vide : `{PREFIX}team add <créature>`.")
                 return
             if away := await adventures.away_team(session, gid, ctx.author.id):
                 refusal = adventures.away_text(away, f"{PREFIX}adventure")  # before the rollback forgets them

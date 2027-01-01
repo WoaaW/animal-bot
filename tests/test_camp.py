@@ -124,7 +124,7 @@ class CampTests(support.DatabaseFileTests):
         await self.view.back_to_origin()
         self.assertEqual(self.view.query, "Spiralback")
         self.view.query = "un animal absent"
-        self.assertIn("Aucun animal", (await self.view.render()).description)
+        self.assertIn("Aucune créature", (await self.view.render()).description)
 
     async def test_stale_buttons_cannot_repeat_an_action(self):
         await self.view.render()

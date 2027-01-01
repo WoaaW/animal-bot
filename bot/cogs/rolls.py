@@ -565,12 +565,13 @@ class RescueView(discord.ui.View):
         # Rolled in another world than the clicker's (bot/worlds.py): out of
         # their reach. Kept vague, worlds are a secret.
         if interaction.guild is not None and await worlds.scope(interaction.guild.id, interaction.user.id) != self.guild_id:
-            await interaction.response.send_message("Cet animal t'échappe… 🌀", ephemeral=True)
+            await interaction.response.send_message(f"{worlds.capital(worlds.KINDS[self.animal.world].this)} t'échappe… 🌀", ephemeral=True)
             return
         if interaction.user.id != self.roller_id and time.time() < self.protected_until:
+            kind = worlds.KINDS[self.animal.world]
             await interaction.response.send_message(
-                f"Cet animal est réservé à <@{self.roller_id}> pour l'instant. "
-                f"Tu pourras le sauver <t:{self.protected_until}:R>.",
+                f"{worlds.capital(kind.this)} est réservé{kind.e} à <@{self.roller_id}> pour l'instant. "
+                f"Tu pourras {kind.it} sauver <t:{self.protected_until}:R>.",
                 ephemeral=True,
             )
             return
@@ -578,7 +579,7 @@ class RescueView(discord.ui.View):
         # time, so only the first click gets past this check.
         if self.rescued:
             await interaction.response.send_message(
-                f"Quelqu'un est déjà en train de sauver cet animal ({self.animal.name}) !", ephemeral=True
+                f"Quelqu'un est déjà en train de sauver {worlds.KINDS[self.animal.world].this} ({self.animal.name}) !", ephemeral=True
             )
             return
         self.rescued = True
@@ -785,7 +786,7 @@ def _mentions(users: list[int]) -> discord.AllowedMentions:
 def multi_roll_embed(rolled: list[RolledAnimal], roller: discord.abc.User) -> discord.Embed:
     """A multi-roll as a table (the "table" display of /settings), numbered
     like MultiRollView's buttons."""
-    lines = []
+    lines, kind = [], worlds.KINDS[rolled[0].animal.world]
     for index, roll in enumerate(rolled, 1):
         badge = animal_badge(roll.animal)
         badge = f"{badge} " if badge else ""
@@ -817,11 +818,11 @@ def multi_roll_embed(rolled: list[RolledAnimal], roller: discord.abc.User) -> di
         lines.append(line)
     rarest = max(rolled, key=lambda r: list(RARITY_ODDS).index(r.animal.rarity)).animal
     embed = discord.Embed(
-        title=f"{len(rolled)} animaux de {roller.display_name}",
+        title=f"{len(rolled)} {kind.many} de {roller.display_name}",
         description="\n".join(lines),
         color=color_of(rarest),
     )
-    embed.set_footer(text="Clique sur un numéro pour voir l'animal et le sauver.")
+    embed.set_footer(text=f"Clique sur un numéro pour voir {kind.the} et {kind.it} sauver.")
     return embed
 
 
@@ -848,18 +849,20 @@ class MultiRollView(discord.ui.View):
             self.add_item(button)
 
     def _opener(self, index: int, button: discord.ui.Button):
+        kind = worlds.KINDS[self.rolled[index].animal.world]
+
         async def callback(interaction: discord.Interaction):
             is_roller = interaction.user.id == self.roller.id
             if not is_roller and time.time() < self.protected_until:
                 await interaction.response.send_message(
-                    f"Ces animaux sont réservés à {self.roller.mention} pour l'instant. "
+                    f"Ces {kind.many} sont réservé{kind.e}s à {self.roller.mention} pour l'instant. "
                     f"Tu pourras les voir <t:{self.protected_until}:R>.",
                     ephemeral=True,
                 )
                 return
             # Disabled before any await: one card per animal, so one rescue.
             if button.disabled:
-                await interaction.response.send_message("Cet animal est déjà affiché !", ephemeral=True)
+                await interaction.response.send_message(f"{worlds.capital(kind.this)} est déjà affiché{kind.e} !", ephemeral=True)
                 return
             button.disabled = True
             button.style = discord.ButtonStyle.secondary
@@ -1392,7 +1395,7 @@ class Rolls(commands.Cog):
             )
 
         if not pool:
-            await ctx.send("Il n'y a encore aucun animal ! Lance `python -m bot.seed`.")
+            await ctx.send(f"Il n'y a encore {worlds.kind_in(gid).none} ! Lance `python -m bot.seed`.")
             return
         if status is None and special is not None:
             async with SessionLocal() as session:
@@ -1572,10 +1575,10 @@ class Rolls(commands.Cog):
 
         if not rows:
             if target == ctx.author:
-                await ctx.send("Tu n'as encore sauvé aucun animal ! Essaie `/rescue`.")
+                await ctx.send(f"Tu n'as encore sauvé {worlds.kind_in(gid).none} ! Essaie `/rescue`.")
             else:
                 await ctx.send(
-                    f"{target.mention} n'a encore sauvé aucun animal.",
+                    f"{target.mention} n'a encore sauvé {worlds.kind_in(gid).none}.",
                     allowed_mentions=discord.AllowedMentions.none(),
                 )
             return
@@ -1763,20 +1766,25 @@ class Rolls(commands.Cog):
                 line += " · 🏠 " + ", ".join(f"<@{u}>" for u in owners[a.id])
             lines.append(line)
 
-        title = collection.label if collection else "Animaux"
+        kind = worlds.KINDS[world]
+        agree = kind.e  # with "créatures", not with the signs
+        title = collection.label if collection else worlds.capital(kind.many)
         if rarity is not None:
             tier = rarity_label(rarity, world)
             if world == bestiary.WORLD and rarity == dinosaurs.DINO_TIER:
                 title = "Signes du zodiaque" if collection is None else f"{title} · zodiaque"
+                agree = ""
             else:
+                tier += kind.e if tier.endswith("commun") else ""
                 title += f" {tier}s" if collection is None else f" · {tier}s"
         title += f" ({len(animals)})"
         if member is not None and missing:
             title = f"Il manque à {member.display_name} · {title}"
         elif member is not None:
-            title += f" · sauvés par {member.display_name}"
+            title += f" · sauvé{agree}s par {member.display_name}"
         elif ctx.guild is not None:
-            title += f" · {sum(a.id in owners for a in animals)} sauvés ici"
+            saved = sum(a.id in owners for a in animals)
+            title += f" · {saved} sauvé{agree}{'s' * (saved > 1)} ici"
         color = color_of(animals[0]) if rarity and animals else discord.Color.green()
         if not animals:
             if missing:
@@ -1795,7 +1803,7 @@ class Rolls(commands.Cog):
             rescuers = owners.get(a.id)
             if rescuers:
                 for i, names in enumerate(_field_chunks([f"<@{u}>" for u in rescuers])):
-                    card.add_field(name="🏠 Sauvé par" + (" (suite)" if i else ""), value=names, inline=False)
+                    card.add_field(name=f"🏠 Sauvé{kind.e} par" + (" (suite)" if i else ""), value=names, inline=False)
             footer = [f"Fiche {number}/{len(animals)}", credit_of(a)]
             card.set_footer(text=" · ".join(filter(None, footer)))
             cards.append(card)
@@ -1855,7 +1863,7 @@ class Rolls(commands.Cog):
                         )
 
         if found is None:
-            await ctx.send(f"Aucun animal ne s'appelle « {animal} ».")
+            await ctx.send(f"{worlds.capital(worlds.KINDS[world].none)} ne s'appelle « {animal} ».")
             return
         embed = animal_embed(found, full=True)
         add_collections_field(embed, found, species)

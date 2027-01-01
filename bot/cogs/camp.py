@@ -236,7 +236,7 @@ class CampView(AdventurePages, discord.ui.View):
     def nav(self):
         for page, label, emoji in (
             ("home", "Camp", "🏕️"), ("zones", "Zones", "🗺️"), ("team", "Équipe", "🐾"),
-            ("items", "Sac", "🎒"), ("collection", "Animaux", "📖"),
+            ("items", "Sac", "🎒"), ("collection", "Bestiaire", "📖"),
         ):
             self.button(label, lambda p=page: self.go(p), row=0, emoji=emoji,
                         style=discord.ButtonStyle.primary if page == self.page else discord.ButtonStyle.secondary,
@@ -341,7 +341,7 @@ class CampView(AdventurePages, discord.ui.View):
         embed = discord.Embed(title=f"🐾 Ton équipe · {used}/{size} places", color=COLOR, description="\n".join(
             copy_line(r, a) for r, a in team) or "Ton équipe est vide : compose-la dans le menu ci-dessous.")
         if len(kept) != len(team):
-            embed.add_field(name="Attention", value="Certains animaux ne tiennent pas dans l'équipe de combat.", inline=False)
+            embed.add_field(name="Attention", value="Certaines créatures ne tiennent pas dans l'équipe de combat.", inline=False)
         if twice := teams.repeated_warning(team):
             embed.add_field(name="Attention", value=twice, inline=False)
         if any(adventures.is_away(r) for r, _ in team):
@@ -386,7 +386,7 @@ class CampView(AdventurePages, discord.ui.View):
             else:
                 await session.rollback()
                 self.notice = {
-                    "unknown": "Un de ces animaux n'est plus dans ta réserve.",
+                    "unknown": "Une de ces créatures n'est plus dans ta réserve.",
                     "full": "Ça ne tient pas dans ton équipe : retire d'abord quelqu'un. Un porteur de "
                             f"{ITEM['carbonifere'].label} prend deux places.",
                 }[failure]
@@ -404,13 +404,13 @@ class CampView(AdventurePages, discord.ui.View):
         if self.query:
             rows = self.matching(rows, self.query)
         shown, self.index, count = page_slice(rows, self.index)
-        empty = "Aucun animal trouvé." if self.query else "Sauve un animal avec un roll pour commencer."
-        embed = discord.Embed(title=f"📖 Tes animaux · {len(rows)} exemplaires",
+        empty = "Aucune créature trouvée." if self.query else "Sauve une créature avec un roll pour commencer."
+        embed = discord.Embed(title=f"📖 Ton bestiaire · {len(rows)} exemplaires",
                               description="\n".join(copy_line(r, a) for r, a in shown) or empty, color=COLOR)
         self.search_button()
         self.button("Rangs", lambda: self.go("ranks"), emoji="🎖️")
         embed.set_footer(text=f"Page {self.index + 1}/{count} · Du plus puissant au moins puissant.")
-        self.choose([copy_option(r, a) for r, a in shown], self.open_animal, "Inspecter un animal")
+        self.choose([copy_option(r, a) for r, a in shown], self.open_animal, "Inspecter une créature")
         self.pagination(count)
         return embed
 
@@ -481,9 +481,9 @@ class CampView(AdventurePages, discord.ui.View):
             else:
                 await session.rollback()
                 self.notice = {
-                    "unknown": "Cet animal ou un de ces items n'est plus à toi.",
-                    "twice": "Un animal ne peut pas porter deux fois le même item.",
-                    "full": f"Un animal porte {ITEMS_PER_ANIMAL} items au plus.",
+                    "unknown": "Cette créature ou un de ces items n'est plus à toi.",
+                    "twice": "Une créature ne peut pas porter deux fois le même item.",
+                    "full": f"Une créature porte {ITEMS_PER_ANIMAL} items au plus.",
                 }[failure]
 
     async def rank_plan(self, session, animal_id):
@@ -558,10 +558,10 @@ class CampView(AdventurePages, discord.ui.View):
             else:
                 await session.rollback()
                 self.notice = {
-                    "unknown": "Cet animal n'est plus dans ta réserve.",
+                    "unknown": "Cette créature n'est plus dans ta réserve.",
                     "full": "Ton équipe est complète.",
                     "back_full": "La rangée arrière est complète.",
-                    "already": "Cet animal est déjà à cette place.",
+                    "already": "Cette créature est déjà à cette place.",
                 }.get(change.failure, "Impossible de modifier l'équipe.")
 
     async def remove_animal(self):
@@ -573,7 +573,7 @@ class CampView(AdventurePages, discord.ui.View):
                 self.notice = f"✅ {removed.name} a quitté l'équipe."
             else:
                 await session.rollback()
-                self.notice = "Cet animal n'est plus dans ton équipe."
+                self.notice = "Cette créature n'est plus dans ton équipe."
 
     async def items(self, session):
         owned = await items_of(session, self.scope, self.owner_id)
@@ -667,7 +667,7 @@ class CampView(AdventurePages, discord.ui.View):
                 await self.back_to_item()
             else:
                 await session.rollback()
-                self.notice = "Impossible : animal indisponible, déjà deux objets ou objet du même type."
+                self.notice = "Impossible : créature indisponible, déjà deux objets ou objet du même type."
 
     async def remove_item(self):
         async with SessionLocal() as session:

@@ -37,6 +37,35 @@ WORLDS = (
 )
 WORLD = {w.number: w for w in WORLDS}
 
+
+@dataclass(frozen=True)
+class Kind:
+    """What the players call a world's animals, in the forms the texts shared
+    by the worlds need. `e` makes an adjective or participle agree."""
+    one: str
+    the: str
+    this: str
+    none: str
+    many: str
+    it: str
+    e: str
+
+
+KINDS = {
+    1: Kind("un animal", "l'animal", "cet animal", "aucun animal", "animaux", "le", ""),
+    2: Kind("une créature", "la créature", "cette créature", "aucune créature", "créatures", "la", "e"),
+}
+
+
+def kind_in(scope: int) -> Kind:
+    """The words of a scope, the guild's id in world 1 and negative past it."""
+    return KINDS[1 if scope > 0 else 2]
+
+
+def capital(text: str) -> str:
+    return text[:1].upper() + text[1:]
+
+
 # Caches: a scope never changes, and only !world moves a player (it updates
 # _current), so both can live in memory for the bot's lifetime.
 _scopes: dict[tuple[int, int], int] = {}  # (guild id, world) → scope

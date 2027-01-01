@@ -122,7 +122,7 @@ class Admin(commands.Cog):
             needle = _fold(animal)
             found = next((a for a in animals if _fold(a.name) == needle), None)
             if found is None:
-                await ctx.send(f"Aucun animal ne s'appelle « {animal} ».", ephemeral=True)
+                await ctx.send(f"{worlds.capital(worlds.kind_in(gid).none)} ne s'appelle « {animal} ».", ephemeral=True)
                 return
             # Like a rescue: a new species may complete a collection, which
             # raises totem income, so bank what was earned at the old rate.
@@ -270,7 +270,7 @@ class Admin(commands.Cog):
             await session.commit()
         await ctx.send(
             f"{currency_word(1 if gid > 0 else 2).capitalize()}, rolls, claims, échanges, prestige et améliorations de {target.mention} "
-            "remis à zéro, et totems retirés, aventure annulée (les animaux sauvés restent dans la réserve).",
+            "remis à zéro, et totems retirés, aventure annulée (la réserve ne change pas).",
             ephemeral=True,
             allowed_mentions=discord.AllowedMentions.none(),
         )

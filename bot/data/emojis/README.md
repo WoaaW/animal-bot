@@ -86,5 +86,5 @@ même s'ils parlent encore de l'ancien item (le bot les retrouve par là).
 
 | Nom du fichier | Emoji actuel | Pour |
 |---|---|---|
-| `stat_puissance_patte` | 💪 | Puissance d'un animal |
+| `stat_puissance_patte` | 💪 | Puissance d'une créature |
 | `monnaie_rune` | 💠 | Runes, la monnaie du monde 2 |

@@ -99,7 +99,7 @@ class Wishes(commands.Cog):
             for a in animals
         ]
         if not lines:
-            lines = ["Vide ! Ajoute un animal avec `/wish add`."]
+            lines = [f"Vide ! Ajoute {worlds.kind_in(gid).one} avec `/wish add`."]
         title = f"Wishlist de {ctx.author.display_name} ({len(animals)}/{MAX_WISHES})"
         content = None
         if collection is not None:
@@ -126,7 +126,7 @@ class Wishes(commands.Cog):
             # The zones' bosses (bot/zones.py) are never rolled: nothing to wish for.
             found = _find([a for a in await worlds.pool(session, gid) if not a.boss], animal)
             if found is None:
-                what = "Aucun animal ni aucune collection" if collections_of(world) else "Aucun animal"
+                what = worlds.capital(worlds.KINDS[world].none) + (" ni aucune collection" if collections_of(world) else "")
                 await ctx.send(f"{what} ne s'appelle « {animal} ».")
                 return
             # Count then insert: two simultaneous adds could overshoot the cap
@@ -136,7 +136,7 @@ class Wishes(commands.Cog):
             )
             if count >= MAX_WISHES:
                 await ctx.send(
-                    f"Ta wishlist est pleine ({MAX_WISHES} animaux max) ! Retires-en un avec `/wish remove`.",
+                    f"Ta wishlist est pleine ({MAX_WISHES} {worlds.KINDS[world].many} max) ! Retires-en un{worlds.KINDS[world].e} avec `/wish remove`.",
                 )
                 return
             result = await session.execute(

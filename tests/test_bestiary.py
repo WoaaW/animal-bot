@@ -225,8 +225,8 @@ class ZodiacTests(DatabaseFileTests):
 
         with patch("bot.cogs.rolls.SessionLocal", self.sessions), patch("bot.cogs.profile.SessionLocal", self.sessions), patch("bot.cogs.totems.SessionLocal", self.sessions), \
                 patch("bot.db.SessionLocal", self.sessions):
-            self.assertEqual(await title(group="zodiaque"), "Signes du zodiaque (13) · 1 sauvés ici")
-            self.assertEqual(await title(group="mythique"), "Animaux mythiques (7) · 1 sauvés ici")  # no boss
+            self.assertEqual(await title(group="zodiaque"), "Signes du zodiaque (13) · 1 sauvé ici")
+            self.assertEqual(await title(group="mythique"), "Créatures mythiques (7) · 1 sauvée ici")  # no boss
             await Profile(None).profile.callback(Profile(None), ctx)
         view = ctx.send.await_args.kwargs["view"]
         view.stop()

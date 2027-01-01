@@ -37,7 +37,7 @@ def _animal_page(row: tuple[Rescue, Animal], number: int, total: int) -> discord
         )
     # Keeps the Wikipedia credit animal_embed sets.
     credit = f" · {embed.footer.text}" if embed.footer.text else ""
-    embed.set_footer(text=f"Animal {number}/{total}{credit}")
+    embed.set_footer(text=f"{'Animal' if animal.world == 1 else 'Créature'} {number}/{total}{credit}")
     return embed
 
 
@@ -147,6 +147,7 @@ class Profile(commands.Cog):
         rows = sorted((row for row in owned if row[0].in_reserve), key=_income, reverse=True) if totems_here else team
 
         collections = collections_of(world)  # none past the first world
+        kind = worlds.KINDS[world]
         badges = " ".join(m.badge for m in reached) or "Aucun pour l'instant"
         summary = discord.Embed(
             title=f"Profil de {target.display_name}",
@@ -171,7 +172,7 @@ class Profile(commands.Cog):
         tabs = {
             **({"Totems": chosen or [_empty("Aucun totem pour l'instant.")]} if totems_here else
                {"Équipe": chosen or [_empty("Aucune créature dans l'équipe pour l'instant.")]}),
-            "Réserve": animals if owned else [_empty("Aucun animal sauvé pour l'instant.")],
+            "Réserve": animals if owned else [_empty(f"{worlds.capital(kind.none)} sauvé{kind.e} pour l'instant.")],
             "Milestones": [Milestones._overview(target, species, pool, world)],
         }
         if collections:

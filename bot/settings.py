@@ -32,7 +32,7 @@ class Setting:
 SETTINGS = (
     Setting(
         "wish_notify", "Wishes", "⭐",
-        "Quand quelqu'un d'autre roll un animal de ta wishlist.",
+        "Quand quelqu'un d'autre roll une espèce de ta wishlist.",
         NOTIFY_CHOICES,
     ),
     Setting(
@@ -47,22 +47,22 @@ SETTINGS = (
     ),
     Setting(
         "multi_display", "Affichage des multi-rolls", "🗂️",
-        "Comment `/rc 5` affiche ses animaux.",
+        "Comment `/rc 5` affiche ses résultats.",
         (
             ("compact", "Fiches courtes, l'une après l'autre"),
             ("full", "Fiches complètes, l'une après l'autre"),
-            ("table", "Tableau avec un bouton par animal"),
+            ("table", "Tableau avec un bouton par roll"),
         ),
     ),
     Setting(
         "gifts", "Cadeaux reçus", "🎁",
-        "Quand on t'offre un animal sans rien demander en échange.",
+        "Quand on te fait un cadeau, sans rien demander en échange.",
         (("ask", "Me demander"), ("accept", "Accepter automatiquement"), ("refuse", "Refuser")),
     ),
     Setting(
         "wish_autoremove", "Wish sauvé", "🧹",
-        "Quand tu sauves un animal de ta wishlist.",
-        (("on", "Le retirer de ma wishlist"), ("off", "Le garder dans ma wishlist")),
+        "Quand tu sauves une espèce de ta wishlist.",
+        (("on", "La retirer de ma wishlist"), ("off", "La garder dans ma wishlist")),
     ),
 )
 SETTING_BY_KEY = {s.key: s for s in SETTINGS}

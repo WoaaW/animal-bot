@@ -127,12 +127,13 @@ def visible_upgrades(status: PlayerStatus) -> list[str]:
 def shop_embed(status: PlayerStatus) -> discord.Embed:
     next_luck = status.luck_level + 1
     world = 1 if status.first_world else 2
+    kind = worlds.KINDS[world]
     unlocks = [
         "???" if tier in HIDDEN_TIERS else f"**{RARITY_LABEL[tier]}**"
         for tier, level in RARITY_UNLOCK_LEVEL.items()
         if level == next_luck
     ]
-    luck_effect = f"Débloque : {', '.join(unlocks)}." if unlocks else "Un peu plus de chances pour les animaux rares."
+    luck_effect = f"Débloque : {', '.join(unlocks)}." if unlocks else f"Un peu plus de chances pour les {kind.many} rares."
     regen = format_wait(CLAIM_REGEN_SECONDS)
 
     embed = discord.Embed(
@@ -177,8 +178,8 @@ def shop_embed(status: PlayerStatus) -> discord.Embed:
     appeal_maxed = upgrade_maxed("appeal", status.appeal_level)
     fields["appeal"] = (
         f"🟣 Aura {'' if appeal_maxed else f'niveau {status.appeal_level + 1} '}— {_cost(status, 'appeal')}",
-        "Plus de chances de tirer des animaux avec une bonne aura. "
-        + (f"Dès le niveau {SIX_STAR_LEVEL}, les animaux **6 étoiles** ({SIX_STAR * (BASE_MAX_APPEAL + 1)}, "
+        f"Plus de chances de tirer des {kind.many} avec une bonne aura. "
+        + (f"Dès le niveau {SIX_STAR_LEVEL}, les {kind.many} **6 étoiles** ({SIX_STAR * (BASE_MAX_APPEAL + 1)}, "
            f"×{APPEAL[BASE_MAX_APPEAL + 1][1]} de revenu en {'totem' if status.first_world else 'aventure'}), jusqu'à {SIX_STAR_MAX_CHANCE} % au niveau {MAX_APPEAL_LEVEL}.\n")
         + f"Tes chances : {_format_appeal_odds(appeal_odds(status.appeal_level))}"
         + ("" if appeal_maxed else
@@ -190,7 +191,7 @@ def shop_embed(status: PlayerStatus) -> discord.Embed:
         f"🟠 Roll spécial — {_cost(status, 'special')}",
         (f"**{special}** rolls spéciaux" if special_maxed
          else f"{special} → **{special + 1}** roll{'s' if special else ''} spécia{'ux' if special else 'l'}")
-        + " à midi et à minuit, parmi les animaux du milestone de ton choix (`/rescue <groupe>`), en plus de tes rolls "
+        + f" à midi et à minuit, parmi les {kind.many} du milestone de ton choix (`/rescue <groupe>`), en plus de tes rolls "
         "habituels. Toujours **rare** ou mieux, avec plus de chances pour les raretés au-dessus.",
     )
     level = status.reroll_level
@@ -199,8 +200,8 @@ def shop_embed(status: PlayerStatus) -> discord.Embed:
         f"🔴 Re-roll — {_cost(status, 'reroll')}",
         (f"**{REROLL_CHANCE[level]} %**" if reroll_maxed
          else f"{REROLL_CHANCE[level]} % → **{REROLL_CHANCE[level + 1]} %**")
-        + " de chances, quand tu tires un animal que tu as déjà, d'en tirer un autre de la même rareté "
-        "(et du même groupe pour un roll spécial). Ça peut recommencer si le nouveau est aussi déjà à toi.",
+        + f" de chances, quand tu tires {kind.one} que tu as déjà, d'en tirer un{kind.e} autre de la même rareté "
+        "(et du même groupe pour un roll spécial). Ça peut recommencer si tu l'as déjà aussi.",
     )
     level = status.wish_boost_level
     wish_maxed = upgrade_maxed("wish", level)
@@ -208,8 +209,8 @@ def shop_embed(status: PlayerStatus) -> discord.Embed:
         f"🔶 Boost de wishlist — {_cost(status, 'wish')}",
         (f"**{WISH_BOOST_CHANCE[level]} %**" if wish_maxed
          else f"{WISH_BOOST_CHANCE[level]} % → **{WISH_BOOST_CHANCE[level + 1]} %**")
-        + " de chances, à chaque roll, de tomber sur un animal de ta `/wish list` de la rareté tirée "
-        "(s'il y en a un)." + (" Pas pour la collection souhaitée." if status.first_world else ""),
+        + f" de chances, à chaque roll, de tomber sur {kind.one} de ta `/wish list` de la rareté tirée "
+        f"(s'il y en a un{kind.e})." + (" Pas pour la collection souhaitée." if status.first_world else ""),
     )
     level = status.fossil_roll_level
     fossil_maxed = upgrade_maxed("fossil", level)

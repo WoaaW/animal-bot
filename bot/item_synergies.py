@@ -103,7 +103,7 @@ def suggestions(kind, loadouts, names=None):
     for rule in AFFINITIES:
         other = rule.right if kind == rule.left else rule.left if kind == rule.right else None
         if other in holders:
-            placement = {"same": " · même animal", "other": " · autre animal", "any": ""}[rule.placement]
+            placement = {"same": " · même créature", "other": " · autre créature", "any": ""}[rule.placement]
             carriers = ""
             if names:
                 labels = [names[i] for i in holders[other] if i in names]
