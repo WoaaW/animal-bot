@@ -23,7 +23,7 @@ from ..items import ITEM, ITEM_RARITIES, ITEMS_PER_ANIMAL, equip, equipped_on, i
 from ..models import Animal, Item, Rescue
 from ..ranks import progress_text, raise_rank, rank_plans
 from ..stats import STATS, ability_level, format_value, has_stats, power, power_emoji, profile_of, rank_of, stat_of
-from .adventure_pages import AdventurePages
+from .adventure_pages import CREATURES_MENU, AdventurePages
 from .fight_display import by_row
 from .fights import boss_line, catalogue_pages, closed_text, result_lines, show_fight, tries_text, zone_embed
 from .ranks import CHANGED, rank_embed
@@ -242,15 +242,21 @@ class CampView(AdventurePages, discord.ui.View):
                         style=discord.ButtonStyle.primary if page == self.page else discord.ButtonStyle.secondary,
                         disabled=page == self.page)
 
-    def pagination(self, count, row=3, name="index"):
+    def pagination(self, count, row=3, name="index", menu=None):
+        """The buttons turning the page. `menu`: their labels when they only
+        turn a select menu's: closed, it looks the same on every page, so they
+        say what they turn, with the page between them."""
         index = getattr(self, name)
+        before, after = menu or ("Précédent", "Suivant")
 
         async def move(delta):
             setattr(self, name, index + delta)
 
         if count > 1:
-            self.button("Précédent", lambda: move(-1), row=row, disabled=index == 0)
-            self.button("Suivant", lambda: move(1), row=row, disabled=index >= count - 1)
+            self.button(before, lambda: move(-1), row=row, disabled=index == 0, emoji="◀️" if menu else None)
+            if menu:
+                self.button(f"Menu : page {index + 1}/{count}", self.refresh, row=row, disabled=True)
+            self.button(after, lambda: move(1), row=row, disabled=index >= count - 1, emoji="▶️" if menu else None)
 
     async def owned(self, session, rescue_id=None):
         stmt = (
@@ -366,9 +372,8 @@ class CampView(AdventurePages, discord.ui.View):
                 option.label = f"{option.label[:94]} · ×{counts[r.id]}"
             options.append(option)
         self.choose(options, self.compose_team, f"Composer l'équipe (jusqu'à {size})", row=3, most=max(size, len(team)))
-        self.pagination(count, row=4)
-        embed.set_footer(text=(f"Menu : page {self.index + 1}/{count} · " if count > 1 else "")
-                         + (f"filtré sur « {self.query} » · " if self.query else "")
+        self.pagination(count, row=4, menu=CREATURES_MENU)
+        embed.set_footer(text=(f"Menu filtré sur « {self.query} » · " if self.query else "")
                          + "Coche ou décoche tes combattants dans le dernier menu.")
         return embed
 
@@ -460,7 +465,7 @@ class CampView(AdventurePages, discord.ui.View):
                 label=f"{label[:94]}" + (f" · ×{spare}" if spare > 1 else ""), value=str(item.id), emoji=icon,
                 description=text if len(text) <= 100 else text[:99] + "…", default=item in held))
         self.choose(options, self.dress, f"Choisir ses items (jusqu'à {ITEMS_PER_ANIMAL})", most=ITEMS_PER_ANIMAL)
-        self.pagination(count, name="item_index")
+        self.pagination(count, name="item_index", menu=("Items précédents", "Items suivants"))
 
     async def dress(self, ids):
         async with SessionLocal() as session:

@@ -18,6 +18,7 @@ from .rolls import color_of, format_appeal, format_number, format_wait, label_of
 COLOR = discord.Color.dark_green()
 CHANGED = "Ça avait changé entre-temps : rien n'a été fait."
 CHOICES = 25  # options a select menu holds
+CREATURES_MENU = "Créatures précédentes", "Créatures suivantes"  # turning a menu's page
 
 
 def place_name(land: int) -> str:
@@ -136,7 +137,7 @@ class AdventurePages:
                     f"{plain(power_emoji())} {power(r, a)}", f"{r.appeal} ★", label_of(a))))[:100])
             for r, a in shown
         ], pick_group, f"Composer le groupe (jusqu'à {size})", row=3, most=size)
-        self.pagination(pages, row=4)
+        self.pagination(pages, row=4, menu=CREATURES_MENU)
 
         milestones = milestone_bonus(len(await completed_milestones(session, self.scope, self.owner_id)))
         ranks = adventures.mastery(copies)

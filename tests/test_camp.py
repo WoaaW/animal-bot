@@ -435,7 +435,7 @@ class CampTests(support.DatabaseFileTests):
         await self.view.render()
         first = [int(o.value) for o in self.select(3).options]
         await self.pick(3, *first[:3])
-        await self.press_on("Suivant")
+        await self.press_on("Créatures suivantes")
         page = [int(o.value) for o in self.select(3).options]
         self.assertEqual(set(page) & set(first), set(first[:3]))
         self.assertEqual(self.ticked(3), set(first[:3]))
@@ -563,9 +563,11 @@ class CampTests(support.DatabaseFileTests):
         for page in range(3):
             self.fits(await self.view.render(), self.view)
             self.assertEqual(self.ticked(2), worn)
+            # The closed menu looks the same on every page: the buttons tell.
+            self.assertIn(f"Menu : page {page + 1}/3", [b.label for b in self.view.children if getattr(b, "label", None)])
             seen |= {int(o.value) for o in self.select(2).options}
             if page < 2:
-                await self.press_on("Suivant")
+                await self.press_on("Items suivants")
         self.assertEqual(seen, {self.item_id, *ids})
 
     async def test_menus_validated_at_the_same_time(self):
