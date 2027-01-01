@@ -12,7 +12,7 @@ from ..items import ITEMS_PER_ANIMAL
 from ..stats import MAX_RANK, PROFILE
 from ..teams import TANKS
 from ..worlds import WORLD
-from ..zones import FIGHTS_PER_ZONE, REPLAY_WINS, ZONES
+from ..zones import DAILY_TRIES, FIGHTS_PER_ZONE, REPLAY_WINS, ZONES
 
 
 def guide_embed(world: int) -> discord.Embed | None:
@@ -66,9 +66,9 @@ def guide_embed(world: int) -> discord.Embed | None:
     )
     embed.add_field(
         name="⚔️ 6. Traverse les zones",
-        value=f"{len(ZONES)} zones de {FIGHTS_PER_ZONE} combats, avec un boss au bout de chacune : "
-              "lis sa capacité avant de l'affronter. Perdre ne coûte rien. Chaque victoire rapporte des runes et un item, "
-              f"et {REPLAY_WINS} combats par jour se rejouent.",
+        value=f"{len(ZONES)} zones de {FIGHTS_PER_ZONE} combats, un boss au bout de chacune : "
+              f"lis bien sa capacité. Tu as {DAILY_TRIES} essais par jour sur ton prochain combat. "
+              f"Gagner rapporte des runes et un item, et {REPLAY_WINS} combats par jour se rejouent.",
         inline=False,
     )
     embed.add_field(

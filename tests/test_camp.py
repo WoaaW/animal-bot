@@ -28,6 +28,13 @@ def won_fight(team, enemies, rng=None):
     return simulate(team, enemies, rng)
 
 
+def lost_fight(team, enemies, rng=None):
+    """The real fight, against enemies that can't fall."""
+    for e in enemies:
+        e.hp = e.max_hp = 10**9
+    return simulate(team, enemies, rng)
+
+
 class PaginationTests(unittest.TestCase):
     def test_empty_and_out_of_range(self):
         self.assertEqual(page_slice([], 4), ([], 0, 1))
@@ -235,6 +242,35 @@ class CampTests(support.DatabaseFileTests):
         fight.assert_awaited_once()
         async with self.sessions() as session:
             self.assertEqual(await session.scalar(select(PlayerState.zone_level)), 1)
+
+    async def test_a_fight_closes_after_the_days_tries(self):
+        await self.add_enemies()
+        await self.make_team()
+        await self.view.open_fight(1)
+        with patch("bot.cogs.camp.show_fight", AsyncMock()) as fight, patch.object(zones, "simulate", lost_fight):
+            for left in reversed(range(zones.DAILY_TRIES)):
+                embed = await self.view.render()
+                self.assertIn("Combattre", self.labels())
+                self.assertIn(f"{left + 1}/{zones.DAILY_TRIES} essai", self.field(embed, "Essais"))
+                await self.view.fight()
+                self.assertIn("Défaite", self.view.notice)
+            embed = await self.view.render()
+            self.assertIn("Combattre", self.labels(disabled=True))
+            self.assertIn("rouvre <t:", self.field(embed, "Essais"))
+            await self.view.fight()  # a click from a screen drawn before
+            self.assertIn("rouvre <t:", self.view.notice)
+        self.assertEqual(fight.await_count, zones.DAILY_TRIES)
+        await self.view.go("home")
+        self.assertIn("rouvre <t:", self.field(await self.view.render(), "Tes activités"))
+        await self.view.go("zones")
+        self.assertIn("⏳", (await self.view.render()).description)
+        with patch.object(zones, "today", return_value=zones.today() + 1):
+            await self.view.open_fight(1)
+            await self.view.render()
+            self.assertIn("Combattre", self.labels())
+
+    def field(self, embed, name):
+        return next(f.value for f in embed.fields if name in f.name)
 
     async def test_result_kept_when_the_fight_cannot_be_shown(self):
         await self.add_enemies()

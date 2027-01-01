@@ -201,6 +201,9 @@ class PlayerState(Base):
     zone_level: Mapped[int] = mapped_column(default=0, server_default="0")
     replay_wins: Mapped[int] = mapped_column(default=0, server_default="0")
     replay_day: Mapped[int] = mapped_column(default=0, server_default="0")
+    # Defeats on the next level on zone_loss_day (same days), back to 0 once it's won.
+    zone_losses: Mapped[int] = mapped_column(default=0, server_default="0")
+    zone_loss_day: Mapped[int] = mapped_column(default=0, server_default="0")
     # Shop level of the fragments found in rolls (FOSSIL_ROLL_CHANCE).
     fossil_roll_level: Mapped[int] = mapped_column(default=0, server_default="0")
 

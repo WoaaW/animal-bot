@@ -24,7 +24,7 @@ from ..models import Animal, Item, Rescue
 from ..ranks import progress_text, raise_rank, rank_plans
 from ..stats import STATS, ability_level, format_value, has_stats, power, power_emoji, profile_of, rank_of, stat_of
 from .adventure_pages import AdventurePages
-from .fights import boss_line, catalogue_pages, result_lines, show_fight, zone_embed
+from .fights import boss_line, catalogue_pages, closed_text, result_lines, show_fight, tries_text, zone_embed
 from .ranks import CHANGED, rank_embed
 from .world_guide import guide_embed
 from .rolls import RARITY_COLOR, RARITY_LABEL, _fold, color_of, credit_of, format_appeal, format_number, label_of, species_of
@@ -281,12 +281,12 @@ class CampView(AdventurePages, discord.ui.View):
                    Animal.world == self.world, ~Animal.boss)
         )
         total = await session.scalar(select(func.count(Animal.id)).where(Animal.world == self.world, ~Animal.boss))
-        won, replays = await zones.progress(session, self.scope, self.owner_id)
+        won, replays, tries = await zones.progress(session, self.scope, self.owner_id)
         team = await teams.team_of(session, self.scope, self.owner_id)
         following = zones.code(won + 1) if won < zones.LAST_LEVEL else None
         ready = (
             "🐾 forme ton équipe" if not team
-            else f"prochain **{following}**" if following else "toutes les zones vaincues 👑"
+            else f"prochain **{following}** ({tries_text(tries)})" if following else "toutes les zones vaincues 👑"
         ) + f" · {replays}/{zones.REPLAY_WINS} rejoués avec butin"
         rolls = f"{status.rolls_left}/{status.max_rolls}" + (f" (+{status.bonus_rolls} bonus)" if status.bonus_rolls else "")
         embed = discord.Embed(title=f"🏕️ {worlds.WORLD[self.world].name} — Campement",
@@ -669,19 +669,20 @@ class CampView(AdventurePages, discord.ui.View):
         self.notice = "✅ Objet remis dans le sac." if done else "Cet objet n'est plus équipé."
 
     async def zones_page(self, session):
-        won, replays = await zones.progress(session, self.scope, self.owner_id)
+        state = await zones.progress(session, self.scope, self.owner_id)
+        won = state.won
         animals = await zones.zone_animals(session)
         following = min(won + 1, zones.LAST_LEVEL)
         if self.zone is None:  # where the player is
             self.zone = zones.place(following)[0]
-        embed = zone_embed(self.zone, won, replays, animals)
+        embed = zone_embed(self.zone, state, animals)
         first = zones.level_of(self.zone, 1)
         if won + 1 >= first:
             self.button(f"Combat {zones.code(following)}", lambda: self.open_fight(following), emoji="⚔️",
                         style=discord.ButtonStyle.danger)
             self.choose([
                 discord.SelectOption(label=f"{zones.code(n)} · {zones.enemies_text(n, animals)}"[:100], value=str(n),
-                                     emoji="✅" if n <= won else "⚔️")
+                                     emoji="✅" if n <= won else "⚔️" if state.tries else "⏳")
                 for n in range(first, min(first + zones.FIGHTS_PER_ZONE, won + 2, zones.LAST_LEVEL + 1))
             ], self.open_fight, "Choisir un combat")
 
@@ -700,7 +701,8 @@ class CampView(AdventurePages, discord.ui.View):
 
     async def fight_page(self, session):
         level = self.selected
-        won, replays = await zones.progress(session, self.scope, self.owner_id)
+        state = await zones.progress(session, self.scope, self.owner_id)
+        won, replays, tries = state
         animals = await zones.zone_animals(session)
         team = await teams.team_of(session, self.scope, self.owner_id)
         zone = zones.zone_of(level)
@@ -722,8 +724,10 @@ class CampView(AdventurePages, discord.ui.View):
         away = [(r, a) for r, a in team if adventures.is_away(r)]
         if away:
             embed.add_field(name="Pas de combat pour l'instant", value=adventures.away_text(away, f"{PREFIX}adventure"), inline=False)
+        if level == won + 1:
+            embed.add_field(name="🎯 Essais", value=tries_text(tries) if tries else closed_text(level, state), inline=False)
         self.button("Combattre", self.fight, style=discord.ButtonStyle.danger, emoji="⚔️",
-                    disabled=not team or bool(away) or level > won + 1)
+                    disabled=not team or bool(away) or not state.is_open(level))
         if level <= won and level < zones.LAST_LEVEL:
             self.button(f"Combat {zones.code(level + 1)}", lambda: self.open_fight(level + 1), emoji="➡️")
         self.button("Retour", self.back_to_zones)
@@ -748,9 +752,10 @@ class CampView(AdventurePages, discord.ui.View):
                 self.notice = adventures.away_text(away, f"{PREFIX}adventure")  # before the rollback forgets them
                 await session.rollback()
                 return
+            state = await zones.progress(session, self.scope, self.owner_id)
             outcome = await zones.fight(session, self.scope, self.owner_id, team, self.selected)
         if outcome is None:
-            self.notice = "Ce combat est encore verrouillé."
+            self.notice = closed_text(self.selected, state)
             return
         try:
             await show_fight(self.ctx, outcome)

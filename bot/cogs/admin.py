@@ -235,7 +235,7 @@ class Admin(commands.Cog):
             await zones.set_progress(session, gid, target.id, number - 1)
             await session.commit()
         await ctx.send(
-            f"Le prochain combat de {target.mention} est le {zones.code(number)} (rejeux du jour remis à zéro).",
+            f"Le prochain combat de {target.mention} est le {zones.code(number)} (rejeux et essais du jour remis à zéro).",
             ephemeral=True, allowed_mentions=discord.AllowedMentions.none(),
         )
 

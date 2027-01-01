@@ -189,6 +189,32 @@ def boss_line(abilities: tuple[str, ...], start: str = "") -> str:
     return f"{start}{ability_text(ability)}" if ability else ""
 
 
+def tries_text(tries: int) -> str:
+    """Today's tries left on a player's next fight, in a few words."""
+    if not tries:
+        return f"rouvre <t:{zones.tomorrow()}:R>"
+    return f"{tries}/{zones.DAILY_TRIES} essai{'s' if tries > 1 else ''} aujourd'hui"
+
+
+def after_defeat(tries: int | None) -> str:
+    """`tries` left today on that fight; None for one already won."""
+    if tries is None:
+        return "Perdre un combat déjà gagné ne coûte rien."
+    if not tries:
+        return (f"⏳ C'était ton dernier essai du jour sur ce combat : il rouvre <t:{zones.tomorrow()}:R>. "
+                "D'ici là, renforce ton équipe ou rejoue un combat déjà gagné.")
+    return (f"Encore **{tries} essai{'s' if tries > 1 else ''}** aujourd'hui sur ce combat : "
+            "change ton équipe ou tes items avant d'y retourner.")
+
+
+def closed_text(level: int, state: zones.Progress) -> str:
+    """Why a fight of the list can't be launched."""
+    if level > state.won + 1:
+        return f"Le combat {zones.code(level)} est encore verrouillé : gagne d'abord les précédents."
+    return (f"⏳ Tes {zones.DAILY_TRIES} essais du jour sur le combat {zones.code(level)} sont passés : "
+            f"il rouvre <t:{zones.tomorrow()}:R>. D'ici là, renforce ton équipe ou rejoue un combat déjà gagné.")
+
+
 def result_lines(outcome: zones.FightOutcome) -> list[str]:
     """What a fight's end tells: the result, what it pays and what comes next."""
     result, level = outcome.result, outcome.level
@@ -199,8 +225,7 @@ def result_lines(outcome: zones.FightOutcome) -> list[str]:
             "Tous tes animaux sont tombés." if not any(f.alive for f in result.team)
             else f"Les {MAX_ROUNDS} tours sont passés."
         )
-        return [f"💀 **Défaite.** {why} Il restait {share} % des PV adverses.",
-                "Perdre ne coûte rien : change ton équipe ou tes items, et retente ta chance."]
+        return [f"💀 **Défaite.** {why} Il restait {share} % des PV adverses.", after_defeat(outcome.tries_left)]
     lines = [f"🏆 **Victoire !** Combat {zones.code(level)} " + ("remporté." if outcome.first else "regagné.")]
     if outcome.items:
         loot = " · ".join(format_item(i, RARITY_LABEL) for i in outcome.items)
@@ -219,8 +244,9 @@ def result_lines(outcome: zones.FightOutcome) -> list[str]:
     return lines
 
 
-def zone_embed(number: int, won: int, replays: int, animals: dict[str, Animal]) -> discord.Embed:
-    """A zone's fights for a player whose last level won is `won`."""
+def zone_embed(number: int, state: zones.Progress, animals: dict[str, Animal]) -> discord.Embed:
+    """A zone's fights for a player at `state`."""
+    won = state.won
     zone = zones.ZONES[number - 1]
     first = zones.level_of(number, 1)
     title = f"Zone {number}/{len(zones.ZONES)}"
@@ -231,16 +257,16 @@ def zone_embed(number: int, won: int, replays: int, animals: dict[str, Animal]) 
         )
     lines = []
     for level in range(first, first + zones.FIGHTS_PER_ZONE):
-        mark = "✅" if level <= won else "⚔️" if level == won + 1 else "🔒"
+        mark = "✅" if level <= won else "🔒" if level > won + 1 else "⚔️" if state.tries else "⏳"
         text = f"{mark} `{zones.code(level)}` {zones.enemies_text(level, animals)}"
-        lines.append(f"**{text}**" if level == won + 1 else text)
+        lines.append(f"**{text}** · {tries_text(state.tries)}" if level == won + 1 else text)
     embed = discord.Embed(title=f"{zone.emoji} {title} · {zone.name}", description="\n".join(lines), color=ZONE_COLOR)
     embed.add_field(
         name="🎁 Butin",
         value=f"1re victoire : **{format_number(zone.berries)}** {currency(2)} et 1 item "
               f"(boss : {format_number(zone.berries * zones.BOSS_BERRIES)} et {zones.BOSS_ITEMS} items)\n"
               f"Combat rejoué : {format_number(zone.berries * zones.REPLAY_BERRIES_PCT // 100)} et 1 item, "
-              f"encore {replays}/{zones.REPLAY_WINS} fois aujourd'hui\n"
+              f"encore {state.replays}/{zones.REPLAY_WINS} fois aujourd'hui\n"
               f"{_odds_line(zone.drops)}",
         inline=False,
     )
@@ -408,14 +434,14 @@ class Fights(commands.Cog):
             gid = await self._scope(session, ctx)
             if gid is None:
                 return
-            won, replays = await zones.progress(session, gid, ctx.author.id)
+            state = await zones.progress(session, gid, ctx.author.id)
             animals = await zones.zone_animals(session)
         if number is None:
-            number = zones.place(min(won + 1, zones.LAST_LEVEL))[0]
+            number = zones.place(min(state.won + 1, zones.LAST_LEVEL))[0]
         if not 1 <= number <= len(zones.ZONES):
             await ctx.send(f"Il y a {len(zones.ZONES)} zones : `{PREFIX}zones 1` à `{PREFIX}zones {len(zones.ZONES)}`.")
             return
-        embed = zone_embed(number, won, replays, animals)
+        embed = zone_embed(number, state, animals)
         embed.set_footer(text=f"{PREFIX}fight : le prochain combat · {PREFIX}fight 1-3 : en rejouer un · {PREFIX}zones <numéro>")
         await ctx.send(embed=embed)
 
@@ -440,12 +466,12 @@ class Fights(commands.Cog):
                 await session.rollback()
                 await ctx.send(refusal)
                 return
+            state = await zones.progress(session, gid, ctx.author.id)
             if level is None:
-                won, _ = await zones.progress(session, gid, ctx.author.id)
-                level = min(won + 1, zones.LAST_LEVEL)
+                level = min(state.won + 1, zones.LAST_LEVEL)
             outcome = await zones.fight(session, gid, ctx.author.id, team, level)
         if outcome is None:
-            await ctx.send(f"Le combat {zones.code(level)} est encore verrouillé : gagne d'abord les précédents (`{PREFIX}zones`).")
+            await ctx.send(f"{closed_text(level, state)} (`{PREFIX}zones`)")
             return
         await show_fight(ctx, outcome)
 

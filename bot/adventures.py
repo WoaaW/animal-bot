@@ -314,7 +314,7 @@ async def depart(session, scope: int, user_id: int, land: int, hours: int, ids: 
     row = await current(session, scope, user_id)
     if state(row) != "none":
         return Departure("busy", row)
-    won, _ = await zones.progress(session, scope, user_id)
+    won = (await zones.progress(session, scope, user_id)).won
     if hours not in DURATIONS or not 0 <= land < lands_open(won):
         return Departure("land")
     status = await get_status(session, scope, user_id)

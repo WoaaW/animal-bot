@@ -5,8 +5,11 @@ roll, alone or in groups; the last is its boss, an animal set apart
 used here are kept for the group raids planned once the last zone is won.
 
 A player's progress is one number, the last level won (PlayerState.zone_level,
-1 to LAST_LEVEL): they can fight any level up to the next one, as often as
-they like. Losing costs nothing. The first win of a level pays its berries
+1 to LAST_LEVEL): they can fight any level up to the next one. The next one
+closes until the following day after DAILY_TRIES defeats, so that a team too
+weak can't be thrown at it until luck lets it through; winning it opens the
+following one with all its tries. Losing costs nothing else, and the levels
+already won are fought as often as they like. The first win of a level pays its berries
 and an item (two, and twice the berries, for a boss); winning again pays
 REPLAY_BERRIES_PCT of the berries and an item, REPLAY_WINS times a day.
 
@@ -18,7 +21,8 @@ import random
 import re
 from collections import Counter
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, time, timedelta
+from typing import NamedTuple
 
 from sqlalchemy import case, or_, select, update
 
@@ -31,6 +35,7 @@ from .models import Animal, Item, PlayerState
 FIGHTS_PER_ZONE = 7
 REPLAY_WINS = 3  # rewarded wins on levels already won, per day (in Belgium)
 REPLAY_BERRIES_PCT = 50
+DAILY_TRIES = 3  # defeats on the next level before it closes until tomorrow
 BOSS_ITEMS, BOSS_BERRIES = 2, 2  # a boss's first win: items, and times the berries
 # A boss among others has more hit points and hits harder than they do.
 BOSS_HP, BOSS_DAMAGE = 2.0, 1.3
@@ -213,29 +218,47 @@ class FightOutcome:
     items: list[Item] = field(default_factory=list)
     berries: int = 0
     replays_left: int = 0  # rewarded wins left today on levels already won
+    tries_left: int | None = None  # after a defeat on the next level: today's tries left
 
 
 def today() -> int:
     return datetime.now(SPECIAL_ROLL_TZ).date().toordinal()
 
 
-async def progress(session, scope: int, user_id: int) -> tuple[int, int]:
-    """(last level won, rewarded replays left today)."""
+def tomorrow() -> int:
+    """Timestamp of the next midnight in Belgium, when replays and tries come back."""
+    day = datetime.now(SPECIAL_ROLL_TZ).date() + timedelta(days=1)
+    return int(datetime.combine(day, time(), tzinfo=SPECIAL_ROLL_TZ).timestamp())
+
+
+class Progress(NamedTuple):
+    won: int = 0  # the last level won
+    replays: int = REPLAY_WINS  # rewarded replays left today
+    tries: int = DAILY_TRIES  # tries left today on the next level
+
+    def is_open(self, level: int) -> bool:
+        return 1 <= level <= min(self.won + 1, LAST_LEVEL) and (level <= self.won or self.tries > 0)
+
+
+async def progress(session, scope: int, user_id: int) -> Progress:
     row = (await session.execute(
-        select(PlayerState.zone_level, PlayerState.replay_wins, PlayerState.replay_day)
+        select(PlayerState.zone_level, PlayerState.replay_wins, PlayerState.replay_day,
+               PlayerState.zone_losses, PlayerState.zone_loss_day)
         .where(PlayerState.guild_id == scope, PlayerState.user_id == user_id)
     )).first()
     if row is None:
-        return 0, REPLAY_WINS
-    return row.zone_level, REPLAY_WINS - (row.replay_wins if row.replay_day == today() else 0)
+        return Progress()
+    day = today()
+    return Progress(row.zone_level, REPLAY_WINS - (row.replay_wins if row.replay_day == day else 0),
+                    max(0, DAILY_TRIES - (row.zone_losses if row.zone_loss_day == day else 0)))
 
 
 async def set_progress(session, scope: int, user_id: int, won: int) -> None:
-    """For /admin: the last level won, with today's replays back. Doesn't commit."""
+    """For /admin: the last level won, with today's replays and tries back. Doesn't commit."""
     await add_points(session, scope, user_id, 0)  # creates the row
     await session.execute(
         update(PlayerState).where(PlayerState.guild_id == scope, PlayerState.user_id == user_id)
-        .values(zone_level=won, replay_wins=0, replay_day=0).execution_options(synchronize_session=False)
+        .values(zone_level=won, replay_wins=0, replay_day=0, zone_losses=0, zone_loss_day=0).execution_options(synchronize_session=False)
     )
 
 
@@ -247,10 +270,10 @@ async def fight(session, scope: int, user_id: int, team, level: int,
                 rng: random.Random | None = None) -> FightOutcome | None:
     """Fight a level with `team` (teams.fighting_team's, whose lock makes the
     progress read here still true at the commit). None if the level is still
-    locked. Commits."""
-    won, _ = await progress(session, scope, user_id)
+    locked, or closed until tomorrow. Commits."""
+    before = await progress(session, scope, user_id)
     animals = await zone_animals(session)
-    if not 1 <= level <= min(won + 1, LAST_LEVEL) or any(n not in animals for n in fight_of(level).enemies):
+    if not before.is_open(level) or any(n not in animals for n in fight_of(level).enemies):
         await session.rollback()
         return None
     zone = zone_of(level)
@@ -259,7 +282,8 @@ async def fight(session, scope: int, user_id: int, team, level: int,
     mine = (PlayerState.guild_id == scope, PlayerState.user_id == user_id)
     if result.won:
         gained = await session.execute(
-            update(PlayerState).where(*mine, PlayerState.zone_level == level - 1).values(zone_level=level)
+            update(PlayerState).where(*mine, PlayerState.zone_level == level - 1)
+            .values(zone_level=level, zone_losses=0)  # the next level has all its tries
             .execution_options(synchronize_session=False)
         )
         outcome.first = gained.rowcount == 1
@@ -285,6 +309,17 @@ async def fight(session, scope: int, user_id: int, team, level: int,
             await add_points(session, scope, user_id, outcome.berries)
         for _ in range(items):
             outcome.items.append(await give_item(session, scope, user_id, drop_rarity(zone, rng)))
-    outcome.replays_left = (await progress(session, scope, user_id))[1]
+    else:
+        day = today()
+        await session.execute(
+            update(PlayerState).where(*mine, PlayerState.zone_level == level - 1)  # not a level already won
+            .values(zone_losses=case((PlayerState.zone_loss_day == day, PlayerState.zone_losses + 1), else_=1),
+                    zone_loss_day=day)
+            .execution_options(synchronize_session=False)
+        )
+    after = await progress(session, scope, user_id)
+    outcome.replays_left = after.replays
+    if not result.won and level > after.won:
+        outcome.tries_left = after.tries
     await session.commit()
     return outcome

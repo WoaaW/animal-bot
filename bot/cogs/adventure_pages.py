@@ -67,7 +67,7 @@ class AdventurePages:
 
     async def _plan(self, session, row):
         status = await get_status(session, self.scope, self.owner_id)
-        won, _ = await progress(session, self.scope, self.owner_id)
+        won = (await progress(session, self.scope, self.owner_id)).won
         copies = await adventures.copies_of(session, self.scope, self.owner_id)
         size, lands = status.max_reserve, adventures.lands_open(won)
         if not copies:

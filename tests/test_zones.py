@@ -3,6 +3,7 @@ fights launched at the same time."""
 import asyncio
 import unittest
 from collections import Counter
+from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -100,7 +101,12 @@ class ProgressTests(DatabaseFileTests):
         async with self.sessions() as session:
             scope = scope or self.scope
             items = await session.scalar(select(func.count(Item.id)).where(Item.guild_id == scope, Item.user_id == user))
-            return (*await zones.progress(session, scope, user), (await get_status(session, scope, user)).points, items)
+            won, replays, _ = await zones.progress(session, scope, user)
+            return won, replays, (await get_status(session, scope, user)).points, items
+
+    async def tries(self, user=1):
+        async with self.sessions() as session:
+            return (await zones.progress(session, self.scope, user)).tries
 
     async def place(self, won):
         async with self.sessions() as session:
@@ -126,13 +132,69 @@ class ProgressTests(DatabaseFileTests):
                 self.assertEqual((await self.state())[1], 3)
                 self.assertEqual((await self.fight(1)).replays_left, 2)
 
-    async def test_losing_costs_nothing(self):
+    async def test_losing_only_costs_a_try(self):
         await self.place(3)
         with settled(False):
-            for level in (4, 2):
+            for level, left in ((4, zones.DAILY_TRIES - 1), (2, None)):
                 outcome = await self.fight(level)
-                self.assertEqual((outcome.result.won, outcome.berries, outcome.items, outcome.first), (False, 0, [], False))
+                self.assertEqual((outcome.result.won, outcome.berries, outcome.items, outcome.first, outcome.tries_left),
+                                 (False, 0, [], False, left))
         self.assertEqual(await self.state(), (3, 3, 0, 0))
+        self.assertEqual(await self.tries(), zones.DAILY_TRIES - 1)  # none for the level already won
+
+    async def test_the_next_level_closes_until_tomorrow(self):
+        await self.place(3)
+        with settled(False):
+            self.assertEqual([(await self.fight(4)).tries_left for _ in range(zones.DAILY_TRIES)],
+                             list(reversed(range(zones.DAILY_TRIES))))
+            self.assertIsNone(await self.fight(4))
+            self.assertIsNotNone(await self.fight(3))  # the others stay open, and lost as often as wanted
+            self.assertEqual((await self.tries(), await self.tries(user=2)), (0, zones.DAILY_TRIES))
+        with settled(True):
+            self.assertIsNone(await self.fight(4))
+            self.assertEqual(len((await self.fight(3)).items), 1)
+            self.assertEqual((await self.state())[0], 3)
+            with patch.object(zones, "today", return_value=zones.today() + 1):
+                self.assertEqual(await self.tries(), zones.DAILY_TRIES)
+                self.assertTrue((await self.fight(4)).first)
+
+    async def test_yesterdays_defeats_are_forgotten(self):
+        with settled(False):
+            await self.fight(1)
+            await self.fight(1)
+            with patch.object(zones, "today", return_value=zones.today() + 1):
+                self.assertEqual((await self.fight(1)).tries_left, zones.DAILY_TRIES - 1)
+
+    async def test_a_win_opens_the_next_level_with_all_its_tries(self):
+        with settled(False):
+            for _ in range(zones.DAILY_TRIES - 1):
+                await self.fight(1)
+        with settled(True):
+            outcome = await self.fight(1)
+            self.assertEqual((outcome.first, outcome.tries_left), (True, None))
+            self.assertEqual(await self.tries(), zones.DAILY_TRIES)
+        with settled(False):
+            self.assertEqual((await self.fight(2)).tries_left, zones.DAILY_TRIES - 1)
+        with settled(True):  # winning again an old one doesn't
+            await self.fight(1)
+        self.assertEqual(await self.tries(), zones.DAILY_TRIES - 1)
+        await self.place(1)  # /admin zone does
+        self.assertEqual(await self.tries(), zones.DAILY_TRIES)
+
+    async def test_simultaneous_defeats_stop_at_the_limit(self):
+        with settled(False):
+            outcomes = await asyncio.gather(*(self.fight(1) for _ in range(zones.DAILY_TRIES + 3)))
+        played = [o.tries_left for o in outcomes if o]
+        self.assertEqual(sorted(played), list(range(zones.DAILY_TRIES)))
+        self.assertEqual(await self.tries(), 0)
+
+    def test_tomorrow_is_midnight_in_belgium(self):
+        for now, midnight in (((2027, 1, 1, 23, 59), (2027, 1, 2)), ((2027, 1, 2, 0, 0), (2027, 1, 3)),
+                              ((2027, 3, 28, 1, 30), (2027, 3, 29)), ((2027, 10, 31, 12, 0), (2027, 11, 1))):  # clock changes
+            with patch.object(zones, "datetime", wraps=datetime) as clock:
+                clock.now.return_value = datetime(*now, tzinfo=zones.SPECIAL_ROLL_TZ)
+                clock.combine = datetime.combine
+                self.assertEqual(datetime.fromtimestamp(zones.tomorrow(), zones.SPECIAL_ROLL_TZ).replace(tzinfo=None), datetime(*midnight))
 
     async def test_only_up_to_the_next_level(self):
         with settled(True):
@@ -207,11 +269,32 @@ class ProgressTests(DatabaseFileTests):
             self.assertIn(answer, text)
             self.assertEqual(played, [])
 
+    async def test_a_closed_fight_is_explained(self):
+        await self.place(9)
+        with settled(False):
+            outcomes = [(await self.command("fight"))[1][0] for _ in range(zones.DAILY_TRIES)]
+            told = [fights_cog.result_lines(o)[1] for o in outcomes]
+            self.assertIn("**2 essais**", told[0])
+            self.assertIn("**1 essai**", told[1])
+            self.assertIn("dernier essai", told[2])
+            for words in ((), ("2-3",)):
+                [text], played = await self.command("fight", *words)
+                self.assertEqual(played, [])
+                self.assertIn("essais du jour sur le combat 2-3", text)
+                self.assertRegex(text, r"<t:\d+:R>")
+            [text], _ = await self.command("fight", "2-4")
+            self.assertIn("verrouillé", text)
+            _, [outcome] = await self.command("fight", "1-1")
+            self.assertIn("ne coûte rien", fights_cog.result_lines(outcome)[1])
+        [embed], _ = await self.command("zones")
+        self.assertEqual([embed.description.count(m) for m in ("✅", "⚔️", "⏳", "🔒")], [2, 0, 1, 4])
+        self.assertRegex(embed.description, r"rouvre <t:\d+:R>")
+
     async def test_zones_command(self):
         await self.place(9)
         [embed], _ = await self.command("zones")
         self.assertIn("Zone 2/7", embed.title)
-        self.assertEqual([embed.description.count(m) for m in ("✅", "⚔️", "🔒")], [2, 1, 4])
+        self.assertEqual([embed.description.count(m) for m in ("✅", "⚔️", "🔒", "3/3 essais")], [2, 1, 4, 1])
         [embed], _ = await self.command("zones", 5)
         self.assertIn("???", embed.title)
         [text], _ = await self.command("zones", 8)
