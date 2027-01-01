@@ -119,7 +119,7 @@ class ViewTests(unittest.IsolatedAsyncioTestCase):
         self.summary = discord.Embed(title="Récap")
 
     async def press(self, view, button):
-        click = SimpleNamespace(user=SimpleNamespace(id=1), response=SimpleNamespace(edit_message=AsyncMock()))
+        click = SimpleNamespace(user=SimpleNamespace(id=1), message=SimpleNamespace(attachments=[]), response=SimpleNamespace(edit_message=AsyncMock()))
         await button.callback(click)
         return click.response.edit_message.await_args.kwargs["embed"].title
 
@@ -143,7 +143,7 @@ class ViewTests(unittest.IsolatedAsyncioTestCase):
     async def test_the_summary_is_left_at_the_end(self):
         view = FightView(1, self.pages, self.summary)
         self.addCleanup(view.stop)
-        view.message = SimpleNamespace(edit=AsyncMock())
+        view.message = SimpleNamespace(edit=AsyncMock(), attachments=[])
         await view.on_timeout()
         view.message.edit.assert_awaited_once_with(embed=self.summary, view=None)
         view.message.edit.side_effect = discord.NotFound(MagicMock(status=404), "deleted")

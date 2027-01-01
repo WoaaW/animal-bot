@@ -1,7 +1,7 @@
 """How a fight is told (bot/combat.py plays it whole, `show_fight` in
-fights.py posts it at once, without animation): one page per round, with
-every action in order and the hit points at its end, and a summary of the
-whole fight. Works for any number of enemies (FightResult.enemies). Not a cog."""
+fights.py posts it), under its GIF (bot/fight_gif.py) if there is one: one
+page per round, with every action in order and the hit points at its end, and
+a summary of the whole fight. Works for any number of enemies (FightResult.enemies). Not a cog."""
 
 from dataclasses import dataclass, field
 

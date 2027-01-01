@@ -514,6 +514,7 @@ class AbilityTests(unittest.TestCase):
         result = play(who("Hellmane"), rounds=2)
         self.near(hits_by(result, "Hellmane"), [hit(100 * (1 + h.atk)), hit(100 * (1 + 2 * h.atk))])
         self.assertEqual(result.rounds[0].team_hp, [1000 - HIT - 1000 * h.cost])
+        self.assertEqual(result.rounds[0].events[-1].hp[0], result.rounds[0].team_hp[0])  # and the log says so
 
     def test_basaltor(self):
         result = play(who("Basaltor"), foes=[boss(), boss()], rounds=3)

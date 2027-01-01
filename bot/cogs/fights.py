@@ -4,15 +4,17 @@ past the first: !team, !zones, !fight, !items.
 Prefix-only and silent in the first world, like !world: a slash command
 would show up in everyone's list, even those with no second world."""
 
-
+import asyncio
+import io
+import logging
 from collections import Counter
 
 import discord
 from discord.ext import commands
 from sqlalchemy import select
 
-from .. import adventures, teams, worlds, zones
-from ..bestiary import ABILITIES, ability_of, ability_text
+from .. import adventures, fight_gif, teams, worlds, zones
+from ..bestiary import ABILITIES, HABITATS, ability_of, ability_text
 from ..combat import (
     BACK, FRONT, MAX_BACK, MAX_ROUNDS, ROW_LABEL, team_slots, working_items,
 )
@@ -29,6 +31,8 @@ from .detail_view import DetailView
 from .rolls import (
     RARITY_COLOR, RARITY_LABEL, _fold, format_appeal, format_number, paginate_sections, send_pages,
 )
+
+log = logging.getLogger(__name__)
 
 ITEMS_PER_PAGE = 12  # !items: lines, section headers included, each item taking two on screen
 MAX_IDS_SHOWN = 5    # numbers listed for identical items
@@ -116,11 +120,13 @@ def catalogue_pages(owned: list[Item]) -> list[discord.Embed]:
 
 
 class FightView(discord.ui.View):
-    """A fight's rounds, one page each, and a button for its summary."""
+    """A fight's rounds, one page each, and a button for its summary. Its GIF,
+    if there is one, stays above whatever page is open."""
 
     def __init__(self, owner_id: int, pages: list[discord.Embed], summary: discord.Embed):
         super().__init__(timeout=900)
         self.owner_id, self.pages, self.summary = owner_id, pages, summary
+        self.has_gif = False
         self.index = 0
         self.whole = not pages  # showing the summary
         self.message = None
@@ -141,9 +147,22 @@ class FightView(discord.ui.View):
             return False
         return True
 
+    def animated(self, opening: discord.Embed):
+        """The fight will be seen: start on its result. Without the boss's
+        picture, as the message's files are then the GIF alone."""
+        for page in (*self.pages, self.summary):
+            page.set_thumbnail(url=None)
+        self.pages.insert(0, opening)
+        self.has_gif = True
+        self._sync()
+
+    def _files(self, message: discord.Message) -> dict:
+        """What an edit needs to leave the GIF there (see bot/pictures.py)."""
+        return {"attachments": list(message.attachments)} if self.has_gif else {}
+
     async def _show(self, interaction: discord.Interaction):
         self._sync()
-        await interaction.response.edit_message(embed=self.embed, view=self)
+        await interaction.response.edit_message(embed=self.embed, view=self, **self._files(interaction.message))
 
     @discord.ui.button(emoji="◀️", style=discord.ButtonStyle.secondary)
     async def previous(self, interaction: discord.Interaction, button: discord.ui.Button):
@@ -163,13 +182,19 @@ class FightView(discord.ui.View):
     async def on_timeout(self):
         if self.message is not None:
             try:
-                await self.message.edit(embed=self.summary, view=None)  # what's worth keeping
+                await self.message.edit(embed=self.summary, view=None, **self._files(self.message))  # what's worth keeping
             except discord.HTTPException:
                 pass
 
 
-async def show_fight(ctx: commands.Context, outcome: zones.FightOutcome) -> None:
-    """Post a fight already played (for !fight and !camp), on its first round."""
+# Fights whose GIF is being made: asyncio only keeps weak references to tasks.
+_animating: set[asyncio.Task] = set()
+
+
+async def show_fight(ctx: commands.Context, outcome: zones.FightOutcome) -> asyncio.Task | None:
+    """Post a fight already played (for !fight and !camp): a word at once, then
+    its GIF with the account under it, once made by the task returned. Only
+    the account, on its first round, when there can't be a GIF."""
     result, level = outcome.result, outcome.level
     lines = result_lines(outcome)
     scene = Scene(
@@ -180,7 +205,38 @@ async def show_fight(ctx: commands.Context, outcome: zones.FightOutcome) -> None
         headline=2 if outcome.items else 1,  # with the loot
     )
     view = FightView(ctx.author.id, round_pages(result, scene), summary_embed(result, scene))
-    view.message = await ctx.send(embed=view.embed, view=view)
+    data = None
+    if result.rounds and fight_gif.available():
+        data = fight_gif.script(result, HABITATS[zones.place(level)[0] - 1])
+    if data is None:
+        view.message = await ctx.send(embed=view.embed, view=view)
+        return None
+    view.message = await ctx.send(embed=discord.Embed(
+        title=scene.title, color=ZONE_COLOR, description="⚔️ Le combat commence…"))
+    opening = discord.Embed(title=scene.title, color=scene.color, description="\n".join([*lines, *filter(None, [scene.note])]))
+    opening.set_footer(text="▶️ : le détail tour par tour")
+    task = asyncio.create_task(_animate(view, data, opening))
+    _animating.add(task)
+    task.add_done_callback(_animating.discard)
+    return task
+
+
+async def _animate(view: FightView, data: dict, opening: discord.Embed) -> None:
+    """Put the GIF in the message, or the account alone if anything goes wrong
+    (the drawing, Discord, the network): the fight counts, its player must
+    see its end."""
+    try:
+        if (gif := await fight_gif.make(data)) is not None:
+            view.animated(opening)
+            file = discord.File(io.BytesIO(gif), filename="combat.gif")
+            view.message = await view.message.edit(embed=view.embed, view=view, attachments=[file])
+            return
+    except Exception:
+        log.exception("A fight's GIF could not be shown")
+    try:
+        await view.message.edit(embed=view.embed, view=view)
+    except Exception:
+        log.exception("A fight's end could not be shown")
 
 
 def boss_line(abilities: tuple[str, ...], start: str = "") -> str:

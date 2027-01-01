@@ -1351,8 +1351,10 @@ class _(Power):
         return self.atk * self.fight.number if f is self.owner else 0
 
     def round_end(self):
-        me = self.owner
+        me, before = self.owner, self.owner.hp
         me.hp = max(1, me.hp - round(me.max_hp * self.cost))
+        if me.hp < before:
+            self.say(f"{me.name} se consume : -{before - me.hp}", me)
 
 
 @of("Basaltor", "Noyau instable", "Touché par un balayage, il riposte sur tous les ennemis à {mult:%}.")
