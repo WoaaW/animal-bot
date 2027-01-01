@@ -254,7 +254,7 @@ class _(Power):
             self.say(f"{enemy.name} est empoisonné.", enemy)
 
 
-@of("Fangrot", "Croque-cheville", "+{dmg:%} de dégâts contre un ennemi qui a encore plus de {above:%} de ses PV.")
+@of("Nipwing", "Croque-cheville", "+{dmg:%} de dégâts contre un ennemi qui a encore plus de {above:%} de ses PV.")
 class _(Power):
     dmg, above = 0.25, 0.75
 
@@ -287,7 +287,7 @@ class _(Power):
         return self.speed if f is self.owner and self.fight.number >= self.at else 0
 
 
-@of("Uzu", "Parfum hypnotique", "Chaque coup a {chance:%} de chances d'étourdir l'ennemi.")
+@of("Mandrake", "Parfum hypnotique", "Chaque coup a {chance:%} de chances d'étourdir l'ennemi.")
 class _(Power):
     chance = 0.15
 
@@ -313,7 +313,7 @@ class _(Power):
             self.direct(enemy, damage * self.back, f"{enemy.name} se pique")
 
 
-@of("Spora", "Nuage toxique", "Au début du combat, empoisonne tous les ennemis : ils perdent {dose:%} de son Attaque par tour.")
+@of("Blightmane", "Nuage toxique", "Au début du combat, empoisonne tous les ennemis : ils perdent {dose:%} de son Attaque par tour.")
 class _(Power):
     dose = 0.15
 
@@ -323,7 +323,7 @@ class _(Power):
         self.say("tous les ennemis sont empoisonnés.")
 
 
-@of("Bao", "Bambou contondant", "Un coup sur {every} étourdit l'ennemi.")
+@of("Bao", "Patte lourde", "Un coup sur {every} étourdit l'ennemi.")
 class _(Power):
     every, dmg = 3, 0
     learned, more = {"dmg": (0.10, 0.20)}, "+{dmg:%} de dégâts."
@@ -460,7 +460,7 @@ class _(Power):
         return self.less if sweep and f is self.owner else 0
 
 
-@of("Grumblebeak", "Tête de mule", "Survit une fois à un coup fatal, avec 1 PV.")
+@of("Grumblehorn", "Tête de mule", "Survit une fois à un coup fatal, avec 1 PV.")
 class _(Power):
     learned, more = {"left": (0.08, 0.15)}, "Récupère alors {left:%} de ses PV."
 
@@ -538,7 +538,7 @@ class _(Power):
         return self.dmg if f is self.owner else 0
 
 
-@of("Plumephant", "Barrissement", "Tant qu'il est debout, +{speed:%} de Vitesse pour l'arrière.")
+@of("Ringhorn", "Barrissement", "Tant qu'il est debout, +{speed:%} de Vitesse pour l'arrière.")
 class _(Power):
     speed = 0.14
 
@@ -608,7 +608,7 @@ class _(Power):
 # ---------------------------------------------------------------- Mer sans Fond
 
 
-@of("Octi", "Jet d'encre", "La première attaque ennemie du combat fait {less:%} de dégâts en moins.")
+@of("Inkfin", "Jet d'encre", "La première attaque ennemie du combat fait {less:%} de dégâts en moins.")
 class _(Power):
     less = 0.50
 
@@ -771,7 +771,7 @@ class _(Power):
         return f.dodge * (self.times - 1) if f is self.owner else 0
 
 
-@of("Abismos", "Trident des abysses", "Ses coups ignorent {share:%} de la Défense.")
+@of("Abismos", "Lame des abysses", "Ses coups ignorent {share:%} de la Défense.")
 class _(Power):
     share, dmg = 1.0, 0
     fixed = ("share",)
@@ -869,7 +869,7 @@ class _(Power):
                 self.strike(self.fight.target(), self.mult, "électrise")
 
 
-@of("Cactrio", "Volée d'épines", "Quand il est touché, chaque ennemi perd {share:%} de son Attaque en PV.")
+@of("Quillback", "Volée d'épines", "Quand il est touché, chaque ennemi perd {share:%} de son Attaque en PV.")
 class _(Power):
     share = 0.15
 
@@ -897,7 +897,7 @@ class _(Power):
         return self.dmg if id(enemy) in self.trapped else 0
 
 
-@of("Dunegrasp", "Étreinte", "Tant qu'il est debout, les ennemis balaient tous les 4 tours au lieu de 3.")
+@of("Dunestrider", "Mirage", "Tant qu'il est debout, les ennemis balaient tous les 4 tours au lieu de 3.")
 class _(Power):
     less = 0
     learned, more = {"less": (0.10, 0.20)}, "Leurs balayages font {less:%} de dégâts en moins."
@@ -958,7 +958,7 @@ class _(Power):
         return self.atk * self.count if f is self.owner else 0
 
 
-@of("Scopus", "Dard de minuit", "Ses coups empoisonnent ({dose:%} de son Attaque par tour), et ce poison augmente d'autant à chaque tour.")
+@of("Manticore", "Dard de minuit", "Ses coups empoisonnent ({dose:%} de son Attaque par tour), et ce poison augmente d'autant à chaque tour.")
 class _(Power):
     dose = 0.10
 
@@ -968,7 +968,7 @@ class _(Power):
             self.say(f"{enemy.name} est empoisonné.", enemy)
 
 
-@of("Sepa", "Cent pattes", "+{speed:%} de Vitesse à chaque tour.")
+@of("Sunjackal", "Course du soleil", "+{speed:%} de Vitesse à chaque tour.")
 class _(Power):
     speed = 0.15
 
@@ -1039,7 +1039,7 @@ class _(Power):
                 self.strike(self.fight.target(), self.mult, "cogne")
 
 
-@of("Frostwisp", "Souffle froid", "-{less:%} d'Attaque pour tous les ennemis pendant {rounds} tours.")
+@of("Frostling", "Souffle froid", "-{less:%} d'Attaque pour tous les ennemis pendant {rounds} tours.")
 class _(Power):
     less, rounds = 0.05, 2
 
@@ -1076,7 +1076,7 @@ class _(Power):
             self.cut(enemy, self.step, self.most)
 
 
-@of("Snugbear", "Écharpe chaude", "Au début du combat, donne à l'allié qui a le moins de PV un bouclier de {amount:%} de ses PV max.")
+@of("Snugbear", "Fourrure chaude", "Au début du combat, donne à l'allié qui a le moins de PV un bouclier de {amount:%} de ses PV max.")
 class _(Power):
     amount = 0.40
 
@@ -1127,7 +1127,7 @@ class _(Power):
         return True
 
 
-@of("Cryomantis", "Double faux", "Frappe deux fois ; le 2e coup, à {mult:%}, ignore la Défense.")
+@of("Rimetalon", "Double faux", "Frappe deux fois ; le 2e coup, à {mult:%}, ignore la Défense.")
 class _(Power):
     mult = 0.15
 
@@ -1170,7 +1170,7 @@ class _(Power):
             self.aimed = enemy
 
 
-@of("Diamond Dog", "Éclat pur", "Intouchable un tour sur trois, dès le premier ; ces tours-là, +{atk:%} d'Attaque.")
+@of("Amarok", "Éclat pur", "Intouchable un tour sur trois, dès le premier ; ces tours-là, +{atk:%} d'Attaque.")
 class _(Power):
     atk, low = 0.80, 0
     learned, more = {"low": (0.15, 0.30)}, "Les autres tours, +{low:%}."
@@ -1410,7 +1410,7 @@ class _(Power):
 # ---------------------------------------------------------------- L'Abîme
 
 
-@of("Bonehare", "Déjà mort", "Une fois KO, attaque encore une dernière fois, à {mult:%}.")
+@of("Bonehusk", "Déjà mort", "Une fois KO, attaque encore une dernière fois, à {mult:%}.")
 class _(Power):
     posthumous = True
     mult = 1.8
@@ -1741,7 +1741,7 @@ class _(_Sign):
         self.mend_all(self.heal)
 
 
-@of("Aquarius", "Jarre sans fond", "Tous les {every} tours, soigne l'équipe de {heal:%} et recharge ses capacités qui ne servent qu'une fois.")
+@of("Aquarius", "Source sans fond", "Tous les {every} tours, soigne l'équipe de {heal:%} et recharge ses capacités qui ne servent qu'une fois.")
 class _(_Sign):
     every, heal = 3, 0.30
 

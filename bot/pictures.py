@@ -1,5 +1,5 @@
 """Pictures kept on the bot's disk instead of the web: world 2's creatures
-(bot/bestiary.py), whose drawings may be used in the game but not given away.
+(bot/bestiary.py), animated cards made by scripts/make_cards.py.
 
 Their `Animal.image_url` is "attachment://<file>": Discord then shows the file
 sent along with the message in the embed. Rather than having every command
@@ -10,7 +10,7 @@ like one with a web address:
 - the files its embeds name are attached (each once);
 - editing a message to embeds without any takes the former file away, or
   Discord would show it on its own below;
-- a missing file (bot/data/pictures not copied to this machine) takes the
+- a missing file takes the
   picture off, with a warning, instead of failing the message;
 - calls carrying their own files are left alone.
 
@@ -28,7 +28,7 @@ from discord.utils import MISSING
 
 log = logging.getLogger(__name__)
 
-FOLDER = Path(__file__).parent / "data" / "pictures"  # git-ignored
+FOLDER = Path(__file__).parent / "data" / "cards"
 LOCAL = "attachment://"
 # Embeds read back from a sent message have the file's address at Discord.
 UPLOADED = ("https://cdn.discordapp.com/attachments/", "https://media.discordapp.net/attachments/")
@@ -47,7 +47,7 @@ def _read(name: str) -> bytes | None:
     try:
         return (FOLDER / Path(name).name).read_bytes()
     except OSError:
-        log.warning("Picture %s is missing from %s (python -m scripts.prepare_pictures)", name, FOLDER)
+        log.warning("Picture %s is missing from %s (python -m scripts.make_cards)", name, FOLDER)
         return None
 
 

@@ -262,10 +262,10 @@ async def seed() -> None:
         # that's neither in the JSON nor already stored, so re-seeding
         # doesn't re-fetch.
         def needs_fetch(entry: dict) -> bool:
+            if entry.get("world", 1) != 1:
+                return False  # bestiary.json says it all
             current = existing.get(entry["name"])
-            # World 2's creatures have no IUCN status.
-            fields = WIKI_FIELDS if entry.get("world", 1) == 1 else [f for f in WIKI_FIELDS if f != "iucn_status"]
-            return any(not entry.get(f) and not (current and getattr(current, f)) for f in fields)
+            return any(not entry.get(f) and not (current and getattr(current, f)) for f in WIKI_FIELDS)
 
         to_fetch = [e["scientific_name"] for e in data if needs_fetch(e)]
         fetched_all = fetch_wikipedia(to_fetch) if to_fetch else {}
@@ -293,12 +293,16 @@ async def seed() -> None:
                     # Also rewrites URLs stored before thumbnail_url existed.
                     value = value or current.image_url
                     value = value and thumbnail_url(value)
-                if value and getattr(current, field) != value:
+                if entry.get("world", 1) != 1:
+                    value = entry.get(field)  # as it is, empty included: a creature has no description
+                elif not value:
+                    continue
+                if getattr(current, field) != value:
                     setattr(current, field, value)
                     changed.append(field)
 
-            missing = [f for f in WIKI_FIELDS if not getattr(current, f) and (f != "iucn_status" or entry.get("world", 1) == 1)]
-            if missing:
+            missing = [f for f in WIKI_FIELDS if not getattr(current, f)]
+            if missing and entry.get("world", 1) == 1:
                 print(f"  warn: {name} has no {', '.join(missing)}")
 
             # An explicit rarity wins (domestic animals, DD species...);

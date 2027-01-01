@@ -181,12 +181,12 @@ class ItemTests(unittest.TestCase):
             made.dodge = made.crit = 0
             return made
 
-        fangrot = 1 + POWERS["Fangrot"].dmg
-        self.assertEqual(hits_by(fight(copy("Loamy", [("os_grave", "Fangrot")])), "Loamy"), [hit(mult=fangrot)])
+        fangrot = 1 + POWERS["Nipwing"].dmg
+        self.assertEqual(hits_by(fight(copy("Loamy", [("os_grave", "Nipwing")])), "Loamy"), [hit(mult=fangrot)])
         self.assertEqual(hits_by(fight(copy("Loamy")), "Loamy"), [HIT])
         # Its own creature's ability again adds up: only two copies don't.
-        self.assertEqual(hits_by(fight(copy("Fangrot", [("os_grave", "Fangrot")])), "Fangrot"),
-                         [hit(mult=1 + 2 * POWERS["Fangrot"].dmg)])
+        self.assertEqual(hits_by(fight(copy("Nipwing", [("os_grave", "Nipwing")])), "Nipwing"),
+                         [hit(mult=1 + 2 * POWERS["Nipwing"].dmg)])
 
     def test_resine(self):
         # Heals the most wounded, here not its holder.
@@ -197,7 +197,7 @@ class ItemTests(unittest.TestCase):
         self.assertEqual([e.amount for e in events(result, "heal")], [round(500 * it.RESINE_HEAL)])
 
     def test_resine_with_nobody_left(self):
-        result = fight(ally("resine", hp=1, abilities=("Bonehare",)))
+        result = fight(ally("resine", hp=1, abilities=("Bonehusk",)))
         self.assertFalse(result.won)
         self.assertEqual(len(hits_by(result, "Holder")), 1)  # its last blow, healing nobody
 
@@ -324,8 +324,8 @@ class ItemTests(unittest.TestCase):
     # ------------------------------------------------------------ legendary
 
     def test_crane_ancetre(self):
-        dmg = POWERS["Fangrot"].dmg
-        result = fight(ally("crane_ancetre", abilities=("Fangrot",)), other(abilities=("Sagittarius",), row=BACK))
+        dmg = POWERS["Nipwing"].dmg
+        result = fight(ally("crane_ancetre", abilities=("Nipwing",)), other(abilities=("Sagittarius",), row=BACK))
         self.assertEqual(hits_by(result, "Holder"), [hit(mult=1 + 2 * dmg)])  # the holder's only
         self.assertEqual(hits_by(result, "Other"),
                          [hit(defense=1, mult=(1 + POWERS["Sagittarius"].dmg) * BACK_DAMAGE)])
@@ -406,8 +406,8 @@ class ItemTests(unittest.TestCase):
         self.assertEqual([e.target.name for e in events(result, "revive")], ["Holder", "Other"])
 
     def test_pangee(self):
-        dmg = POWERS["Fangrot"].dmg
-        result = fight(ally("pangee"), other(abilities=("Fangrot",)))
+        dmg = POWERS["Nipwing"].dmg
+        result = fight(ally("pangee"), other(abilities=("Nipwing",)))
         self.assertEqual(hits_by(result, "Other"), [hit(mult=1 + 2 * dmg)])
 
     def test_ere_glaciaire(self):
@@ -429,14 +429,14 @@ class ItemTests(unittest.TestCase):
         self.assertEqual(hits_by(result, "Holder")[1], hit(second))
 
     def test_cambrien(self):
-        order = iter(["Fangrot", "Mobun", "Loamy"])
+        order = iter(["Nipwing", "Mobun", "Loamy"])
 
         class Draws(Dice):
             def choice(self, options):
                 return next(order) if options is MUTATIONS else options[0]
 
         result = fight(ally("cambrien"), other(), rounds=3, dice=Draws())
-        dmg, atk = POWERS["Fangrot"].dmg, POWERS["Mobun"].atk
+        dmg, atk = POWERS["Nipwing"].dmg, POWERS["Mobun"].atk
         # The first ability stays; the second (Mobun's sleep is over) adds up.
         self.assertEqual(hits_by(result, "Holder"), [hit(mult=1 + dmg), *[hit(100 * (1 + atk), mult=1 + dmg)] * 2])
         self.assertEqual(hits_by(result, "Other"), [HIT] * 3)

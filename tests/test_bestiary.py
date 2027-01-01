@@ -7,9 +7,11 @@ from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
+from sqlalchemy import select
+
 from support import DatabaseFileTests  # first: it sets the environment
 
-from bot import bestiary, dinosaurs, taxonomy
+from bot import bestiary, dinosaurs, pictures, taxonomy
 from bot.bestiary import ABILITIES, ENTRIES, HABITATS, ZONES, ability_of, seed_entry
 from bot.cogs import dinos as dinos_cog
 from bot.cogs.chat import Chat
@@ -19,12 +21,13 @@ from bot.cogs.economy import pity_line, shop_embed
 from bot.cogs.species_collections import Collections
 from bot.cogs.top import Top
 from bot.cogs.rolls import (
-    RARITY_ODDS, RolledAnimal, Rolls, add_stats_field, animal_badge, animal_embed, find_group, label_of,
+    RARITY_ODDS, RescueView, RolledAnimal, Rolls, add_stats_field, animal_badge, animal_embed, animal_header, find_group, label_of,
     new_dino_perks, no_group, rarity_initials, reserve_pages, roll_embed,
 )
 from bot.economy import get_status, hatch_fossils
 from bot.milestones import milestones_of
 from bot.models import Animal, PlayerState, PlayerWorld, Rescue, WorldScope
+from bot.seed import seed
 from bot.stats import PROFILE
 from bot.species_collections import collections_of, completed, total_bonus
 
@@ -42,16 +45,24 @@ class DataTests(unittest.TestCase):
         self.assertEqual(len(ENTRIES), 150)
         self.assertEqual(set(ABILITIES), {e["name"] for e in ENTRIES})
         labels, effects = zip(*((a.label, a.effect) for a in ABILITIES.values()))
-        columns = {f: [e[f] for e in ENTRIES] for f in ("name", "picture", "description")}
+        columns = {"name": [e["name"] for e in ENTRIES],
+                   "sprite": [(e["sprite"], e.get("recolor")) for e in ENTRIES]}  # the same one only in other colors
         for field, values in {**columns, "ability": labels, "effect": effects}.items():
             self.assertTrue(all(values), field)
             self.assertEqual(len(set(values)), 150, field)
         self.assertEqual(len({bestiary.picture_name(e["name"]) for e in ENTRIES}), 150)
         for e in ENTRIES:
-            self.assertRegex(bestiary.picture_name(e["name"]), r"^[a-z0-9_]+\.jpg$")
+            self.assertRegex(bestiary.picture_name(e["name"]), r"^[a-z0-9_]+\.gif$")
             self.assertIn(e["rarity"], RARITY_ODDS)
             self.assertIn(e["profile"], PROFILE)
-            self.assertLessEqual(len(e["description"]), 300)
+
+    def test_every_card_is_there_and_moves(self):
+        files = {p.name: p.read_bytes() for p in pictures.FOLDER.glob("*.gif")}
+        self.assertEqual(set(files), {bestiary.picture_name(e["name"]) for e in ENTRIES})
+        for name, data in files.items():
+            self.assertEqual((data[:6], data[6:10]), (b"GIF89a", bytes((128, 2, 224, 1))), name)  # 640 × 480
+            self.assertGreater(data.count(b"\x21\xf9\x04"), 5, name)  # one before each frame
+            self.assertIn(b"NETSCAPE2.0\x03\x01\x00\x00", data, name)  # forever
 
     def test_the_checks_of_the_seed_accept_them(self):
         world = [p for p in taxonomy.all_problems(list(POOL.values())) if not p.startswith("world 1")]
@@ -84,8 +95,8 @@ class ShownTests(unittest.TestCase):
         for animal in POOL.values():
             embed = animal_embed(animal, full=True)
             self.assertEqual(embed.image.url, f"attachment://{bestiary.picture_name(animal.name)}")
-            self.assertEqual((embed.url, embed.footer.text), (bestiary.ARTIST_URL, bestiary.CREDIT))
-            self.assertIn(animal.description, embed.description)
+            self.assertEqual((embed.url, embed.footer.text), (None, None))
+            self.assertEqual(embed.description, animal_header(animal))  # no description
             self.assertNotIn(f"*{animal.name}*", embed.description)  # no made-up scientific name
             self.assertNotIn("UICN", embed.description)
             self.assertNotIn("dinosaure", embed.description)
@@ -102,7 +113,7 @@ class ShownTests(unittest.TestCase):
 
     def test_a_boss_shows_no_rarity(self):
         text = animal_embed(POOL["Jubokko"], full=False).description
-        self.assertTrue(text.startswith("*Forêt Murmurante · Plantes* — **boss**\n"), text)
+        self.assertEqual(text, "*Forêt Murmurante · Plantes* — **boss**")
 
     def test_the_first_world_is_unchanged(self):
         lion = Animal(name="Lion", scientific_name="Panthera leo", rarity="rare", world=1, wiki_url="https://w", taxa="|Felidae|",
@@ -120,7 +131,7 @@ class ShownTests(unittest.TestCase):
         self.assertTrue(copy_option(copy, animal).description.startswith("Rubis vivant · Agile · légendaire"))
         card = animal_card(copy, animal, [], expanded=True)
         self.assertIn(ABILITIES["Carbuncle"].effect, [f for f in card.fields if f.name == "Capacité"][0].value)
-        self.assertIn(bestiary.CREDIT, card.footer.text)
+        self.assertEqual(card.footer.text, "Exemplaire #1")
 
 
 class ZodiacTests(DatabaseFileTests):
@@ -168,6 +179,28 @@ class ZodiacTests(DatabaseFileTests):
         with patch("bot.cogs.chat.SessionLocal", self.sessions):
             known = {a.name for _, a in await Chat(None)._load_animals()}
         self.assertEqual(known, set(POOL) - {*dinosaurs.ZODIAC, dinosaurs.OPHIUCHUS})
+
+    async def test_the_seed_takes_them_as_they_are(self):
+        async with self.sessions() as session:
+            old = creatures()[0]
+            old.description, old.wiki_url, old.image_url = "Un texte.", "https://w", "attachment://kawabun.jpg"
+            session.add(old)
+            await session.commit()
+        with (patch("bot.seed.SessionLocal", self.sessions), patch("bot.seed.init_db", AsyncMock()), patch("bot.seed.json.loads", return_value=[]),
+              patch("bot.seed.fetch_wikipedia", side_effect=AssertionError("nothing to fetch")), patch("builtins.print")):
+            with self.assertRaises(SystemExit):  # world 1 is empty here, its checks complain
+                await seed()
+        async with self.sessions() as session:
+            stored = (await session.execute(select(Animal))).scalars().all()
+        self.assertEqual({(a.description, a.wiki_url) for a in stored}, {("", None)})
+        self.assertEqual({a.name: a.image_url for a in stored}, {n: a.image_url for n, a in POOL.items()})
+
+    async def test_more_about_a_creature_is_its_ability(self):
+        sent = AsyncMock()
+        view = RescueView(POOL["Amarok"], -1, 3, 1)
+        await view.more.callback(SimpleNamespace(response=SimpleNamespace(send_message=sent)))
+        view.stop()
+        self.assertIn(ABILITIES["Amarok"].effect, sent.await_args.kwargs["embed"].fields[0].value)
 
     async def test_lists_and_profile(self):
         async with self.sessions() as session:

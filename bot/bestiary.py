@@ -1,8 +1,9 @@
 """World 2's creatures: seven zones to explore, the zodiac's thirteen signs
-and the bosses, 150 in all, drawn by Ækashics (akashics.moe).
+and the bosses, 150 in all, with Duelyst's sprites (data/cards/README.md).
 
 They are written in data/bestiary.json, every field by hand: unlike world 1's
-animals, nothing comes from Wikipedia. The seed turns each into an `Animal`
+animals, nothing comes from Wikipedia, and they have no description: their name,
+family and ability tell them. The seed turns each into an `Animal`
 (`seed_entry`), whose taxa are its zone, its family and its combat profile, so
 milestones (zones) and profiles (bot/stats.py) match them like anything else;
 the family is only shown on the cards. A creature's `scientific_name` is its name.
@@ -20,10 +21,6 @@ from .abilities import GROWTH, POWERS
 
 DATA = Path(__file__).parent / "data" / "bestiary.json"
 WORLD = 2
-# The artist's terms ask for a credit and a link to their website: every
-# card's title is that link, and its footer CREDIT.
-ARTIST_URL = "http://www.akashics.moe/"
-CREDIT = "Illustration : Ækashics"
 
 
 @dataclass(frozen=True)
@@ -62,7 +59,7 @@ FAMILIES = {
     "reptile": "Reptiles et dragons",
     "marin": "Aquatiques",
     "plante": "Plantes",
-    "esprit": "Esprits et slimes",
+    "esprit": "Esprits",
     "mort": "Fantômes et morts",
     "golem": "Golems",
     "corne": "Cornus",
@@ -117,10 +114,10 @@ def origin(animal) -> str:
 
 
 def picture_name(name: str) -> str:
-    """"Lick O'Wisp" → "lick_o_wisp.jpg", the file in data/pictures (Discord
+    """"Lick O'Wisp" → "lick_o_wisp.gif", the file in data/cards (Discord
     only keeps plain letters in an attachment's name)."""
     plain = unicodedata.normalize("NFD", name).encode("ascii", "ignore").decode().lower()
-    return re.sub(r"[^a-z0-9]+", "_", plain).strip("_") + ".jpg"
+    return re.sub(r"[^a-z0-9]+", "_", plain).strip("_") + ".gif"
 
 
 def seed_entry(entry: dict) -> dict:
@@ -132,7 +129,7 @@ def seed_entry(entry: dict) -> dict:
         "rarity": entry["rarity"],
         "boss": entry.get("boss", False),
         "taxa": f"|{entry['zone']}|{entry['family']}|{entry['profile']}|",
-        "description": entry["description"],
+        "description": "",
         "image_url": f"attachment://{picture_name(entry['name'])}",
-        "wiki_url": ARTIST_URL,
+        "wiki_url": None,
     }

@@ -15,6 +15,7 @@ import discord
 from discord.ext import commands
 from sqlalchemy import or_, select
 
+from ..bestiary import ability_of
 from ..config import OLLAMA_MODEL, OLLAMA_URL, PREFIX
 from ..db import SessionLocal
 from ..dinosaurs import DINO_TIER
@@ -76,6 +77,8 @@ class Chat(commands.Cog):
         lines = []
         for animal in found:
             summary = _first_sentences(animal.description or "", 3)
+            if ability := ability_of(animal):  # world 2: no description
+                summary = f"Capacité en combat, {ability.label} : {ability.effect}"
             lines.append(
                 f"- {animal.name} ({species_of(animal)}), rareté dans le jeu : "
                 f"{label_of(animal)}. {summary}"

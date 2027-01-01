@@ -62,12 +62,12 @@ class ItemPageTests(unittest.TestCase):
         self.assertNotIn("Touffe de Quickpaw ×", shown)
 
     def test_engraved_bones_are_grouped_by_ability(self):
-        owned = [item(n, "os_grave", "rare", ability=a) for n, a in ((1, "Fangrot"), (2, "Loamy"), (3, "Fangrot"))]
+        owned = [item(n, "os_grave", "rare", ability=a) for n, a in ((1, "Nipwing"), (2, "Loamy"), (3, "Nipwing"))]
         shown = text(item_pages(owned, {}, MEMBER))
         self.assertIn("`#1` `#3`", shown)
         self.assertEqual(shown.count("Coffret de Mimic"), 2)
         self.assertIn("Coffret de Mimic (Croque-cheville)", shown)
-        self.assertIn(POWERS["Fangrot"].effect(), shown)
+        self.assertIn(POWERS["Nipwing"].effect(), shown)
 
     def test_many_identical_items(self):
         shown = text(item_pages([item(n) for n in range(1, 201)], {}, MEMBER))

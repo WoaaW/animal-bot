@@ -68,7 +68,7 @@ class AbilityTests(unittest.TestCase):
     """test_<creature> for every one: test_every_ability_has_its_test checks it."""
 
     def test_every_ability_has_its_test(self):
-        slugs = [picture_name(n).removesuffix(".jpg") for n in P]
+        slugs = [picture_name(n).removesuffix(".gif") for n in P]
         self.assertEqual([s for s in slugs if not hasattr(self, f"test_{s}")], [])
 
     def near(self, found, expected):
@@ -97,9 +97,9 @@ class AbilityTests(unittest.TestCase):
     def test_noxluff(self):
         self.near(amounts(play(other(), who("Noxluff"), rounds=2), "effect"), [100 * P["Noxluff"].dose] * 2)
 
-    def test_fangrot(self):
-        self.assertEqual(hits_by(play(who("Fangrot"), foes=boss(hp=200), rounds=2), "Fangrot"),
-                         [hit(mult=1 + P["Fangrot"].dmg), HIT])
+    def test_nipwing(self):
+        self.assertEqual(hits_by(play(who("Nipwing"), foes=boss(hp=200), rounds=2), "Nipwing"),
+                         [hit(mult=1 + P["Nipwing"].dmg), HIT])
 
     def test_loamy(self):
         self.assertEqual(hurt(play(who("Loamy"), rounds=5), "Loamy"),
@@ -110,8 +110,8 @@ class AbilityTests(unittest.TestCase):
         self.assertEqual(amounts(result, "heal"), [3])
         self.assertEqual(len(hits_by(result, "Catermoth")), 3 + int(7 * (1 + P["Catermoth"].speed)))
 
-    def test_uzu(self):
-        self.chance(P["Uzu"].chance, lambda r: len(events(r, "skip")), rounds=2)(who("Uzu"))
+    def test_mandrake(self):
+        self.chance(P["Mandrake"].chance, lambda r: len(events(r, "skip")), rounds=2)(who("Mandrake"))
 
     def test_duskhorn(self):
         result = play(who("Duskhorn"), other(row=BACK), rounds=3)
@@ -121,8 +121,8 @@ class AbilityTests(unittest.TestCase):
     def test_bramblewisp(self):
         self.assertEqual(amounts(play(who("Bramblewisp")), "effect"), [HIT * P["Bramblewisp"].back])
 
-    def test_spora(self):
-        self.assertEqual(amounts(play(who("Spora"), foes=[boss(), boss()]), "effect"), [100 * P["Spora"].dose] * 2)
+    def test_blightmane(self):
+        self.assertEqual(amounts(play(who("Blightmane"), foes=[boss(), boss()]), "effect"), [100 * P["Blightmane"].dose] * 2)
 
     def test_bao(self):
         self.assertEqual(rounds_with(play(who("Bao"), rounds=5), "skip"), [P["Bao"].every + 1])
@@ -174,8 +174,8 @@ class AbilityTests(unittest.TestCase):
     def test_woolhorn(self):
         self.near(hurt(play(who("Woolhorn"), rounds=3), "Woolhorn"), [HIT, HIT, HIT / 2 * (1 - P["Woolhorn"].less)])
 
-    def test_grumblebeak(self):
-        self.assertEqual([r.team_hp for r in play(who("Grumblebeak", hp=10), rounds=3).rounds], [[1], [0]])
+    def test_grumblehorn(self):
+        self.assertEqual([r.team_hp for r in play(who("Grumblehorn", hp=10), rounds=3).rounds], [[1], [0]])
 
     def test_breezy(self):
         self.chance(P["Breezy"].dodge / 1000, lambda r: len(events(r, "dodge")))(who("Breezy"))
@@ -206,9 +206,9 @@ class AbilityTests(unittest.TestCase):
         self.assertIs(events(result, "attack")[0].target, result.enemies[1])
         self.near(hits_by(result, "Razortail"), [HIT * (1 + P["Razortail"].dmg)])
 
-    def test_plumephant(self):
-        result = play(who("Plumephant"), other(row=BACK), other("X"), foes=boss(attack=1), rounds=10)
-        self.assertEqual([len(hits_by(result, n)) for n in ("Other", "X")], [int(10 * (1 + P["Plumephant"].speed)), 10])
+    def test_ringhorn(self):
+        result = play(who("Ringhorn"), other(row=BACK), other("X"), foes=boss(attack=1), rounds=10)
+        self.assertEqual([len(hits_by(result, n)) for n in ("Other", "X")], [int(10 * (1 + P["Ringhorn"].speed)), 10])
 
     def test_cairnbear(self):
         step = P["Cairnbear"].step
@@ -233,8 +233,8 @@ class AbilityTests(unittest.TestCase):
 
     # ------------------------------------------------ Mer sans Fond
 
-    def test_octi(self):
-        self.near(hurt(play(other(), who("Octi"), rounds=2), "Other"), [HIT * (1 - P["Octi"].less), HIT])
+    def test_inkfin(self):
+        self.near(hurt(play(other(), who("Inkfin"), rounds=2), "Other"), [HIT * (1 - P["Inkfin"].less), HIT])
 
     def test_curlfin(self):
         result = play(who("Curlfin"), other(speed=80), rounds=4)
@@ -325,8 +325,8 @@ class AbilityTests(unittest.TestCase):
     def test_zappy(self):
         self.near(hits_by(play(who("Zappy"), rounds=3), "Zappy"), [HIT, HIT, HIT, HIT * P["Zappy"].mult])
 
-    def test_cactrio(self):
-        self.assertEqual(amounts(play(who("Cactrio"), foes=[boss(), boss()]), "effect"), [100 * P["Cactrio"].share] * 4)
+    def test_quillback(self):
+        self.assertEqual(amounts(play(who("Quillback"), foes=[boss(), boss()]), "effect"), [100 * P["Quillback"].share] * 4)
 
     def test_sandmaw(self):
         # The first hit lands (3 rolls: the enemy's hit, its dodge, a crit), then it can't dodge.
@@ -334,8 +334,8 @@ class AbilityTests(unittest.TestCase):
         self.near(hits_by(trapped, "Sandmaw"), [HIT, HIT * (1 + P["Sandmaw"].dmg)])
         self.assertEqual(len(hits_by(play(other(), foes=boss(dodge=600), rounds=2, dice=Later(3, 0.3)), "Other")), 1)
 
-    def test_dunegrasp(self):
-        self.assertEqual(rounds_with(play(who("Dunegrasp"), rounds=8), "sweep"), [4, 8])
+    def test_dunestrider(self):
+        self.assertEqual(rounds_with(play(who("Dunestrider"), rounds=8), "sweep"), [4, 8])
 
     def test_sickle_mantis(self):
         s = P["Sickle Mantis"]
@@ -356,13 +356,13 @@ class AbilityTests(unittest.TestCase):
         self.assertEqual(hits_by(result, "Petsuchos"), [hit(100 * (1 + p.atk))])
         self.assertEqual(amounts(play(other(hp=10), who("Petsuchos"), foes=boss()), "heal"), [])  # unhurt
 
-    def test_scopus(self):
-        dose = 100 * P["Scopus"].dose
-        self.near(amounts(play(who("Scopus"), rounds=3), "effect"), [dose, 2 * dose, 3 * dose])
+    def test_manticore(self):
+        dose = 100 * P["Manticore"].dose
+        self.near(amounts(play(who("Manticore"), rounds=3), "effect"), [dose, 2 * dose, 3 * dose])
 
-    def test_sepa(self):
-        s = P["Sepa"].speed
-        self.assertEqual(len(hits_by(play(who("Sepa"), rounds=4), "Sepa")), int(4 + 10 * s))
+    def test_sunjackal(self):
+        s = P["Sunjackal"].speed
+        self.assertEqual(len(hits_by(play(who("Sunjackal"), rounds=4), "Sunjackal")), int(4 + 10 * s))
 
     def test_hieracosphinx(self):
         result = play(who("Hieracosphinx"), foes=[boss(attack=50), boss()])
@@ -375,7 +375,7 @@ class AbilityTests(unittest.TestCase):
 
     def test_zeograth(self):
         foe = fighter("Foe", 100, abilities=("Loamy",))
-        second = fighter("Foe", 10**6, abilities=("Fangrot",))
+        second = fighter("Foe", 10**6, abilities=("Nipwing",))
         result = play(who("Zeograth"), foes=[foe, second], rounds=3)
         dmg = P["Zeograth"].dmg
         self.assertEqual(hurt(result, "Zeograth")[:2], [0, 0])  # Loamy's shield
@@ -390,11 +390,11 @@ class AbilityTests(unittest.TestCase):
     def test_snobros(self):
         self.near(hits_by(play(who("Snobros")), "Snobros"), [HIT, HIT * P["Snobros"].mult, HIT * P["Snobros"].mult])
 
-    def test_frostwisp(self):
-        cold = hit(100 * (1 - P["Frostwisp"].less))
-        rounds = P["Frostwisp"].rounds
-        self.assertEqual(hurt(play(who("Frostwisp"), rounds=5), "Frostwisp")[:2], [cold, cold])
-        self.assertEqual((rounds, hurt(play(who("Frostwisp"), rounds=5), "Frostwisp")[3:]), (2, [HIT, HIT]))
+    def test_frostling(self):
+        cold = hit(100 * (1 - P["Frostling"].less))
+        rounds = P["Frostling"].rounds
+        self.assertEqual(hurt(play(who("Frostling"), rounds=5), "Frostling")[:2], [cold, cold])
+        self.assertEqual((rounds, hurt(play(who("Frostling"), rounds=5), "Frostling")[3:]), (2, [HIT, HIT]))
 
     def test_scarfwaddle(self):
         self.assertEqual(rounds_with(play(who("Scarfwaddle"), rounds=6), "block"), [3])
@@ -431,8 +431,8 @@ class AbilityTests(unittest.TestCase):
         self.assertEqual(hurt(result, "Glacierback"), [HIT, HIT, HIT, HIT, HIT, HIT / 2])
         self.assertEqual(hurt(result, "Other"), [HIT / 2])  # the second sweep
 
-    def test_cryomantis(self):
-        self.near(hits_by(play(who("Cryomantis")), "Cryomantis"), [HIT, hit(defense=1) * P["Cryomantis"].mult])
+    def test_rimetalon(self):
+        self.near(hits_by(play(who("Rimetalon")), "Rimetalon"), [HIT, hit(defense=1) * P["Rimetalon"].mult])
 
     def test_rimehorn(self):
         self.chance(P["Rimehorn"].crit, lambda r: len(events(r, "skip")), rounds=2)(who("Rimehorn"))
@@ -445,11 +445,11 @@ class AbilityTests(unittest.TestCase):
         y = P["Yeti"]
         self.near(hits_by(play(who("Yeti"), rounds=5), "Yeti"), [HIT * (1 + min(y.most, y.step * n)) for n in range(5)])
 
-    def test_diamond_dog(self):
-        result = play(who("Diamond Dog"), rounds=4)
+    def test_amarok(self):
+        result = play(who("Amarok"), rounds=4)
         self.assertEqual(rounds_with(result, "block"), [1, 4])
-        strong = hit(100 * (1 + P["Diamond Dog"].atk))
-        self.assertEqual(hits_by(result, "Diamond Dog"), [strong, HIT, HIT, strong])
+        strong = hit(100 * (1 + P["Amarok"].atk))
+        self.assertEqual(hits_by(result, "Amarok"), [strong, HIT, HIT, strong])
 
     def test_helida(self):
         self.assertEqual(hurt(play(other(), who("Helida")), "Other"), [hit(100 * (1 - P["Helida"].less))])
@@ -537,8 +537,8 @@ class AbilityTests(unittest.TestCase):
 
     # ------------------------------------------------ L'Abîme
 
-    def test_bonehare(self):
-        self.near(hits_by(play(who("Bonehare", hp=10), other()), "Bonehare"), [HIT * P["Bonehare"].mult])
+    def test_bonehusk(self):
+        self.near(hits_by(play(who("Bonehusk", hp=10), other()), "Bonehusk"), [HIT * P["Bonehusk"].mult])
 
     def test_ghostus(self):
         scared = hit(100 * (1 - P["Ghostus"].less))
@@ -667,11 +667,11 @@ class AbilityTests(unittest.TestCase):
         self.assertEqual(amounts(result, "heal"), [min(125, 1000 * P["Aquarius"].heal)])
         self.assertEqual(rounds_with(result, "heal"), [3])
         # What serves once can again, "once per ally" included.
-        sim = _Fight([who("Aquarius"), who("Grumblebeak"), who("Cerberus"), who("Ossuarion")], [boss()], Dice(), 1)
+        sim = _Fight([who("Aquarius"), who("Grumblehorn"), who("Cerberus"), who("Ossuarion")], [boss()], Dice(), 1)
         for power in sim.powers:
             if "start" in power.hooked:
                 power.start()
-        grumble, cerberus = (next(p for p in sim.powers if p.creature == n) for n in ("Grumblebeak", "Cerberus"))
+        grumble, cerberus = (next(p for p in sim.powers if p.creature == n) for n in ("Grumblehorn", "Cerberus"))
         self.assertEqual([grumble.save(grumble.owner), cerberus.save(cerberus.owner)], [True, True])
         self.assertEqual([grumble.save(grumble.owner), cerberus.save(cerberus.owner)], [False, False])
         sim.recharge()

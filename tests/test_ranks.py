@@ -195,7 +195,7 @@ class GrowthTests(unittest.TestCase):
                         self.assertGreaterEqual(e.amount, 0, (name, e.text))
 
     def test_a_grown_save_leaves_more(self):
-        for name in ("Grumblebeak", "Cerberus"):
+        for name in ("Grumblehorn", "Cerberus"):
             share = POWERS[name].learned["left"][1]
             hero = fighter(name, 1000, abilities=(name,), level=2)
             play(hero, foes=boss(attack=10**4, defense=1), rounds=1)

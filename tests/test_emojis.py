@@ -87,7 +87,7 @@ class EmojiTests(unittest.TestCase):
 
     def test_plain(self):
         self.everything_custom()
-        name = item_name(Item(kind="os_grave", rarity="rare", ability="Fangrot"))
+        name = item_name(Item(kind="os_grave", rarity="rare", ability="Nipwing"))
         self.assertEqual(len(MARKUP.findall(name)), 1)
         self.assertEqual(emojis.plain(name), f"{ITEM['os_grave'].standard_emoji} Coffret de Mimic (Croque-cheville)")
 
@@ -165,7 +165,7 @@ class EmojiTests(unittest.TestCase):
             team = []
             for n in range(5):
                 copy, who = Rescue(appeal=5), animal(n)
-                held = [(k.key, "Fangrot") for k in rng.sample(ITEMS, 2)]
+                held = [(k.key, "Nipwing") for k in rng.sample(ITEMS, 2)]
                 team.append(team_fighter(copy, who, FRONT if n < 3 else BACK, held))
             result = simulate(team, [enemy_fighter(animal(9 + n), 3, 3, boss=n == 0) for n in range(rng.randint(1, 4))], rng)
             scene = Scene("Combat", fights.ZONE_COLOR, fights.boss_line(("Leviathan",), "-# 👑 "), ["Fin"])

@@ -226,7 +226,7 @@ class FuzzTests(unittest.TestCase):
                         shown = e.hp[-1]
                         if e.kind in ("attack", "crit", "effect"):
                             self.assertGreater(e.amount, 0)
-                        # The dead don't fight (but for a Bonehare's last hit).
+                        # The dead don't fight (but for a Bonehusk's last hit).
                         if e.kind in ("attack", "crit") and previous and "outre-tombe" not in e.text:
                             place = next(n for n, f in enumerate(team) if f is e.actor)
                             self.assertGreater(previous[place], 0, e.text)

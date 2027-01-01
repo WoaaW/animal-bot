@@ -652,7 +652,7 @@ class _Fight:
         if notes:
             line += " (" + " · ".join(notes) + ")"
         heals = []
-        if attacker.has("resine") and self.standing():  # Bonehare may strike after the last one's fall
+        if attacker.has("resine") and self.standing():  # Bonehusk may strike after the last one's fall
             target = min(self.standing(), key=lambda g: g.hp / g.max_hp)
             healed = self.heal(target, target.max_hp * it.RESINE_HEAL)
             if healed:

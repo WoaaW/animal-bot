@@ -96,7 +96,7 @@ class SummaryTests(unittest.TestCase):
 
     def test_abilities(self):
         """What they did, a young of Moltenbrood's before and after it comes."""
-        result = simulate([fighter("Spora", abilities=("Spora",))],
+        result = simulate([fighter("Blightmane", abilities=("Blightmane",))],
                           [fighter("Moltenbrood", 10**6, abilities=("Moltenbrood",), boss=True)], Dice(), 3)
         pages = round_pages(result, scene(note="-# 👑 Couvée"))
         self.assertEqual([f.name for f in pages[0].fields], ["👑 Boss", "🛡️ Avant"])
@@ -104,7 +104,7 @@ class SummaryTests(unittest.TestCase):
         self.assertIn("Petit de Moltenbrood", value(pages[2], "⚔️ Adversaires"))
         self.assertTrue(all("-# 👑 Couvée" in p.description for p in pages))
         told = value(summary_embed(result, scene()), "✨")
-        self.assertIn("**Spora · Nuage toxique** : ", told)
+        self.assertIn("**Blightmane · Nuage toxique** : ", told)
         self.assertIn("dégâts directs", told)
 
     def test_without_items(self):

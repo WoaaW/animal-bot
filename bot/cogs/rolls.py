@@ -238,9 +238,7 @@ def species_of(animal: Animal) -> str:
 
 def credit_of(animal: Animal) -> str | None:
     """The source to credit under a card, which its title links to:
-    Wikipedia's text is CC BY-SA, and the creatures' artist asks for it."""
-    if animal.world == bestiary.WORLD:
-        return bestiary.CREDIT
+    Wikipedia's text is CC BY-SA. World 2's sprites are free of rights."""
     return "Source : Wikipédia" if animal.wiki_url else None
 
 
@@ -613,9 +611,10 @@ class RescueView(discord.ui.View):
 
     @discord.ui.button(label="En savoir plus", style=discord.ButtonStyle.secondary)
     async def more(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.send_message(
-            embed=animal_embed(self.animal, full=True), ephemeral=True
-        )
+        embed = animal_embed(self.animal, full=True)
+        if has_stats(self.animal.world):  # no description there: its ability and stats
+            add_stats_field(embed, self.animal, [])
+        await interaction.response.send_message(embed=embed, ephemeral=True)
 
     async def on_timeout(self) -> None:
         for item in self.children:

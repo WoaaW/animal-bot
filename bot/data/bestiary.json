@@ -5,8 +5,7 @@
   "family": "duvet",
   "rarity": "common",
   "profile": "colossus",
-  "description": "Une boule de poils blancs qui passe ses journées allongée dans la mousse, les bras grands ouverts. S'en approcher de trop près, c'est accepter le câlin.",
-  "picture": "Forest Kawabun.png"
+  "sprite": "neutral_critterc"
  },
  {
   "name": "Mobun",
@@ -14,8 +13,7 @@
   "family": "duvet",
   "rarity": "common",
   "profile": "balanced",
-  "description": "Il somnole tout en flottant, guidé par la petite lumière rouge de son antenne. Personne ne l'a jamais vu ouvrir complètement les yeux.",
-  "picture": "Forest Mobun.png"
+  "sprite": "critter_1"
  },
  {
   "name": "Noxluff",
@@ -23,26 +21,23 @@
   "family": "plante",
   "rarity": "common",
   "profile": "armored",
-  "description": "Ce champignon tout rond respire par sa peau et rejette des spores quand il a peur. Il a peur de presque tout.",
-  "picture": "Forest Noxluff.png"
+  "sprite": "neutral_windstopper"
  },
  {
-  "name": "Fangrot",
+  "name": "Nipwing",
   "zone": "foret",
-  "family": "plante",
+  "family": "aile",
   "rarity": "common",
   "profile": "predator",
-  "description": "Une carotte qui a refusé d'être mangée et qui mord la première. Les lapins de la forêt font un grand détour pour l'éviter.",
-  "picture": "Forest Fangrot.png"
+  "sprite": "neutral_mercpiratebeast"
  },
  {
   "name": "Loamy",
   "zone": "foret",
-  "family": "esprit",
+  "family": "golem",
   "rarity": "common",
   "profile": "colossus",
-  "description": "Un slime de terre qui avale les cristaux qu'il trouve et les porte ensuite comme des bijoux. Il est lent, mais rien ne le fait bouger de son terrier.",
-  "picture": "Slime Earthiii.png"
+  "sprite": "neutral_golemrunesand"
  },
  {
   "name": "Catermoth",
@@ -50,17 +45,15 @@
   "family": "insecte",
   "rarity": "uncommon",
   "profile": "balanced",
-  "description": "Une chenille énorme à qui des ailes ont poussé trop tôt. Elle mange son poids en feuilles chaque jour en attendant que le reste suive.",
-  "picture": "Forest Catermoth.png"
+  "sprite": "neutral_monstercoiledcrawler"
  },
  {
-  "name": "Uzu",
+  "name": "Mandrake",
   "zone": "foret",
   "family": "plante",
   "rarity": "uncommon",
   "profile": "armored",
-  "description": "La spirale au cœur de cette fleur tourne lentement et endort ceux qui la fixent. Les promeneurs se réveillent des heures plus tard, sans leurs provisions.",
-  "picture": "Forest Uzu.png"
+  "sprite": "f5_mandrake"
  },
  {
   "name": "Duskhorn",
@@ -68,8 +61,7 @@
   "family": "corne",
   "rarity": "uncommon",
   "profile": "colossus",
-  "description": "Ce cerf ne sort qu'au crépuscule, quand ses bois pâles deviennent la seule chose visible. Les petites créatures le suivent pour traverser la forêt sans danger.",
-  "picture": "Forest Deer.png"
+  "sprite": "f6_voiceofthewind"
  },
  {
   "name": "Bramblewisp",
@@ -77,17 +69,15 @@
   "family": "plante",
   "rarity": "uncommon",
   "profile": "agile",
-  "description": "L'esprit d'un buisson arraché, qui flotte à la recherche d'un nouveau coin de terre. Il porte encore ses fruits et une fleur derrière l'oreille.",
-  "picture": "Earth Bush Wisp.png"
+  "sprite": "f6_minitreant"
  },
  {
-  "name": "Spora",
+  "name": "Blightmane",
   "zone": "foret",
-  "family": "plante",
+  "family": "corne",
   "rarity": "rare",
   "profile": "armored",
-  "description": "Une fleur rouge qui sent la viande et attire les mouches à des kilomètres. Son pollen fait tousser jusqu'aux arbres voisins.",
-  "picture": "Forest Spora.png"
+  "sprite": "neutral_hollowgrovekeeper"
  },
  {
   "name": "Bao",
@@ -95,8 +85,7 @@
   "family": "croc",
   "rarity": "rare",
   "profile": "colossus",
-  "description": "Un panda qui a perdu un œil dans une bagarre et gagné toutes les suivantes. Il mange son arme après chaque combat, puis va en couper une autre.",
-  "picture": "Forest Panda.png"
+  "sprite": "f2_pandabear"
  },
  {
   "name": "Verdantmane",
@@ -104,8 +93,7 @@
   "family": "croc",
   "rarity": "rare",
   "profile": "predator",
-  "description": "Sa crinière est un arbre fruitier où les oiseaux font leur nid. Il ne rugit jamais au printemps, pour ne pas réveiller les œufs.",
-  "picture": "Earth Lion.png"
+  "sprite": "neutral_pennyarcade03"
  },
  {
   "name": "Imperial Widow",
@@ -113,8 +101,8 @@
   "family": "insecte",
   "rarity": "epic",
   "profile": "predator",
-  "description": "Les autres araignées de la forêt lui apportent leur première prise du jour. Sa toile est si fine qu'on ne la voit qu'une fois dedans.",
-  "picture": "Forest Imperial Widow.png"
+  "sprite": "neutral_razorcraggolem",
+  "recolor": "-modulate 70,70,175"
  },
  {
   "name": "Grovewarden",
@@ -122,17 +110,15 @@
   "family": "golem",
   "rarity": "epic",
   "profile": "armored",
-  "description": "Un très vieux gardien de pierre que la forêt a fini par recouvrir. Il ne bouge qu'une fois par siècle, ou quand on coupe un arbre.",
-  "picture": "Forest Golem.png"
+  "sprite": "neutral_golemnature"
  },
  {
   "name": "Xinbal",
   "zone": "foret",
-  "family": "reptile",
+  "family": "aile",
   "rarity": "legendary",
   "profile": "agile",
-  "description": "Un petit dragon aux airs de papillon, qui danse au-dessus des clairières les nuits d'été. Ses sabots laissent des étincelles roses dans l'herbe.",
-  "picture": "Forest Fairy Dragon Xinbal.png"
+  "sprite": "neutral_wingsofparadise"
  },
  {
   "name": "Carbuncle",
@@ -140,8 +126,7 @@
   "family": "duvet",
   "rarity": "legendary",
   "profile": "agile",
-  "description": "La légende dit qu'une pierre précieuse dort sous sa fourrure et le rend intouchable. Il file si vite entre les branches que personne n'a pu vérifier.",
-  "picture": "Summon Carbuncle.png"
+  "sprite": "neutral_vex"
  },
  {
   "name": "Kitsune",
@@ -149,8 +134,7 @@
   "family": "croc",
   "rarity": "mythic",
   "profile": "agile",
-  "description": "Il gagne une queue tous les cent ans et n'en montre jamais neuf à la même personne deux fois. Les villages autour de la forêt lui laissent du riz pour avoir la paix.",
-  "picture": "Boss Feral Kitsune.png"
+  "sprite": "f6_myriad"
  },
  {
   "name": "Spiralback",
@@ -158,8 +142,7 @@
   "family": "duvet",
   "rarity": "common",
   "profile": "armored",
-  "description": "Il met trois jours à gravir un col et une seconde à rentrer dans sa coquille. Les gravures de sa spirale racontent, paraît-il, l'âge de la montagne.",
-  "picture": "Mountain Snail.png"
+  "sprite": "f6_crystalbeetle"
  },
  {
   "name": "Quickpaw",
@@ -167,8 +150,7 @@
   "family": "duvet",
   "rarity": "common",
   "profile": "agile",
-  "description": "Un lapin blanc à cornes qui traverse un éboulis sans faire rouler un caillou. On ne voit de lui que la poussière.",
-  "picture": "Mountain Bunny.png"
+  "sprite": "neutral_critterd"
  },
  {
   "name": "Woolhorn",
@@ -176,17 +158,15 @@
   "family": "corne",
   "rarity": "common",
   "profile": "armored",
-  "description": "Sa laine est si épaisse que les flèches s'y perdent et que les oiseaux y passent l'hiver. Il est têtu, mais il ne garde pas rancune.",
-  "picture": "Mountain Goat.png"
+  "sprite": "neutral_yun"
  },
  {
-  "name": "Grumblebeak",
+  "name": "Grumblehorn",
   "zone": "montagne",
-  "family": "aile",
+  "family": "corne",
   "rarity": "common",
   "profile": "colossus",
-  "description": "Tout le monde le croyait disparu, et ça le met de très mauvaise humeur. Il refuse de reculer, même devant une avalanche.",
-  "picture": "Mountain Dodo.png"
+  "sprite": "neutral_rok"
  },
  {
   "name": "Breezy",
@@ -194,8 +174,7 @@
   "family": "esprit",
   "rarity": "common",
   "profile": "agile",
-  "description": "Un slime d'altitude, rempli d'air plus que d'eau. Par grand vent, il voyage d'un sommet à l'autre sans le vouloir.",
-  "picture": "Slime Windiii.png"
+  "sprite": "neutral_oni"
  },
  {
   "name": "Bristletusk",
@@ -203,8 +182,7 @@
   "family": "corne",
   "rarity": "uncommon",
   "profile": "colossus",
-  "description": "Un phacochère qui fonce d'abord et regarde ensuite. Les sentiers de montagne ont été tracés par ses ancêtres, tout droit.",
-  "picture": "Mountain Warthog.png"
+  "sprite": "f2_special"
  },
  {
   "name": "Greyfang",
@@ -212,8 +190,7 @@
   "family": "croc",
   "rarity": "uncommon",
   "profile": "predator",
-  "description": "Sa queue recourbée en faux lui sert à couper les broussailles et à saluer les siens. Il chasse rarement seul et ne mange jamais le premier.",
-  "picture": "Mountain Wolf.png"
+  "sprite": "f6_shadowvespyr"
  },
  {
   "name": "Greathorn",
@@ -221,8 +198,7 @@
   "family": "corne",
   "rarity": "uncommon",
   "profile": "colossus",
-  "description": "Ses cornes poussent toute sa vie, et les plus vieux ne peuvent plus baisser la tête. Deux d'entre eux qui se battent s'entendent de l'autre côté de la vallée.",
-  "picture": "Mountain Greathorn Goat.png"
+  "sprite": "neutral_prongbok"
  },
  {
   "name": "Argus",
@@ -230,8 +206,7 @@
   "family": "aile",
   "rarity": "uncommon",
   "profile": "agile",
-  "description": "Les yeux de ses plumes voient vraiment, et ils ne dorment pas tous en même temps. Rien ne traverse les Pics sans qu'il le sache.",
-  "picture": "Mountain Peacock.png"
+  "sprite": "f2_orizuru"
  },
  {
   "name": "Hornette",
@@ -239,8 +214,7 @@
   "family": "insecte",
   "rarity": "rare",
   "profile": "agile",
-  "description": "Une guêpe grande comme un chien, qui construit ses nids dans les falaises. Le bourdonnement s'arrête juste avant qu'elle pique.",
-  "picture": "Mountain Hornette.png"
+  "sprite": "f6_icehornet"
  },
  {
   "name": "Razortail",
@@ -248,17 +222,15 @@
   "family": "aile",
   "rarity": "rare",
   "profile": "predator",
-  "description": "Les plumes de sa queue sont tranchantes comme des lames. Il choisit toujours la proie qui boite.",
-  "picture": "Megapack II Mountain Razortail Eagle.png"
+  "sprite": "neutral_monsterdragonhawk"
  },
  {
-  "name": "Plumephant",
+  "name": "Ringhorn",
   "zone": "montagne",
   "family": "corne",
   "rarity": "rare",
   "profile": "colossus",
-  "description": "Un éléphant couvert de plumes, qui n'a jamais réussi à voler et qui essaie encore. Son barrissement ressemble à un chant d'oiseau, en beaucoup plus fort.",
-  "picture": "Megapack II Avian Elephant.png"
+  "sprite": "f5_kujata"
  },
  {
   "name": "Cairnbear",
@@ -266,8 +238,7 @@
   "family": "croc",
   "rarity": "epic",
   "profile": "armored",
-  "description": "Cet ours s'est endormi contre un filon de cristal et s'est réveillé à moitié minéral. Chaque hiver, la pierre gagne un peu de terrain.",
-  "picture": "Corrupted Stone Bear.png"
+  "sprite": "f6_waterbear"
  },
  {
   "name": "Fetero",
@@ -275,8 +246,7 @@
   "family": "aile",
   "rarity": "epic",
   "profile": "balanced",
-  "description": "Mi-coq, mi-serpent, il est né d'un œuf couvé par un crapaud. Il vaut mieux lui parler en regardant ses pattes.",
-  "picture": "Mountain Fetero.png"
+  "sprite": "neutral_pennyarcade04"
  },
  {
   "name": "Chimera",
@@ -284,8 +254,7 @@
   "family": "croc",
   "rarity": "legendary",
   "profile": "predator",
-  "description": "Un lion, une chèvre et un serpent dans le même corps, qui ne sont d'accord que pour se battre. Quand une tête dort, les autres montent la garde.",
-  "picture": "Mountain Chimera.png"
+  "sprite": "neutral_beastmirkwooddevourer"
  },
  {
   "name": "Scarbear",
@@ -293,8 +262,7 @@
   "family": "croc",
   "rarity": "legendary",
   "profile": "predator",
-  "description": "Chaque cicatrice de cet ours raconte un combat, et il n'en a perdu aucun. Il a un œil en moins et ne s'en est jamais plaint.",
-  "picture": "MountainScarbear.png"
+  "sprite": "neutral_envybaer"
  },
  {
   "name": "Behemoth",
@@ -302,17 +270,15 @@
   "family": "corne",
   "rarity": "mythic",
   "profile": "colossus",
-  "description": "Quand il marche, les vallées tremblent et les cartes deviennent fausses. Il s'est couché si longtemps au même endroit qu'un des Pics porte son nom.",
-  "picture": "Moutain Behemoth.png"
+  "sprite": "neutral_khymera"
  },
  {
-  "name": "Octi",
+  "name": "Inkfin",
   "zone": "mer",
   "family": "marin",
   "rarity": "common",
   "profile": "agile",
-  "description": "Un tout petit poulpe qui dort en flottant, la tête en bas. Son encre sent la framboise.",
-  "picture": "Sea Octi.png"
+  "sprite": "neutral_sol"
  },
  {
   "name": "Curlfin",
@@ -320,8 +286,7 @@
   "family": "marin",
   "rarity": "common",
   "profile": "balanced",
-  "description": "Cet hippocampe s'accroche aux algues par la queue pour ne pas être emporté par ses propres courants. Il choisit un compagnon et ne le quitte plus.",
-  "picture": "Sea Horse.png"
+  "sprite": "f5_wildinceptor"
  },
  {
   "name": "Pinchling",
@@ -329,8 +294,7 @@
   "family": "marin",
   "rarity": "common",
   "profile": "armored",
-  "description": "Il pince d'abord et réfléchit rarement ensuite. Une fois refermées, ses pinces ne s'ouvrent plus avant la marée suivante.",
-  "picture": "Sea Crab.png"
+  "sprite": "f4_gor"
  },
  {
   "name": "Gulpwing",
@@ -338,8 +302,7 @@
   "family": "aile",
   "rarity": "common",
   "profile": "balanced",
-  "description": "Son bec contient plus de poissons que son ventre, et d'autres objets dont il ne se souvient pas. On y a déjà retrouvé une botte et une carte au trésor.",
-  "picture": "Sea Beach Pelican.png"
+  "sprite": "neutral_ubo"
  },
  {
   "name": "Bubbly",
@@ -347,8 +310,7 @@
   "family": "esprit",
   "rarity": "common",
   "profile": "balanced",
-  "description": "Un slime de mer transparent dans lequel nagent parfois de petits poissons. Il fait des bulles quand il est content, c'est-à-dire tout le temps.",
-  "picture": "Slime Wateriii.png"
+  "sprite": "neutral_ion"
  },
  {
   "name": "Piranos",
@@ -356,8 +318,7 @@
   "family": "marin",
   "rarity": "uncommon",
   "profile": "predator",
-  "description": "Une mâchoire avec des nageoires. Un seul est amusant ; ils ne sont jamais un seul.",
-  "picture": "Sea Piranos.png"
+  "sprite": "f4_ooz"
  },
  {
   "name": "Lickitoad",
@@ -365,8 +326,7 @@
   "family": "marin",
   "rarity": "uncommon",
   "profile": "balanced",
-  "description": "Sa langue est deux fois plus longue que son corps et collante comme de la résine. Il goûte tout ce qui passe, rochers compris.",
-  "picture": "Sea Lickitoad.png"
+  "sprite": "neutral_goldenmantella"
  },
  {
   "name": "Tortoad",
@@ -374,8 +334,7 @@
   "family": "marin",
   "rarity": "uncommon",
   "profile": "armored",
-  "description": "Personne ne sait s'il s'agit d'une grenouille ou d'une tortue, et lui non plus. Il s'entraîne au combat chaque matin sur la plage.",
-  "picture": "Sea Tortoad.png"
+  "sprite": "neutral_quahog"
  },
  {
   "name": "Stingveil",
@@ -383,8 +342,7 @@
   "family": "marin",
   "rarity": "uncommon",
   "profile": "agile",
-  "description": "Une méduse qui se laisse porter et attend qu'on la frôle. Ses filaments continuent de piquer une semaine après l'avoir quittée.",
-  "picture": "Sea Jellyfish.png"
+  "sprite": "f4_daemondeep"
  },
  {
   "name": "Spheria",
@@ -392,8 +350,7 @@
   "family": "marin",
   "rarity": "rare",
   "profile": "balanced",
-  "description": "Une bulle de gelée rose chargée d'électricité. Les marins la prennent pour une bouée, une seule fois.",
-  "picture": "Sea Spheria.png"
+  "sprite": "f6_explodingwall"
  },
  {
   "name": "Hydra",
@@ -401,8 +358,7 @@
   "family": "reptile",
   "rarity": "rare",
   "profile": "colossus",
-  "description": "Trois têtes, trois caractères et un seul estomac pour lequel elles se disputent. Mieux vaut ne pas chercher à lui en couper une.",
-  "picture": "Colossal Hydra 3.png"
+  "sprite": "neutral_hydrax"
  },
  {
   "name": "Razormaw",
@@ -410,8 +366,7 @@
   "family": "marin",
   "rarity": "rare",
   "profile": "predator",
-  "description": "Il sent une goutte de sang à l'autre bout de la baie. Il a déjà coulé des barques en croyant jouer.",
-  "picture": "Sea Shark.png"
+  "sprite": "neutral_meltdown"
  },
  {
   "name": "Electroctopus",
@@ -419,8 +374,7 @@
   "family": "marin",
   "rarity": "epic",
   "profile": "agile",
-  "description": "Un poulpe des grands fonds dont les ventouses s'allument l'une après l'autre avant la décharge. Chaque bras vise sa propre cible.",
-  "picture": "Megapack II Electroctopus.png"
+  "sprite": "neutral_monsterputridmindflayer"
  },
  {
   "name": "Lanternmaw",
@@ -428,8 +382,7 @@
   "family": "marin",
   "rarity": "epic",
   "profile": "armored",
-  "description": "Dans le noir complet, sa lumière est la seule chose à regarder. Il faut très longtemps avant de remarquer les dents.",
-  "picture": "Megapack II Biofish.png"
+  "sprite": "neutral_dagonafish"
  },
  {
   "name": "Abismos",
@@ -437,8 +390,7 @@
   "family": "marin",
   "rarity": "legendary",
   "profile": "predator",
-  "description": "Le gardien des fosses, qui aiguise son trident sur la coque des épaves. Il ne remonte que lorsque quelqu'un descend trop bas.",
-  "picture": "Sea Abismos.png"
+  "sprite": "neutral_arakiheadhunter"
  },
  {
   "name": "Dragon Lamprey",
@@ -446,8 +398,8 @@
   "family": "reptile",
   "rarity": "legendary",
   "profile": "predator",
-  "description": "Une lamproie devenue si grande que les légendes en ont fait un dragon. Elle boit la force de ses proies sans qu'elles sentent la morsure.",
-  "picture": "Vampiric Creature Dragon Lamprey.png"
+  "sprite": "neutral_shadowranged",
+  "recolor": "-modulate 190,110,75"
  },
  {
   "name": "Urmica",
@@ -455,8 +407,7 @@
   "family": "marin",
   "rarity": "mythic",
   "profile": "colossus",
-  "description": "Quand elle passe sous un port, la mer se retire d'abord. Les vieux pêcheurs connaissent ce silence et courent vers les collines.",
-  "picture": "Boss Sea Calamity Urmica.png"
+  "sprite": "f4_juggernaut"
  },
  {
   "name": "Flinthare",
@@ -464,8 +415,7 @@
   "family": "duvet",
   "rarity": "common",
   "profile": "agile",
-  "description": "Ce lièvre de silex fait des étincelles en courant sur les pierres. Il a mis le feu à plus d'un campement sans s'en rendre compte.",
-  "picture": "Desert Rock Bunny.png"
+  "sprite": "neutral_sai"
  },
  {
   "name": "Sandcrown",
@@ -473,8 +423,7 @@
   "family": "reptile",
   "rarity": "common",
   "profile": "predator",
-  "description": "Il naît avec sa couronne de cristaux et se comporte comme un roi. Le jour, il règne depuis le fond de son trou.",
-  "picture": "Desert Sand Snake.png"
+  "sprite": "f3_rae"
  },
  {
   "name": "Prickler",
@@ -482,8 +431,7 @@
   "family": "plante",
   "rarity": "common",
   "profile": "armored",
-  "description": "Un cactus d'humeur constante, c'est-à-dire mauvaise. Il garde assez d'eau pour tenir dix ans et ne la partage pas.",
-  "picture": "Desert Feral Cactus.png"
+  "sprite": "neutral_beastswamp"
  },
  {
   "name": "Slateback",
@@ -491,44 +439,39 @@
   "family": "reptile",
   "rarity": "common",
   "profile": "armored",
-  "description": "Un lézard couvert d'ardoise qu'on prend pour un rocher jusqu'à ce qu'on s'assoie dessus. Sa peau casse les lames les moins solides.",
-  "picture": "Desert Rock Lizard.png"
+  "sprite": "neutral_beastcavern"
  },
  {
   "name": "Zappy",
   "zone": "desert",
-  "family": "esprit",
+  "family": "duvet",
   "rarity": "common",
   "profile": "agile",
-  "description": "Un slime d'orage né d'un éclair tombé sur le sable. Il ne faut le caresser qu'avec des gants.",
-  "picture": "Slime Thunderiii.png"
+  "sprite": "neutral_xho"
  },
  {
-  "name": "Cactrio",
+  "name": "Quillback",
   "zone": "desert",
-  "family": "plante",
+  "family": "reptile",
   "rarity": "uncommon",
   "profile": "armored",
-  "description": "Trois frères sur la même racine, qui commentent tout ce qui passe. Le plus petit est aussi le plus insolent.",
-  "picture": "Desert Cactus Triple.png"
+  "sprite": "f5_catalystquillbeast"
  },
  {
   "name": "Sandmaw",
   "zone": "desert",
-  "family": "insecte",
+  "family": "croc",
   "rarity": "uncommon",
   "profile": "predator",
-  "description": "Il creuse un entonnoir dans le sable et attend au fond, la gueule ouverte. Plus on se débat, plus on glisse.",
-  "picture": "Insects Ant Lion.png"
+  "sprite": "neutral_beastdarkharbinger"
  },
  {
-  "name": "Dunegrasp",
+  "name": "Dunestrider",
   "zone": "desert",
-  "family": "plante",
+  "family": "corne",
   "rarity": "uncommon",
   "profile": "colossus",
-  "description": "On ne voit que ses tentacules, et personne n'a jamais creusé pour voir le reste. Les caravanes jettent un sac de dattes en passant près de lui.",
-  "picture": "Desert Sand Tentacle.png"
+  "sprite": "f3_glassmirage"
  },
  {
   "name": "Sickle Mantis",
@@ -536,8 +479,7 @@
   "family": "insecte",
   "rarity": "uncommon",
   "profile": "predator",
-  "description": "Elle reste des heures immobile, les faux levées, puis tout est déjà fini. Elle s'incline toujours devant ses adversaires.",
-  "picture": "Insects Sickle Mantis.png"
+  "sprite": "neutral_monstershreddingmantis"
  },
  {
   "name": "Khepri",
@@ -545,8 +487,7 @@
   "family": "insecte",
   "rarity": "rare",
   "profile": "armored",
-  "description": "Chaque matin, il pousse sa boule de sable vers l'horizon, persuadé que c'est lui qui fait lever le soleil. Aucun jour ne lui a encore donné tort.",
-  "picture": "Insects Scarab.png"
+  "sprite": "neutral_monsterlightningbeetle"
  },
  {
   "name": "Uraeus",
@@ -554,8 +495,7 @@
   "family": "reptile",
   "rarity": "rare",
   "profile": "predator",
-  "description": "Ce cobra veillait sur les rois et n'a jamais quitté son poste après leur départ. Il crache avant de poser des questions.",
-  "picture": "Egypt Cobra.png"
+  "sprite": "neutral_serpenti"
  },
  {
   "name": "Petsuchos",
@@ -563,26 +503,23 @@
   "family": "reptile",
   "rarity": "rare",
   "profile": "colossus",
-  "description": "On lui a offert de l'or et des bijoux pendant des siècles, et il s'est habitué. Il porte encore la couronne du dernier temple.",
-  "picture": "Egypt Crocodile.png"
+  "sprite": "neutral_komodokin"
  },
  {
-  "name": "Scopus",
+  "name": "Manticore",
   "zone": "desert",
-  "family": "insecte",
+  "family": "croc",
   "rarity": "epic",
   "profile": "armored",
-  "description": "Un scorpion couleur de nuit, qui ne chasse que lorsqu'il n'y a pas de lune. Son ombre bouge parfois avant lui.",
-  "picture": "Mountain Scorpion Scopus.png"
+  "sprite": "f3_desertspirit"
  },
  {
-  "name": "Sepa",
+  "name": "Sunjackal",
   "zone": "desert",
-  "family": "insecte",
+  "family": "croc",
   "rarity": "epic",
   "profile": "agile",
-  "description": "Un mille-pattes sacré, long comme une caravane. Il lui faut un moment pour démarrer, et bien plus pour s'arrêter.",
-  "picture": "Insects Giant Bug Centipede.png"
+  "sprite": "f3_badlandsscout"
  },
  {
   "name": "Hieracosphinx",
@@ -590,8 +527,7 @@
   "family": "croc",
   "rarity": "legendary",
   "profile": "balanced",
-  "description": "Un corps de lion, une tête de faucon et une question à laquelle personne n'a répondu. Il laisse passer ceux qui avouent qu'ils ne savent pas.",
-  "picture": "Egypt Hieracosphinx.png"
+  "sprite": "f1_gryphinox"
  },
  {
   "name": "Death Worm",
@@ -599,8 +535,7 @@
   "family": "insecte",
   "rarity": "legendary",
   "profile": "colossus",
-  "description": "Le sol tremble, le sable se creuse, et la caravane compte un chameau de moins. Ses mâchoires poussent en spirale jusqu'au fond de sa gorge.",
-  "picture": "Insects Giant Bug Death Worm B.png"
+  "sprite": "neutral_monsterblacksandburrower"
  },
  {
   "name": "Zeograth",
@@ -608,26 +543,23 @@
   "family": "insecte",
   "rarity": "mythic",
   "profile": "predator",
-  "description": "Le plus grand insecte des Dunes, au sommet de tout ce qui se mange. Les autres superprédateurs changent de vallée quand ils sentent sa trace.",
-  "picture": "Boss Zeograth.png"
+  "sprite": "f3_starfirescarab"
  },
  {
   "name": "Snobros",
   "zone": "glace",
-  "family": "esprit",
+  "family": "duvet",
   "rarity": "common",
   "profile": "balanced",
-  "description": "Trois boules de neige inséparables qui font tout ensemble, surtout des bêtises. Chacune a son humeur, et elles en changent souvent.",
-  "picture": "Ice Snobros.png"
+  "sprite": "neutral_kin"
  },
  {
-  "name": "Frostwisp",
+  "name": "Frostling",
   "zone": "glace",
   "family": "esprit",
   "rarity": "common",
   "profile": "agile",
-  "description": "Un éclat de glacier qui s'est mis à flotter un soir d'aurore. Là où il passe, le souffle devient visible.",
-  "picture": "Ice Whisp.png"
+  "sprite": "f6_snowrippler"
  },
  {
   "name": "Scarfwaddle",
@@ -635,8 +567,7 @@
   "family": "aile",
   "rarity": "common",
   "profile": "balanced",
-  "description": "Un manchot frileux qui ne quitte jamais son écharpe ni ses cache-oreilles. Il se déplace sur le ventre dès que ça descend.",
-  "picture": "Xmas Penguin.png"
+  "sprite": "f6_bur"
  },
  {
   "name": "Chillwing",
@@ -644,8 +575,7 @@
   "family": "aile",
   "rarity": "common",
   "profile": "agile",
-  "description": "Cette chauve-souris dort la tête en bas dans les grottes de glace, et ses cris font tinter les stalactites. Elle suit les voyageurs pour leur chaleur.",
-  "picture": "Ice Cave Bat.png"
+  "sprite": "f3_windshriek"
  },
  {
   "name": "Frosty",
@@ -653,8 +583,7 @@
   "family": "esprit",
   "rarity": "common",
   "profile": "armored",
-  "description": "Un slime gelé jusqu'au cœur, qui grandit d'un flocon par nuit. Y poser la langue est une très mauvaise idée.",
-  "picture": "Slime Iceiii.png"
+  "sprite": "f6_gravitywell"
  },
  {
   "name": "Snugbear",
@@ -662,8 +591,7 @@
   "family": "duvet",
   "rarity": "uncommon",
   "profile": "colossus",
-  "description": "Un ours blanc énorme et très doux, qui a tricoté lui-même son écharpe. Il en a toujours une de rechange pour les égarés.",
-  "picture": "Xmas Bear.png"
+  "sprite": "f6_doofybear"
  },
  {
   "name": "Glacewing",
@@ -671,8 +599,7 @@
   "family": "aile",
   "rarity": "uncommon",
   "profile": "agile",
-  "description": "Ses plumes sont des lames de glace qui repoussent à chaque tempête. En plein vol, on dirait un morceau de ciel qui se détache.",
-  "picture": "Ice Avian.png"
+  "sprite": "f6_greatwhitenorth"
  },
  {
   "name": "Sir Thaw",
@@ -680,8 +607,7 @@
   "family": "esprit",
   "rarity": "uncommon",
   "profile": "balanced",
-  "description": "Un bonhomme de neige très poli, avec un chapeau et des griffes de glace. Il déteste le printemps et n'en parle qu'à voix basse.",
-  "picture": "Ice Snowman.png"
+  "sprite": "f6_snowman"
  },
  {
   "name": "Winterfang",
@@ -689,26 +615,23 @@
   "family": "croc",
   "rarity": "uncommon",
   "profile": "predator",
-  "description": "Dans la neige, on ne voit de lui que deux yeux rouges. Quand la meute hurle, la toundra entière se tait.",
-  "picture": "Mountain Winter Wolf.png"
+  "sprite": "f6_spiritwolf"
  },
  {
   "name": "Glacierback",
   "zone": "glace",
-  "family": "marin",
+  "family": "corne",
   "rarity": "rare",
   "profile": "armored",
-  "description": "Des pics de glace poussent sur sa carapace depuis des siècles. Des familles entières de manchots voyagent sur son dos.",
-  "picture": "Ice Turtle.png"
+  "sprite": "boss_borealjuggernaut"
  },
  {
-  "name": "Cryomantis",
+  "name": "Rimetalon",
   "zone": "glace",
-  "family": "insecte",
+  "family": "aile",
   "rarity": "rare",
   "profile": "predator",
-  "description": "Ses faux sont si froides qu'on ne sent la première coupure qu'après la seconde. Elle se confond avec le givre au lever du jour.",
-  "picture": "Corrupted Ice Mantis B.png"
+  "sprite": "f6_frostbitehawker"
  },
  {
   "name": "Rimehorn",
@@ -716,8 +639,7 @@
   "family": "corne",
   "rarity": "rare",
   "profile": "colossus",
-  "description": "Un taureau né dans un glacier, qui le traverse au lieu d'en faire le tour. Derrière lui, la glace garde la forme de sa charge.",
-  "picture": "Ice Bull.png"
+  "sprite": "f6_arcticrhyno"
  },
  {
   "name": "Frostmane",
@@ -725,8 +647,7 @@
   "family": "croc",
   "rarity": "epic",
   "profile": "predator",
-  "description": "Sa crinière tinte au vent comme du cristal. Quand il rugit, l'eau des lacs gèle en cercles autour de lui.",
-  "picture": "Ice Lion.png"
+  "sprite": "f6_sleetdasher"
  },
  {
   "name": "Yeti",
@@ -734,17 +655,15 @@
   "family": "croc",
   "rarity": "epic",
   "profile": "colossus",
-  "description": "On connaît surtout ses empreintes, et une seule photo floue. Il est bien plus large que ce qu'on raconte.",
-  "picture": "Ice Yeti.png"
+  "sprite": "f6_sentinel"
  },
  {
-  "name": "Diamond Dog",
+  "name": "Amarok",
   "zone": "glace",
   "family": "croc",
   "rarity": "legendary",
   "profile": "armored",
-  "description": "Un chien taillé dans le diamant, dont le pelage découpe la lumière. Il obéit au doigt et à l'œil, mais seulement aux siens.",
-  "picture": "Megapack II Diamond Dog.png"
+  "sprite": "neutral_keeperofthevale"
  },
  {
   "name": "Helida",
@@ -752,8 +671,7 @@
   "family": "esprit",
   "rarity": "legendary",
   "profile": "agile",
-  "description": "L'esprit du dernier hiver, celui qui n'a jamais vraiment fini. Elle danse au-dessus de la neige sans y laisser de trace.",
-  "picture": "Elemental Ice Spirit Helida.png"
+  "sprite": "neutral_dreamgazer"
  },
  {
   "name": "Alicorn",
@@ -761,17 +679,16 @@
   "family": "corne",
   "rarity": "mythic",
   "profile": "balanced",
-  "description": "Il n'apparaît qu'à ceux qui ont tout perdu, et repart au matin. Là où il se pose, des fleurs percent la neige.",
-  "picture": "Summon Alicorn.png"
+  "sprite": "neutral_sunsetparagon",
+  "recolor": "-modulate 100,75,56"
  },
  {
   "name": "Volkid",
   "zone": "volcan",
-  "family": "golem",
+  "family": "reptile",
   "rarity": "common",
   "profile": "armored",
-  "description": "Un petit volcan sur pattes, très fier de sa première fumée. Il entre en éruption quand on lui dit qu'il est mignon.",
-  "picture": "Fire Minivolcano.png"
+  "sprite": "neutral_gro"
  },
  {
   "name": "Pumiwool",
@@ -779,8 +696,7 @@
   "family": "corne",
   "rarity": "common",
   "profile": "armored",
-  "description": "Sa toison est en pierre ponce, et son dos fume quand il digère. Les bergers de la Forge le tondent au burin.",
-  "picture": "Fire Pumice Sheep.png"
+  "sprite": "neutral_pennyarcade01"
  },
  {
   "name": "Cinderbat",
@@ -788,8 +704,7 @@
   "family": "aile",
   "rarity": "common",
   "profile": "predator",
-  "description": "Une chauve-souris de braise qui laisse une traînée rouge dans la nuit. Elle dort dans les cheminées encore chaudes.",
-  "picture": "Fire Elemental Bat.png"
+  "sprite": "neutral_blacklocust"
  },
  {
   "name": "Magmatoad",
@@ -797,8 +712,8 @@
   "family": "marin",
   "rarity": "common",
   "profile": "colossus",
-  "description": "Il passe ses journées dans la lave, à fumer par les narines avec l'air de ne penser à rien. Tout ce qui tombe à sa portée est un repas.",
-  "picture": "FIre Toad.png"
+  "sprite": "neutral_goldenmantella",
+  "recolor": "-modulate 90,120,76"
  },
  {
   "name": "Scorchy",
@@ -806,8 +721,7 @@
   "family": "esprit",
   "rarity": "common",
   "profile": "balanced",
-  "description": "Un slime de feu toujours prêt à se battre, les poings déjà allumés. Il s'éteint un peu quand il est triste.",
-  "picture": "Slime Fireiii.png"
+  "sprite": "neutral_spellspark"
  },
  {
   "name": "Ashvulture",
@@ -815,17 +729,16 @@
   "family": "aile",
   "rarity": "uncommon",
   "profile": "predator",
-  "description": "Il plane dans la fumée des volcans et attend que les autres aient fini. Il n'est jamais pressé, puisqu'il n'est jamais en retard.",
-  "picture": "Fire Vulture.png"
+  "sprite": "f5_pteryx"
  },
  {
   "name": "Lavashell",
   "zone": "volcan",
-  "family": "marin",
+  "family": "reptile",
   "rarity": "uncommon",
   "profile": "armored",
-  "description": "Sa carapace refroidit la nuit et refond au matin, chaque jour d'une forme différente. Elle porte son propre petit volcan sans se plaindre.",
-  "picture": "Fire Turtle.png"
+  "sprite": "f5_ankylos",
+  "recolor": "-modulate 120,130,22"
  },
  {
   "name": "Pyrape",
@@ -833,8 +746,7 @@
   "family": "croc",
   "rarity": "uncommon",
   "profile": "agile",
-  "description": "Un singe de flammes qui jongle avec des braises et vise très bien. Il rit quand on esquive, et encore plus quand on n'esquive pas.",
-  "picture": "Megapack II Flame Monkey.png"
+  "sprite": "f5_mythronquest"
  },
  {
   "name": "Magmahorn",
@@ -842,8 +754,7 @@
   "family": "corne",
   "rarity": "uncommon",
   "profile": "colossus",
-  "description": "Ses sabots font fondre la roche quand il s'énerve, et un rien l'énerve. Le rouge n'arrange rien.",
-  "picture": "Fire Bull.png"
+  "sprite": "f2_tank"
  },
  {
   "name": "Pyrachnid",
@@ -851,8 +762,7 @@
   "family": "insecte",
   "rarity": "rare",
   "profile": "predator",
-  "description": "Elle tisse des fils de lave qui durcissent en refroidissant. Sa toile éclaire la grotte entière.",
-  "picture": "Special Spiders Fire Spider.png"
+  "sprite": "neutral_monsterredsynja"
  },
  {
   "name": "Sabreflare",
@@ -860,8 +770,7 @@
   "family": "croc",
   "rarity": "rare",
   "profile": "predator",
-  "description": "Ses crocs sont rouges d'avoir trempé dans la lave. Il les y laisse toute la nuit pour qu'ils soient prêts au matin.",
-  "picture": "Fire Sabretooth.png"
+  "sprite": "neutral_beastsaberspinetiger"
  },
  {
   "name": "Rocktail",
@@ -869,8 +778,7 @@
   "family": "reptile",
   "rarity": "rare",
   "profile": "armored",
-  "description": "Il casse la roche à coups de queue pour en lécher le métal. Une mine entière lui sert de garde-manger.",
-  "picture": "Megapack II Rocktail Demolisher.png"
+  "sprite": "neutral_monsterexplodingdemon"
  },
  {
   "name": "Hellmane",
@@ -878,8 +786,7 @@
   "family": "croc",
   "rarity": "epic",
   "profile": "predator",
-  "description": "Sa crinière brûle pour de bon, et elle le consume un peu chaque nuit. Il hurle à la lune sans savoir s'il a mal ou s'il chante.",
-  "picture": "Corrupted Fire Wolf.png"
+  "sprite": "neutral_exun"
  },
  {
   "name": "Basaltor",
@@ -887,8 +794,7 @@
   "family": "golem",
   "rarity": "epic",
   "profile": "armored",
-  "description": "Un bloc de basalte qui s'est levé un jour, le cœur encore liquide. On voit la lave battre entre ses plaques.",
-  "picture": "Fire Volcanic Golem.png"
+  "sprite": "neutral_moltengolem"
  },
  {
   "name": "Inferni",
@@ -896,8 +802,7 @@
   "family": "croc",
   "rarity": "legendary",
   "profile": "predator",
-  "description": "L'éclaireur des meutes infernales, avec des yeux tout autour du crâne. S'il est seul, c'est que les autres sont derrière toi.",
-  "picture": "Megapack III Hellhound Inferni.png"
+  "sprite": "neutral_deathblighter"
  },
  {
   "name": "Scarlet Wyrm",
@@ -905,8 +810,7 @@
   "family": "reptile",
   "rarity": "legendary",
   "profile": "agile",
-  "description": "Un dragon sans pattes arrière qui nage dans l'air chaud des cratères. Ses ailes d'insecte vibrent trop vite pour qu'on les voie.",
-  "picture": "Dragons Scarlet Wyrm.png"
+  "sprite": "f2_firewyrm"
  },
  {
   "name": "Garunix",
@@ -914,17 +818,15 @@
   "family": "aile",
   "rarity": "mythic",
   "profile": "agile",
-  "description": "Il meurt au coucher du soleil le plus long de l'année et renaît avant la nuit. Ses cendres gardent la Forge allumée.",
-  "picture": "Garuda Garunix.png"
+  "sprite": "neutral_zurael"
  },
  {
-  "name": "Bonehare",
+  "name": "Bonehusk",
   "zone": "abime",
   "family": "mort",
   "rarity": "common",
   "profile": "agile",
-  "description": "Le squelette d'un lapin qui n'a pas remarqué qu'il était mort. Il bondit toujours aussi bien, avec un petit bruit de dés.",
-  "picture": "Skeleton Hare.png"
+  "sprite": "f4_husk"
  },
  {
   "name": "Ghostus",
@@ -932,8 +834,7 @@
   "family": "mort",
   "rarity": "common",
   "profile": "balanced",
-  "description": "Il a emprunté un drap rouge et un vieux crâne pour faire plus peur. Il répète ses entrées pendant des heures devant un miroir vide.",
-  "picture": "Ghost Ghostus.png"
+  "sprite": "neutral_amu"
  },
  {
   "name": "Lick O'Wisp",
@@ -941,8 +842,7 @@
   "family": "mort",
   "rarity": "common",
   "profile": "balanced",
-  "description": "Un feu follet farceur dont on a surtout retenu la langue. Elle est froide, mouillée, et elle arrive toujours par derrière.",
-  "picture": "Halloween Lick O Wisp.png"
+  "sprite": "neutral_fog"
  },
  {
   "name": "Hexcat",
@@ -950,8 +850,7 @@
   "family": "croc",
   "rarity": "common",
   "profile": "predator",
-  "description": "Il traverse la route exprès, plusieurs fois s'il le faut. Les miroirs se fendent sur son passage, et il en a l'air très content.",
-  "picture": "Halloween Black Cat.png"
+  "sprite": "neutral_letigresscub"
  },
  {
   "name": "Gloomy",
@@ -959,8 +858,7 @@
   "family": "esprit",
   "rarity": "common",
   "profile": "balanced",
-  "description": "Un slime fait de l'ombre des autres, qu'il grignote par les bords. Quand il vous suit, la vôtre rétrécit.",
-  "picture": "Slime Darkiii.png"
+  "sprite": "neutral_shadow3"
  },
  {
   "name": "Eyewing",
@@ -968,8 +866,7 @@
   "family": "aile",
   "rarity": "uncommon",
   "profile": "agile",
-  "description": "Un œil ailé, entouré d'yeux plus petits qui apprennent le métier. Il ne cligne jamais, il n'a pas de paupières.",
-  "picture": "Gazers Eyewing.png"
+  "sprite": "neutral_golemstormmetal"
  },
  {
   "name": "Tenteye",
@@ -977,8 +874,7 @@
   "family": "marin",
   "rarity": "uncommon",
   "profile": "balanced",
-  "description": "Il touche à tout avec ses tentacules, par simple curiosité. Son regard reste collé sur vous bien après qu'il est parti.",
-  "picture": "Gazers Tenteye.png"
+  "sprite": "neutral_monsteroculus"
  },
  {
   "name": "Mimic",
@@ -986,8 +882,7 @@
   "family": "mort",
   "rarity": "uncommon",
   "profile": "armored",
-  "description": "Un coffre abandonné au milieu d'un couloir, sans serrure et sans poussière. C'était trop beau.",
-  "picture": "Mimic.png"
+  "sprite": "neutral_tombstone"
  },
  {
   "name": "Gigaraven",
@@ -995,8 +890,7 @@
   "family": "aile",
   "rarity": "uncommon",
   "profile": "agile",
-  "description": "On le voit toujours la veille des mauvaises nouvelles, jamais après. Il a l'âge des premières batailles.",
-  "picture": "Undead Gigaraven.png"
+  "sprite": "f6_wolfraven"
  },
  {
   "name": "Spectrula",
@@ -1004,8 +898,8 @@
   "family": "insecte",
   "rarity": "rare",
   "profile": "agile",
-  "description": "Une araignée fantôme qui tisse avec la lumière des disparus. Ses fils relient des choses qui ne se sont jamais rencontrées.",
-  "picture": "Special Spiders Ghost Spider.png"
+  "sprite": "neutral_razorcraggolem",
+  "recolor": "-modulate 120,110,125"
  },
  {
   "name": "Atrox",
@@ -1013,8 +907,7 @@
   "family": "golem",
   "rarity": "rare",
   "profile": "balanced",
-  "description": "Une gargouille descendue de sa cathédrale il y a mille ans, les ailes en flammes violettes. Le jour, elle reprend la pose par habitude.",
-  "picture": "Darkness Gargoyle Atrox.png"
+  "sprite": "f4_nightfiend"
  },
  {
   "name": "Carrionfang",
@@ -1022,8 +915,7 @@
   "family": "croc",
   "rarity": "rare",
   "profile": "predator",
-  "description": "Un loup mort de faim qui ne s'en est pas remis. On lui voit les côtes, et ce qu'il a mangé hier.",
-  "picture": "Undead Wolf.png"
+  "sprite": "f4_crawler"
  },
  {
   "name": "Velz",
@@ -1031,8 +923,7 @@
   "family": "marin",
   "rarity": "epic",
   "profile": "balanced",
-  "description": "Un amas d'yeux qui regardent chacun une époque différente. Celui du milieu vous voit déjà partir en courant.",
-  "picture": "Eldritch Gazer Velz.png"
+  "sprite": "f4_horrorburster"
  },
  {
   "name": "Merem",
@@ -1040,8 +931,7 @@
   "family": "golem",
   "rarity": "epic",
   "profile": "armored",
-  "description": "Sous sa coque se cache un œil qui n'a pas de fond. Les objets qu'il fixe trop longtemps finissent par ne plus être là.",
-  "picture": "Eldritch Gazer Merem.png"
+  "sprite": "neutral_beastrepulsion"
  },
  {
   "name": "Drakenvamp",
@@ -1049,8 +939,7 @@
   "family": "reptile",
   "rarity": "legendary",
   "profile": "predator",
-  "description": "Six ailes, un château vide et une soif de plusieurs siècles. Il n'entre que si on l'invite, mais il insiste beaucoup.",
-  "picture": "Darkness Drakenvamp.png"
+  "sprite": "boss_treatdrake"
  },
  {
   "name": "Ossuarion",
@@ -1058,8 +947,7 @@
   "family": "mort",
   "rarity": "legendary",
   "profile": "colossus",
-  "description": "Le squelette d'un dragon qui défend encore son trésor, dispersé depuis longtemps. Il compte ses os chaque soir.",
-  "picture": "Skeleton Dragon.png"
+  "sprite": "neutral_golemdragonbone"
  },
  {
   "name": "Cerberus",
@@ -1067,8 +955,7 @@
   "family": "croc",
   "rarity": "mythic",
   "profile": "predator",
-  "description": "Trois têtes pour garder une seule porte, et une qui dort à tour de rôle. Il laisse entrer tout le monde ; c'est à la sortie qu'il est strict.",
-  "picture": "Cerberus Ptolemaios.png"
+  "sprite": "f4_horror"
  },
  {
   "name": "Aries",
@@ -1076,8 +963,7 @@
   "family": "corne",
   "rarity": "dinosaur",
   "profile": "predator",
-  "description": "Le premier signe, parti avant que les autres soient prêts. Ses cornes de feu ouvrent l'année, et tout ce qui se trouve devant lui.",
-  "picture": "Zodiac Aries B.png"
+  "sprite": "neutral_wildtahr"
  },
  {
   "name": "Leo",
@@ -1085,8 +971,7 @@
   "family": "croc",
   "rarity": "dinosaur",
   "profile": "predator",
-  "description": "Un lion doré autour duquel les étoiles se rangent d'elles-mêmes. Il n'a jamais demandé à être roi, il a seulement remarqué qu'il l'était.",
-  "picture": "Zodiac Leo B.png"
+  "sprite": "f1_sunbreakguardian"
  },
  {
   "name": "Sagittarius",
@@ -1094,8 +979,8 @@
   "family": "corne",
   "rarity": "dinosaur",
   "profile": "agile",
-  "description": "Un archer ailé qui tire sur des cibles qu'on ne voit pas encore. Ses flèches retombent parfois des années plus tard, toujours au bon endroit.",
-  "picture": "Zodiac Creatures Saggitarius.png"
+  "sprite": "f6_icedryad",
+  "recolor": "-modulate 104,120,194"
  },
  {
   "name": "Taurus",
@@ -1103,8 +988,8 @@
   "family": "corne",
   "rarity": "dinosaur",
   "profile": "colossus",
-  "description": "Un taureau noir masqué d'or, que rien n'a jamais fait reculer d'un pas. Il attend, et c'est généralement l'autre qui cède.",
-  "picture": "Zodiac Taurus.png"
+  "sprite": "neutral_thunderhorn",
+  "recolor": "-modulate 108,110,5"
  },
  {
   "name": "Virgo",
@@ -1112,8 +997,7 @@
   "family": "golem",
   "rarity": "dinosaur",
   "profile": "armored",
-  "description": "Une armure immense penchée sur une minuscule flamme blanche, qu'elle protège du vent. Personne ne sait ce qui se passerait si elle s'éteignait.",
-  "picture": "Zodiac Virgo B.png"
+  "sprite": "f3_keeperofages"
  },
  {
   "name": "Capricorn",
@@ -1121,8 +1005,7 @@
   "family": "corne",
   "rarity": "dinosaur",
   "profile": "balanced",
-  "description": "Il a grimpé la plus haute montagne du monde, puis il a continué dans le ciel. Sa queue de poisson lui rappelle qu'il est parti du fond de la mer.",
-  "picture": "Zodiac Capricorn.png"
+  "sprite": "neutral_luxignis"
  },
  {
   "name": "Gemini",
@@ -1130,8 +1013,7 @@
   "family": "esprit",
   "rarity": "dinosaur",
   "profile": "agile",
-  "description": "Deux sœurs nées de la même étoile, qui finissent les phrases l'une de l'autre. Aucune des deux ne veut dire laquelle est l'aînée.",
-  "picture": "Zodiac Gemini.png"
+  "sprite": "boss_harmony"
  },
  {
   "name": "Libra",
@@ -1139,8 +1021,8 @@
   "family": "esprit",
   "rarity": "dinosaur",
   "profile": "balanced",
-  "description": "Elle pèse les âmes avec un feu bleu et un feu rouge. Sa balance n'a été immobile qu'une fois, et on en parle encore.",
-  "picture": "Zodiac Creatures Libra.png"
+  "sprite": "neutral_astralprime",
+  "recolor": "-channel RGB -fx i>73&&j<104&&u.g>0.38&&u.b>u.r?channel(u.b,u.g*0.75,u.r):u +channel"
  },
  {
   "name": "Aquarius",
@@ -1148,8 +1030,7 @@
   "family": "esprit",
   "rarity": "dinosaur",
   "profile": "balanced",
-  "description": "Elle verse sa jarre depuis le début du monde et n'en a jamais vu le fond. Les fleuves viennent d'elle, disent les fleuves.",
-  "picture": "Zodiac Aquarius B.png"
+  "sprite": "neutral_sapphireseer"
  },
  {
   "name": "Cancer",
@@ -1157,8 +1038,7 @@
   "family": "marin",
   "rarity": "dinosaur",
   "profile": "armored",
-  "description": "Un crabe qui porte un casque d'or et un coquillage plein d'étoiles. Il marche de côté pour ne tourner le dos à personne.",
-  "picture": "Zodiac Creatures Cancer.png"
+  "sprite": "neutral_giantcrab"
  },
  {
   "name": "Scorpio",
@@ -1166,8 +1046,7 @@
   "family": "insecte",
   "rarity": "dinosaur",
   "profile": "predator",
-  "description": "Un scorpion à l'armure d'or dont le dard contient une étoile morte. Il n'a piqué qu'un héros, et cela a suffi à sa réputation.",
-  "picture": "Zodiac Creatures Scorpion.png"
+  "sprite": "neutral_monsteronyxscorpion"
  },
  {
   "name": "Pisces",
@@ -1175,8 +1054,7 @@
   "family": "marin",
   "rarity": "dinosaur",
   "profile": "balanced",
-  "description": "Deux poissons liés par le même courant, qui nagent dans des sens opposés depuis toujours. C'est de là que viennent les marées.",
-  "picture": "Zodiac Creatures Pisces.png"
+  "sprite": "neutral_koi"
  },
  {
   "name": "Ophiuchus",
@@ -1184,8 +1062,7 @@
   "family": "reptile",
   "rarity": "dinosaur",
   "profile": "colossus",
-  "description": "Le treizième signe, que les douze autres ont rayé du ciel. Le serpent attend son retour, et sa gardienne ne s'est jamais éloignée de lui.",
-  "picture": "Zodiac Creatures Ophichus.png"
+  "sprite": "neutral_mercfrostbonenaga"
  },
  {
   "name": "Jubokko",
@@ -1193,8 +1070,8 @@
   "family": "plante",
   "rarity": "uncommon",
   "profile": "colossus",
-  "description": "Un arbre qui a poussé sur un champ de bataille et y a pris goût. Ses feuilles sont rouges toute l'année.",
-  "picture": "Boss Jubokko.png",
+  "sprite": "f6_treant",
+  "recolor": "-modulate 110,120,190",
   "boss": true
  },
  {
@@ -1203,8 +1080,7 @@
   "family": "golem",
   "rarity": "rare",
   "profile": "colossus",
-  "description": "Ce géant a creusé des lacs en posant le pied et bâti des montagnes en vidant ses sandales. Les Pics Brisés portent bien leur nom depuis qu'il y habite.",
-  "picture": "Boss Daidarabotchi.png",
+  "sprite": "f5_kolossus",
   "boss": true
  },
  {
@@ -1213,8 +1089,7 @@
   "family": "reptile",
   "rarity": "epic",
   "profile": "colossus",
-  "description": "Le serpent qui fait le tour de la mer et qui se mord parfois la queue. Les tempêtes sont sa façon de se retourner.",
-  "picture": "Boss Sea Dragon Leviathan.png",
+  "sprite": "f6_whitewyvern",
   "boss": true
  },
  {
@@ -1223,8 +1098,7 @@
   "family": "insecte",
   "rarity": "epic",
   "profile": "predator",
-  "description": "Les Dunes bougent parce qu'il voyage en dessous. Ses faux ressortent les premières, puis le reste, puis plus rien.",
-  "picture": "Boss Earth Dragon.png",
+  "sprite": "f3_sandhowler",
   "boss": true
  },
  {
@@ -1233,8 +1107,7 @@
   "family": "croc",
   "rarity": "legendary",
   "profile": "colossus",
-  "description": "Un gorille de glace aussi vieux que le premier hiver. On raconte que la toundra est née de son souffle, et qu'elle finira avec lui.",
-  "picture": "Megapack II Frost Gorilla.png",
+  "sprite": "neutral_golemice",
   "boss": true
  },
  {
@@ -1243,8 +1116,7 @@
   "family": "reptile",
   "rarity": "mythic",
   "profile": "predator",
-  "description": "Il couve ses petits dans un cratère de lave rose et n'accepte aucune visite. La Forge entière est son nid.",
-  "picture": "Boss The Horde.png",
+  "sprite": "neutral_monsterflamewing",
   "boss": true
  },
  {
@@ -1253,20 +1125,18 @@
   "family": "marin",
   "rarity": "mythic",
   "profile": "balanced",
-  "description": "Son nom ne se prononce pas : c'est lui qui vous prononce. Ceux qui l'ont vu ne sont pas d'accord sur le nombre de ses bouches.",
-  "picture": "Boss Eldritch God Shaccad'Yoggoth.png",
+  "sprite": "f4_abomination",
   "boss": true
  },
  {
   "name": "Rukkha",
   "zone": "raid",
-  "family": "marin",
+  "family": "reptile",
   "rarity": "mythic",
   "profile": "armored",
-  "description": "Une tortue si grande que des cartes l'ont prise pour une île. L'arbre de son dos a mille ans et elle n'en a jamais parlé.",
+  "sprite": "f5_megabrontodon",
   "ability": "Île vivante",
-  "effect": "Presque insensible tant que l'arbre de son dos n'est pas brisé.",
-  "picture": "Boss Continental Turtle Rukkha.png",
+  "effect": "Presque insensible tant que le temple de son dos n'est pas brisé.",
   "boss": true
  },
  {
@@ -1275,10 +1145,10 @@
   "family": "marin",
   "rarity": "mythic",
   "profile": "armored",
-  "description": "Le roi des crabes, monté des profondeurs pour réclamer la plage. Il considère toutes les autres pinces comme ses sujettes.",
+  "sprite": "neutral_giantcrab",
+  "recolor": "-modulate 100,120,195",
   "ability": "Pinces royales",
   "effect": "Attrape une créature : elle n'agit plus tant qu'il n'a pas pris assez de dégâts.",
-  "picture": "Boss Crab King Karkinos.png",
   "boss": true
  },
  {
@@ -1287,10 +1157,9 @@
   "family": "marin",
   "rarity": "mythic",
   "profile": "colossus",
-  "description": "Trois fois par jour, elle avale la mer, et trois fois elle la recrache. Les navires, eux, ne ressortent pas toujours.",
+  "sprite": "neutral_grablackhole",
   "ability": "Gouffre",
   "effect": "Avale la créature la plus faible tous les 4 tours.",
-  "picture": "Boss Big Fish.png",
   "boss": true
  },
  {
@@ -1299,10 +1168,9 @@
   "family": "plante",
   "rarity": "mythic",
   "profile": "colossus",
-  "description": "Une forêt entière qui s'est levée pour se défendre. Au centre des racines, quelqu'un dirige.",
+  "sprite": "f5_unstableleviathan",
   "ability": "Forêt éternelle",
   "effect": "Ses racines la soignent, sauf si elle brûle.",
-  "picture": "Boss Nature Titan Tellia.png",
   "boss": true
  },
  {
@@ -1311,10 +1179,9 @@
   "family": "insecte",
   "rarity": "mythic",
   "profile": "predator",
-  "description": "Elle a tissé mieux qu'une déesse, qui ne l'a pas supporté. Depuis, elle règne sur tout ce qui a huit pattes.",
+  "sprite": "f4_arachne",
   "ability": "Reine tisseuse",
   "effect": "Emprisonne une créature par tour, que les autres doivent libérer.",
-  "picture": "Boss Insect Queen.png",
   "boss": true
  },
  {
@@ -1323,10 +1190,9 @@
   "family": "aile",
   "rarity": "mythic",
   "profile": "agile",
-  "description": "Un oiseau si vieux qu'il a vu le monde se détruire trois fois. Chacune de ses plumes a gardé la couleur d'un âge.",
+  "sprite": "neutral_silverbeak",
   "ability": "Sept couleurs",
   "effect": "Change de point faible à chaque tour.",
-  "picture": "Boss Parrot King.png",
   "boss": true
  },
  {
@@ -1335,10 +1201,9 @@
   "family": "mort",
   "rarity": "mythic",
   "profile": "predator",
-  "description": "Un cavalier et sa monture, sans peau et sans frontière entre les deux. Les récoltes se fanent sur son passage et l'eau douce le fait fuir.",
+  "sprite": "f1_grandmasterzir",
   "ability": "Fléau",
   "effect": "Contamine l'équipe : les soins sont réduits de moitié.",
-  "picture": "Boss Nuckelavee.png",
   "boss": true
  },
  {
@@ -1347,10 +1212,9 @@
   "family": "croc",
   "rarity": "mythic",
   "profile": "predator",
-  "description": "Attaché devant la porte des morts, il hurlera quand viendra la fin. Sa chaîne est déjà cassée ; il attend seulement le signal.",
+  "sprite": "f2_lanternfox",
   "ability": "Chien de l'apocalypse",
   "effect": "Plus fort à chaque créature KO.",
-  "picture": "Boss Hellhound Garm.png",
   "boss": true
  },
  {
@@ -1359,10 +1223,10 @@
   "family": "reptile",
   "rarity": "mythic",
   "profile": "colossus",
-  "description": "Le dragon jaune, centre du monde et des quatre saisons. Il ne descend que pour juger un empereur, et c'est rarement bon signe.",
+  "sprite": "f6_frostdrake",
+  "recolor": "-fill #ffb300 -tint 110",
   "ability": "Mandat céleste",
   "effect": "Annule un type d'effet au hasard à chaque tour.",
-  "picture": "Boss Dragon Huanglong.png",
   "boss": true
  },
  {
@@ -1371,10 +1235,9 @@
   "family": "reptile",
   "rarity": "mythic",
   "profile": "colossus",
-  "description": "L'empereur des dragons, dont les ailes éclairent la nuit comme un second soleil. Il laisse toujours à ses adversaires le temps de fuir.",
+  "sprite": "neutral_skywing",
   "ability": "Lumière souveraine",
   "effect": "Prépare pendant 5 tours un souffle qui touche tout le monde.",
-  "picture": "Boss Dragon Emperor.png",
   "boss": true
  },
  {
@@ -1383,10 +1246,9 @@
   "family": "reptile",
   "rarity": "mythic",
   "profile": "predator",
-  "description": "La mère des monstres, née avant le ciel et la terre. Toutes les créatures de ce monde lui doivent un croc, une écaille ou un cauchemar.",
+  "sprite": "f5_drogon",
   "ability": "Mère des monstres",
   "effect": "Trois phases, avec une nouvelle capacité à chacune.",
-  "picture": "Boss Tiamat Unleashed.png",
   "boss": true
  }
 ]
