@@ -227,7 +227,7 @@ class CampTests(support.DatabaseFileTests):
         self.assertIn("Combattre", self.labels(disabled=True))  # no team
         await self.make_team()
         await self.view.open_fight(1)
-        with patch("bot.cogs.camp.show_fight", AsyncMock()) as fight:
+        with patch("bot.cogs.camp.show_fight", AsyncMock(return_value=None)) as fight:
             await self.view.render()
             self.assertIn("Combattre", self.labels())
             with patch.object(zones, "simulate", won_fight):
@@ -243,11 +243,39 @@ class CampTests(support.DatabaseFileTests):
         async with self.sessions() as session:
             self.assertEqual(await session.scalar(select(PlayerState.zone_level)), 1)
 
+    async def test_the_menu_waits_for_the_end_of_the_gif(self):
+        await self.add_enemies()
+        await self.make_team()
+        self.view.message = SimpleNamespace(edit=AsyncMock())
+        for leaves in (False, True):
+            over = asyncio.get_running_loop().create_future()
+            self.view.notice = ""  # as each click does
+            await self.view.open_fight(1)
+            with patch("bot.cogs.camp.show_fight", AsyncMock(return_value=over)), patch.object(zones, "simulate", won_fight):
+                await self.view.fight()
+            shown = str((await self.view.render()).to_dict())
+            self.assertNotRegex(shown, "Victoire|🎁|essai")
+            self.assertNotIn("Combat 1-2", self.labels())
+            self.view.message.edit.assert_not_awaited()
+            if leaves:
+                await self.view.go("home")
+                await self.view.render()
+            over.set_result(None)
+            await self.view.revealing
+            if leaves:  # their menu isn't touched
+                self.view.message.edit.assert_not_awaited()
+                self.assertEqual(self.view.page, "home")
+            else:
+                embed = self.view.message.edit.await_args.kwargs["embed"]
+                self.assertIn("Victoire", self.field(embed, "Dernière action"))
+                self.assertIn("Combat 1-2", self.labels())
+                self.view.message.edit.reset_mock()
+
     async def test_a_fight_closes_after_the_days_tries(self):
         await self.add_enemies()
         await self.make_team()
         await self.view.open_fight(1)
-        with patch("bot.cogs.camp.show_fight", AsyncMock()) as fight, patch.object(zones, "simulate", lost_fight):
+        with patch("bot.cogs.camp.show_fight", AsyncMock(return_value=None)) as fight, patch.object(zones, "simulate", lost_fight):
             for left in reversed(range(zones.DAILY_TRIES)):
                 embed = await self.view.render()
                 self.assertIn("Combattre", self.labels())

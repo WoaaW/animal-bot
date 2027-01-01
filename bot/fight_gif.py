@@ -14,12 +14,14 @@ that changed."""
 
 import asyncio
 import importlib.util
+import io
 import json
 import logging
 import os
 import re
 import sys
 from bisect import bisect_right
+from dataclasses import dataclass
 from pathlib import Path
 
 log = logging.getLogger(__name__)
@@ -27,7 +29,7 @@ log = logging.getLogger(__name__)
 ART = Path(__file__).parent / "data" / "fight_art"
 WIDTH, HEIGHT, SCALE = 384, 216, 2  # drawn size, then enlarged so the pixels stay square
 TICK = 7  # hundredths of a second per frame
-HOLD = 250  # of the last one, before the GIF starts over
+HOLD = 6000  # of the last one, should Discord play the GIF in a loop anyway
 LAND_COLORS = 60
 POSE_FRAMES = {"attack": 8, "death": 8, "hit": 1}  # a pose's frames kept by make_fight_art; rest keeps all
 HIT = 4  # the frame of an attack that lands
@@ -36,6 +38,13 @@ TIMEOUT = 30  # seconds
 MAX_WAITING = 4  # fights waiting for their GIF; the next ones go without
 
 # ---------------------------------------------------------------- in the bot
+
+
+@dataclass(frozen=True)
+class Movie:
+    gif: bytes  # played once
+    end: bytes  # its last image (PNG), to put in its place
+    seconds: float  # until that last image
 
 
 def available() -> bool:
@@ -78,8 +87,8 @@ _lock = asyncio.Lock()
 _waiting = 0
 
 
-async def make(data: dict) -> bytes | None:
-    """The GIF, or None (logged) when it can't be made: the fight is then told
+async def make(data: dict) -> Movie | None:
+    """The fight's GIF, or None (logged) when it can't be made: the fight is then told
     without it."""
     global _waiting
     if _waiting >= MAX_WAITING:
@@ -92,17 +101,19 @@ async def make(data: dict) -> bytes | None:
                 stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
             )
             try:
-                gif, errors = await asyncio.wait_for(process.communicate(json.dumps(data).encode()), TIMEOUT)
+                out, errors = await asyncio.wait_for(process.communicate(json.dumps(data).encode()), TIMEOUT)
             finally:
                 if process.returncode is None:
                     process.kill()
                     await process.wait()
         if process.returncode:
             log.warning("Fight GIF failed: %s", errors.decode(errors="replace").strip()[-500:])
-        elif len(gif) > MAX_BYTES:
-            log.warning("Fight GIF too heavy: %d bytes", len(gif))
-        else:
-            return gif
+            return None
+        sizes, _, files = out.partition(b"\n")
+        length, seconds = json.loads(sizes)
+        if length <= MAX_BYTES:
+            return Movie(files[:length], files[length:], seconds)
+        log.warning("Fight GIF too heavy: %d bytes", length)
     except (OSError, TimeoutError, asyncio.TimeoutError) as error:
         log.warning("Fight GIF failed: %r", error)
     finally:
@@ -462,7 +473,7 @@ class Scene:
         return image
 
 
-def render(data: dict) -> bytes:
+def render(data: dict) -> Movie:
     """The whole fight, in this process."""
     from PIL import Image, ImageChops
     from PIL.GifImagePlugin import getdata
@@ -471,8 +482,8 @@ def render(data: dict) -> bytes:
         return number.to_bytes(2, "little")
 
     scene = Scene(data)
-    out = bytearray(b"GIF89a" + little(WIDTH * SCALE) + little(HEIGHT * SCALE) + b"\xf7\0\0" + scene.palette
-                    + b"\x21\xff\x0bNETSCAPE2.0\x03\x01\0\0\0")  # forever
+    # Without the extension that makes a GIF start over.
+    out = bytearray(b"GIF89a" + little(WIDTH * SCALE) + little(HEIGHT * SCALE) + b"\xf7\0\0" + scene.palette)
     unchanged, before = [KEEP] + [0] * 255, None
     for n in range(scene.time.length):
         now = part = scene.frame(n)
@@ -490,10 +501,15 @@ def render(data: dict) -> bytes:
         delay = HOLD if n == scene.time.length - 1 else TICK
         out += b"\x21\xf9\x04\x05" + little(delay) + bytes((KEEP, 0))
         out += b"".join(getdata(image, (left * SCALE, top * SCALE)))
-    return bytes(out + b";")
+    last = now.resize((WIDTH * SCALE, HEIGHT * SCALE), Image.Resampling.NEAREST)
+    last = Image.frombytes("P", last.size, last.tobytes())
+    last.putpalette(scene.palette)
+    last.save(end := io.BytesIO(), "PNG")
+    return Movie(bytes(out + b";"), end.getvalue(), (scene.time.length - 1) * TICK / 100)
 
 
 if __name__ == "__main__":
     if hasattr(os, "nice"):
         os.nice(15)  # the bot first
-    sys.stdout.buffer.write(render(json.load(sys.stdin)))
+    movie = render(json.load(sys.stdin))
+    sys.stdout.buffer.write(json.dumps([len(movie.gif), movie.seconds]).encode() + b"\n" + movie.gif + movie.end)

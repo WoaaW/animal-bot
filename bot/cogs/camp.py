@@ -134,6 +134,7 @@ class CampView(AdventurePages, discord.ui.View):
         self.query = ""
         self.revision = 0
         self.message = None
+        self.watched = self.revealing = None  # the fight being shown, and what tells its end here
         self.lock = asyncio.Lock()
 
     async def interaction_check(self, interaction):
@@ -757,11 +758,34 @@ class CampView(AdventurePages, discord.ui.View):
         if outcome is None:
             self.notice = closed_text(self.selected, state)
             return
+        result = "\n".join(result_lines(outcome))
         try:
-            await show_fight(self.ctx, outcome)
+            self.watched = await show_fight(self.ctx, outcome)
         except discord.HTTPException:
-            pass  # the fight counts: its result is in the menu anyway
-        self.notice = "\n".join(result_lines(outcome))
+            self.watched = None  # the fight counts: its result is in the menu anyway
+        if self.watched is None:
+            self.notice = result
+            return
+        self.page = "watching"  # the menu doesn't tell the end of a fight being shown
+        self.revealing = asyncio.create_task(self.reveal(self.watched, result))
+
+    async def watching(self, session):
+        return discord.Embed(
+            title=f"{zones.zone_of(self.selected).emoji} Combat {zones.code(self.selected)}", color=COLOR,
+            description="⚔️ Ton combat se joue dans le salon. Le résultat s'affichera aussi ici à la fin.")
+
+    async def reveal(self, watched, result):
+        """The fight's end in the menu, unless its player has gone elsewhere."""
+        await watched
+        async with self.lock:
+            if self.page != "watching" or self.watched is not watched or self.is_finished():
+                return
+            self.page, self.notice = "fight", result
+            try:
+                embed = await self.render()
+                await self.message.edit(embed=embed, view=self, allowed_mentions=discord.AllowedMentions.none())
+            except discord.HTTPException:
+                pass  # the next click draws the menu again
 
     async def render(self):
         # Each render invalidates callbacks from the preceding screen.
@@ -773,6 +797,7 @@ class CampView(AdventurePages, discord.ui.View):
                 "home": self.home, "team": self.team_page, "collection": self.collection,
                 "animal": self.animal, "items": self.items, "item": self.item, "catalogue": self.catalogue,
                 "equip": self.equip_page, "rank": self.rank, "ranks": self.ranks, "zones": self.zones_page, "fight": self.fight_page, "guide": self.guide,
+                "watching": self.watching,
                 "adventure": self.adventure,
             }[self.page]
             embed = await handler(session)

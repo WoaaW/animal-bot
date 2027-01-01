@@ -37,6 +37,7 @@ log = logging.getLogger(__name__)
 ITEMS_PER_PAGE = 12  # !items: lines, section headers included, each item taking two on screen
 MAX_IDS_SHOWN = 5    # numbers listed for identical items
 ZONE_COLOR = discord.Color.dark_green()
+LOADING_SECONDS = 2  # given to the players' Discord to load a GIF, before its result is told
 ROW_WORDS = {"avant": FRONT, "front": FRONT, "arriere": BACK, "back": BACK}
 
 
@@ -119,14 +120,32 @@ def catalogue_pages(owned: list[Item]) -> list[discord.Embed]:
     return pages
 
 
-class FightView(discord.ui.View):
-    """A fight's rounds, one page each, and a button for its summary. Its GIF,
-    if there is one, stays above whatever page is open."""
+# The fights being shown: asyncio only keeps weak references to tasks.
+_playing: set[asyncio.Task] = set()
 
-    def __init__(self, owner_id: int, pages: list[discord.Embed], summary: discord.Embed):
+
+def _background(coroutine) -> asyncio.Task:
+    task = asyncio.create_task(coroutine)
+    _playing.add(task)
+    task.add_done_callback(_playing.discard)
+    return task
+
+
+class FightView(discord.ui.View):
+    """A fight's rounds, one page each, and a button for its summary.
+
+    With `data` (fight_gif.script) the fight is first seen: its GIF, without a
+    word of how it ends, then the GIF's last image above the pages, which
+    start on `opening`. 🔁 plays it again."""
+
+    def __init__(self, owner_id: int, pages: list[discord.Embed], summary: discord.Embed,
+                 data: dict | None = None, opening: discord.Embed | None = None):
         super().__init__(timeout=900)
         self.owner_id, self.pages, self.summary = owner_id, pages, summary
-        self.has_gif = False
+        self.data, self.opening = data, opening
+        self.seen = False  # its GIF has been shown
+        self.playing = False
+        self.skipped = asyncio.Event()
         self.index = 0
         self.whole = not pages  # showing the summary
         self.message = None
@@ -136,10 +155,20 @@ class FightView(discord.ui.View):
     def embed(self) -> discord.Embed:
         return self.summary if self.whole else self.pages[self.index]
 
+    def curtain(self, text: str) -> discord.Embed:
+        """What's under the GIF until it ends."""
+        return discord.Embed(title=self.opening.title, color=ZONE_COLOR, description=text)
+
     def _sync(self):
+        self.clear_items()
+        if self.playing:
+            self.add_item(self.skip)
+            return
         self.previous.disabled = self.next.disabled = self.whole or len(self.pages) < 2
         self.toggle.label, self.toggle.emoji = ("Tour par tour", "📜") if self.whole else ("Récap global", "📊")
         self.toggle.disabled = not self.pages
+        for button in (self.previous, self.next, self.toggle, *([self.replay] if self.seen else [])):
+            self.add_item(button)
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id != self.owner_id:
@@ -147,37 +176,108 @@ class FightView(discord.ui.View):
             return False
         return True
 
-    def animated(self, opening: discord.Embed):
-        """The fight will be seen: start on its result. Without the boss's
-        picture, as the message's files are then the GIF alone."""
-        for page in (*self.pages, self.summary):
-            page.set_thumbnail(url=None)
-        self.pages.insert(0, opening)
-        self.has_gif = True
-        self._sync()
-
     def _files(self, message: discord.Message) -> dict:
-        """What an edit needs to leave the GIF there (see bot/pictures.py)."""
-        return {"attachments": list(message.attachments)} if self.has_gif else {}
+        """What an edit needs to leave the GIF's last image there (see
+        bot/pictures.py)."""
+        return {"attachments": list(message.attachments)} if self.seen else {}
 
-    async def _show(self, interaction: discord.Interaction):
+    async def play(self) -> bool:
+        """Show the GIF, then its last image and the page open, once it has
+        ended (from that first time on the pages lose the boss's picture, the
+        message's only file being that image). False when it can't be made."""
+        if (movie := await fight_gif.make(self.data)) is None:
+            return False
+        if not self.skipped.is_set():
+            self.playing = True
+            self._sync()
+            self.message = await self.message.edit(
+                embed=self.curtain("⚔️ Combat en cours…"), view=self,
+                attachments=[discord.File(io.BytesIO(movie.gif), filename="combat.gif")])
+            try:
+                await asyncio.wait_for(self.skipped.wait(), movie.seconds + LOADING_SECONDS)
+            except (TimeoutError, asyncio.TimeoutError):
+                pass
+        if not self.seen:
+            for page in (*self.pages, self.summary):
+                page.set_thumbnail(url=None)
+            self.pages.insert(0, self.opening)
+            self.seen = True
+        self.playing = False
+        self._sync()
+        self.message = await self.message.edit(
+            embed=self.embed, view=self, attachments=[discord.File(io.BytesIO(movie.end), filename="combat.png")])
+        return True
+
+    async def tell(self):
+        """The page open, without a GIF: whatever went wrong (the drawing,
+        Discord, the network), the fight counts and its player must see its
+        end."""
+        self.playing = False
+        self._sync()
+        try:
+            await self.message.edit(embed=self.embed, view=self, **self._files(self.message))
+        except Exception:
+            log.exception("A fight's end could not be shown")
+
+    async def first_time(self):
+        try:
+            if await self.play():
+                return
+        except Exception:
+            log.exception("A fight's GIF could not be shown")
+        await self.tell()
+
+    async def again(self, interaction: discord.Interaction):
+        try:
+            if await self.play():
+                return
+        except Exception:
+            log.exception("A fight's GIF could not be shown again")
+        await self.tell()
+        try:
+            await interaction.followup.send("Le combat n'a pas pu être rejoué. Réessaie dans un instant.", ephemeral=True)
+        except discord.HTTPException:
+            pass
+
+    async def _show(self, interaction: discord.Interaction, turn: int = 0, toggle: bool = False):
+        if self.playing:  # clicked just before the GIF started again
+            await interaction.response.defer()
+            return
+        self.index = (self.index + turn) % len(self.pages)
+        self.whole ^= toggle
         self._sync()
         await interaction.response.edit_message(embed=self.embed, view=self, **self._files(interaction.message))
 
     @discord.ui.button(emoji="◀️", style=discord.ButtonStyle.secondary)
     async def previous(self, interaction: discord.Interaction, button: discord.ui.Button):
-        self.index = (self.index - 1) % len(self.pages)
-        await self._show(interaction)
+        await self._show(interaction, turn=-1)
 
     @discord.ui.button(emoji="▶️", style=discord.ButtonStyle.secondary)
     async def next(self, interaction: discord.Interaction, button: discord.ui.Button):
-        self.index = (self.index + 1) % len(self.pages)
-        await self._show(interaction)
+        await self._show(interaction, turn=1)
 
     @discord.ui.button(label="Récap global", emoji="📊", style=discord.ButtonStyle.primary)
     async def toggle(self, interaction: discord.Interaction, button: discord.ui.Button):
-        self.whole = not self.whole
-        await self._show(interaction)
+        await self._show(interaction, toggle=True)
+
+    @discord.ui.button(label="Revoir", emoji="🔁", style=discord.ButtonStyle.secondary)
+    async def replay(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if self.playing:  # a double click
+            await interaction.response.defer()
+            return
+        self.playing = True
+        self.skipped.clear()
+        self._sync()
+        try:
+            await interaction.response.edit_message(
+                embed=self.curtain("🔁 Le combat recommence…"), view=self, **self._files(interaction.message))
+        finally:  # drawn again rather than kept: a GIF weighs up to 4 MB
+            _background(self.again(interaction))
+
+    @discord.ui.button(label="Voir le résultat", emoji="⏭️", style=discord.ButtonStyle.secondary)
+    async def skip(self, interaction: discord.Interaction, button: discord.ui.Button):
+        self.skipped.set()  # `play` does the rest
+        await interaction.response.defer()
 
     async def on_timeout(self):
         if self.message is not None:
@@ -187,14 +287,11 @@ class FightView(discord.ui.View):
                 pass
 
 
-# Fights whose GIF is being made: asyncio only keeps weak references to tasks.
-_animating: set[asyncio.Task] = set()
-
-
 async def show_fight(ctx: commands.Context, outcome: zones.FightOutcome) -> asyncio.Task | None:
     """Post a fight already played (for !fight and !camp): a word at once, then
-    its GIF with the account under it, once made by the task returned. Only
-    the account, on its first round, when there can't be a GIF."""
+    its GIF, then its result and its account. The task returned does it and
+    ends once the result is there; None when there can't be a GIF: the
+    account is then posted at once, on its first round."""
     result, level = outcome.result, outcome.level
     lines = result_lines(outcome)
     scene = Scene(
@@ -204,39 +301,17 @@ async def show_fight(ctx: commands.Context, outcome: zones.FightOutcome) -> asyn
         result=lines,
         headline=2 if outcome.items else 1,  # with the loot
     )
-    view = FightView(ctx.author.id, round_pages(result, scene), summary_embed(result, scene))
     data = None
     if result.rounds and fight_gif.available():
         data = fight_gif.script(result, HABITATS[zones.place(level)[0] - 1])
+    opening = discord.Embed(title=scene.title, color=scene.color, description="\n".join([*lines, *filter(None, [scene.note])]))
+    opening.set_footer(text="▶️ : le détail tour par tour")
+    view = FightView(ctx.author.id, round_pages(result, scene), summary_embed(result, scene), data, opening)
     if data is None:
         view.message = await ctx.send(embed=view.embed, view=view)
         return None
-    view.message = await ctx.send(embed=discord.Embed(
-        title=scene.title, color=ZONE_COLOR, description="⚔️ Le combat commence…"))
-    opening = discord.Embed(title=scene.title, color=scene.color, description="\n".join([*lines, *filter(None, [scene.note])]))
-    opening.set_footer(text="▶️ : le détail tour par tour")
-    task = asyncio.create_task(_animate(view, data, opening))
-    _animating.add(task)
-    task.add_done_callback(_animating.discard)
-    return task
-
-
-async def _animate(view: FightView, data: dict, opening: discord.Embed) -> None:
-    """Put the GIF in the message, or the account alone if anything goes wrong
-    (the drawing, Discord, the network): the fight counts, its player must
-    see its end."""
-    try:
-        if (gif := await fight_gif.make(data)) is not None:
-            view.animated(opening)
-            file = discord.File(io.BytesIO(gif), filename="combat.gif")
-            view.message = await view.message.edit(embed=view.embed, view=view, attachments=[file])
-            return
-    except Exception:
-        log.exception("A fight's GIF could not be shown")
-    try:
-        await view.message.edit(embed=view.embed, view=view)
-    except Exception:
-        log.exception("A fight's end could not be shown")
+    view.message = await ctx.send(embed=view.curtain("⚔️ Le combat commence…"))
+    return _background(view.first_time())
 
 
 def boss_line(abilities: tuple[str, ...], start: str = "") -> str:
